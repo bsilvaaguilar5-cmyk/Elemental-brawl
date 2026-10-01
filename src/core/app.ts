@@ -16,6 +16,8 @@ export interface AutoTest {
   ko: number;
   difficulty: Difficulty;
   speed: number;
+  opponent: CharId | null;
+  norender: boolean;
 }
 
 type AppState = 'menu' | 'match' | 'paused' | 'results';
@@ -87,7 +89,7 @@ export class App {
   start(): void {
     if (this.autotest) {
       const a = this.autotest;
-      this.startMatch({ mode: a.mode, playerChar: a.char, botCount: a.bots, difficulty: a.difficulty, koTarget: a.ko });
+      this.startMatch({ mode: a.mode, playerChar: a.char, botCount: a.bots, difficulty: a.difficulty, koTarget: a.ko, opponentChar: a.opponent ?? undefined });
     } else {
       this.startAttract();
       this.menus.show('title');
@@ -114,7 +116,7 @@ export class App {
       for (let i = 0; i < steps; i++) m.update(dt / steps);
     }
     this.audio.listener = m.camRig.camera;
-    m.render(dt, this.renderer);
+    m.render(dt, this.renderer, !this.autotest?.norender);
   }
 
   private startAttract(): void {
@@ -155,6 +157,7 @@ export class App {
     this.match.paused = true;
     input.gameplay = false;
     input.exitLock();
+    this.hud.show(false);
     this.menus.show('pause');
     this.updateOverlay();
   }
@@ -162,6 +165,7 @@ export class App {
   resume(): void {
     if (!this.match) return;
     this.menus.hideAll();
+    this.hud.show(true);
     this.state = 'match';
     this.match.paused = false;
     input.gameplay = true;
@@ -193,7 +197,7 @@ export class App {
   }
 
   private onEscape(): void {
-    if (this.state === 'match' && !input.locked) {
+    if (this.state === 'match') {
       this.pause();
       return;
     }

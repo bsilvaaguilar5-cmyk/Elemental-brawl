@@ -63,7 +63,7 @@ export function spark(color: number, r: number): THREE.Group {
 
 export function boulder(r: number): THREE.Group {
   const g = new THREE.Group();
-  const dg = geo('dodeca', () => addOutlineNormals(new THREE.DodecahedronGeometry(1, 0).toNonIndexed()));
+  const dg = geo('dodeca', () => addOutlineNormals(new THREE.DodecahedronGeometry(1, 0)));
   const m = shared(new THREE.Mesh(dg, mat('rock', () => toonMaterial(0x857a6c))));
   m.scale.setScalar(r);
   m.castShadow = true;
@@ -79,7 +79,7 @@ export function boulder(r: number): THREE.Group {
 
 export function iceShard(len: number, w: number, color = 0xbfe8ff): THREE.Group {
   const g = new THREE.Group();
-  const og = geo('octaOutline', () => addOutlineNormals(new THREE.OctahedronGeometry(1).toNonIndexed()));
+  const og = geo('octaOutline', () => addOutlineNormals(new THREE.OctahedronGeometry(1)));
   const m = shared(new THREE.Mesh(og, mat(`ice-${color}`, () => toonMaterial(color))));
   m.scale.set(w, w, len);
   const o = shared(new THREE.Mesh(og, mat('iceOutline', () => outlineMaterial(0x1a3050, 0.03))));

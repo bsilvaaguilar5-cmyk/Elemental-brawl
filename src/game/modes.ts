@@ -109,6 +109,7 @@ class FFAMode implements ModeRules {
     this.ending = true;
     const m = this.m;
     killer.victory = true;
+    m.after(0.6, () => (m.frozen = true));
     m.slowmo(0.2, 1.2);
     m.hud.banner(killer.isPlayer ? 'VICTORY!' : `${killer.name.toUpperCase()} WINS`, killer.isPlayer ? 0xffd04a : 0xffffff, 3);
     m.audio.play(killer.isPlayer ? 'victory' : 'defeat');
@@ -153,7 +154,7 @@ class DuelMode implements ModeRules {
     this.player = m.spawnFighter(pdef, 'You', m.spawns[0]);
     setupPlayer(m, this.player);
     const others = ROSTER.filter((c) => c.id !== pdef.id);
-    const bdef = others.length ? pick(others) : pdef;
+    const bdef = this.cfg.opponentChar ? getChar(this.cfg.opponentChar) : others.length ? pick(others) : pdef;
     this.bot = m.spawnFighter(bdef, botNames(1)[0], m.spawns[4], bdef.id === pdef.id);
     this.bot.controller = new BotController(this.cfg.difficulty);
     this.wins.set(this.player, 0);
@@ -199,6 +200,7 @@ class DuelMode implements ModeRules {
     m.after(2.6, () => {
       if (w >= 2) {
         winner.victory = true;
+        m.frozen = true;
         m.hud.banner(winner.isPlayer ? 'VICTORY!' : 'DEFEAT', winner.isPlayer ? 0xffd04a : 0xff5a3a, 2.5);
         m.audio.play(winner.isPlayer ? 'victory' : 'defeat');
         m.after(2.6, () => {

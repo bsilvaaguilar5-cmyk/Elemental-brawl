@@ -29,6 +29,8 @@ export interface MatchConfig {
   botCount: number;
   difficulty: Difficulty;
   koTarget: number;
+  /** Duel: fixed opponent character (random if omitted). */
+  opponentChar?: CharId;
 }
 
 export interface FighterResult {
@@ -336,9 +338,10 @@ export class Match {
   // ------------------------------------------------------------------------
   // Rendering
   // ------------------------------------------------------------------------
-  render(rawDt: number, renderer: THREE.WebGLRenderer): void {
+  render(rawDt: number, renderer: THREE.WebGLRenderer, draw = true): void {
     const dt = this.paused ? 0 : Math.min(rawDt, 1 / 20) * this.timeScale;
     for (const f of this.fighters) f.syncVisual(dt);
+    if (!draw) return;
     this.vfx.update(dt);
     this.skyUpdate(rawDt);
     // Camera

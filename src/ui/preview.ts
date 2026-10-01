@@ -142,6 +142,7 @@ export class CharacterPreview {
     }
     pos.needsUpdate = true;
     if (this.rig && this.anim) {
+      this.rig.motion.facing = this.yaw;
       this.rig.update(dt);
       this.showT -= dt;
       let move: AnimInput['move'] = null;

@@ -16,6 +16,8 @@ function parseAutoTest(): AutoTest | null {
     ko: Number(q.get('ko') || 3),
     difficulty: (q.get('difficulty') as Difficulty) || 'hard',
     speed: Number(q.get('speed') || 1),
+    opponent: (q.get('opp') as CharId) || null,
+    norender: q.get('norender') === '1',
   };
 }
 

@@ -350,13 +350,13 @@ export const NERISSA: CharacterDef = {
         },
         onUpdate: (z) => {
           if (!f.awakened) z.life = 0;
-          for (let i = 0; i < 2; i++) {
+          if (Math.random() < 0.6) {
             const a = Math.random() * TAU;
             const r = rand(1, A.radius);
             const p = new THREE.Vector3(z.pos.x + Math.cos(a) * r, z.pos.y + 0.2, z.pos.z + Math.sin(a) * r);
             const tang = new THREE.Vector3(-Math.sin(a), 0, Math.cos(a)).multiplyScalar(6).addScaledVector(new THREE.Vector3(-Math.cos(a), 0, -Math.sin(a)), 2);
             f.match.vfx.burst(p, { count: 1, color: 0xe0ffff, color2: 0x1fb5c9, speed: [0, 0.1], dir: tang, life: [0.4, 0.7], size: [0.1, 0.2], shape: 'puff' });
-            f.match.vfx.burst(p, { count: 1, color: 0x9ff6ff, speed: [5, 7], dir: tang, spread: 0, life: [0.3, 0.5], size: [0.05, 0.08], shape: 'spark' });
+            if (Math.random() < 0.5) f.match.vfx.burst(p, { count: 1, color: 0x5ee8ff, speed: [5, 7], dir: tang, spread: 0, life: [0.3, 0.5], size: [0.05, 0.08], shape: 'spark' });
           }
         },
       });

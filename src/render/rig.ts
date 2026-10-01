@@ -266,8 +266,8 @@ export class Rig {
     if (this.flashT > 0) this.flashT -= dt;
     const pulse = this.emissiveBaseI > 0 ? this.emissiveBaseI * (0.8 + 0.2 * Math.sin(this.time * 8)) : 0;
     if (this.flashT > 0) {
-      this.toonMat.emissive.setRGB(1, 1, 1);
-      this.toonMat.emissiveIntensity = Math.min(1, this.flashT * 7);
+      this.toonMat.emissive.setRGB(1, 0.96, 0.9);
+      this.toonMat.emissiveIntensity = Math.min(0.7, this.flashT * 6);
     } else {
       this.toonMat.emissive.copy(this.emissiveBase);
       this.toonMat.emissiveIntensity = pulse;

@@ -950,7 +950,7 @@ input[type='range'] {
 }
 .slots {
   display: flex;
-  gap: 8px;
+  gap: 16px;
   align-items: flex-end;
 }
 .slot {
@@ -1012,11 +1012,14 @@ input[type='range'] {
 }
 .slot .sname {
   position: absolute;
-  bottom: -18px;
+  bottom: -17px;
   left: 50%;
   transform: translateX(-50%);
   white-space: nowrap;
-  font-size: 11px;
+  max-width: 78px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 10px;
   font-weight: 800;
   letter-spacing: 0.04em;
   text-shadow:
@@ -1413,13 +1416,13 @@ input[type='range'] {
   letter-spacing: 0.04em;
 }
 .floater.pop-huge {
-  font-size: 54px;
+  font-size: 44px;
   font-style: italic;
   -webkit-text-stroke: 2.5px var(--ink);
   text-shadow: 0 5px 0 var(--ink);
 }
 .floater.reaction {
-  font-size: 58px;
+  font-size: 44px;
   font-style: italic;
   letter-spacing: 0.04em;
   -webkit-text-stroke: 3px var(--ink);
