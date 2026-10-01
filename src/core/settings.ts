@@ -42,7 +42,7 @@ export interface QualityProfile {
 export const QUALITY: Record<Quality, QualityProfile> = {
   low: { shadows: false, shadowMapSize: 512, pixelRatioCap: 1, maxParticles: 900, particleScale: 0.45, chunksPerProp: 5, clouds: 90 },
   medium: { shadows: true, shadowMapSize: 1024, pixelRatioCap: 1.25, maxParticles: 1800, particleScale: 0.75, chunksPerProp: 8, clouds: 160 },
-  high: { shadows: true, shadowMapSize: 2048, pixelRatioCap: 2, maxParticles: 3200, particleScale: 1, chunksPerProp: 12, clouds: 240 },
+  high: { shadows: true, shadowMapSize: 2048, pixelRatioCap: 1.5, maxParticles: 3200, particleScale: 1, chunksPerProp: 12, clouds: 240 },
 };
 
 type Listener = (s: Settings) => void;
