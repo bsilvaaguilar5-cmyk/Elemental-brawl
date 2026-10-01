@@ -1,0 +1,20 @@
+import type { CharacterDef } from './types';
+import type { CharId } from '../combat/types';
+import { VESTA } from './vesta';
+import { NERISSA } from './nerissa';
+import { GORRAN } from './gorran';
+import { JUNO } from './juno';
+import { TAMSIN } from './tamsin';
+import { HALVARD } from './halvard';
+
+// To add a seventh character: create a folder with model.ts + index.ts that
+// exports a CharacterDef, add its numbers to config/characters.ts, and list it here.
+export const ROSTER: CharacterDef[] = [VESTA, NERISSA, GORRAN, JUNO, TAMSIN, HALVARD];
+
+export function getChar(id: CharId): CharacterDef {
+  return ROSTER.find((c) => c.id === id) ?? ROSTER[0];
+}
+
+export function randomChar(): CharacterDef {
+  return ROSTER[Math.floor(Math.random() * ROSTER.length)];
+}

@@ -1,0 +1,148 @@
+import * as THREE from 'three';
+import { GLOBAL as G, type CharacterNumbers, type CounterNumbers } from '../config/characters';
+import { ELEMENT_COLORS } from '../render/vfx';
+import { clamp } from '../core/math';
+import { meleeSweep, spec, radialHit } from './actions';
+import type { Fighter } from './fighter';
+import type { ActiveMove, ElementId, HitSpec, MoveDef } from './types';
+import type { AnimName } from '../render/anims';
+
+const _v = new THREE.Vector3();
+
+/** Builds the 4-hit basic combo for a character from its config numbers. */
+export function makeM1Moves(n: CharacterNumbers, element: ElementId): MoveDef[] {
+  const moves: MoveDef[] = [];
+  for (let i = 0; i < 4; i++) {
+    const last = i === 3;
+    const anim = n.m1.anims[i];
+    const arc = anim === 'spin' ? 360 : G.m1.arc;
+    moves.push({
+      id: `m1_${i}`,
+      name: 'Basic Combo',
+      type: 'STRIKE',
+      desc: 'Four-hit combo. The fourth hit launches.',
+      anim,
+      startup: n.m1.startup[i],
+      active: n.m1.active[i],
+      endlag: n.m1.endlag[i],
+      cooldown: 0,
+      damage: n.m1.damage[i],
+      isM1: true,
+      m1Index: i,
+      moveMult: 0.12,
+      onStart(f, m) {
+        // Lunge to close the gap, but don't run past a target already in reach.
+        const t = f.match.combat.aimTarget(f, 5, 1.2);
+        const time = (m.startup + m.active) || 0.1;
+        let speed = G.m1.lunge;
+        if (t) {
+          const d = Math.hypot(t.pos.x - f.pos.x, t.pos.z - f.pos.z);
+          speed = clamp((d - 1.35) / time, 0, G.m1.lunge * 2.2);
+        }
+        if (f.grounded) {
+          m.lunge = f.forward(new THREE.Vector3()).multiplyScalar(speed);
+          m.keepVy = true;
+        }
+        f.match.audio.play(last ? 'swingHeavy' : 'swing', { pos: f.pos });
+      },
+      onActive(f, m) {
+        const s: HitSpec = last
+          ? spec(f, { name: 'Basic Combo', type: 'STRIKE', damage: n.m1.damage[i], knockback: n.m1.launchKnockback, lift: n.m1.launchLift, ragdoll: true, heavy: true, isM1: true, m1Index: i })
+          : spec(f, { name: 'Basic Combo', type: 'STRIKE', damage: n.m1.damage[i], knockback: G.m1.hitKnockback, hitstun: G.hitstun.m1, isM1: true, m1Index: i });
+        const hits = meleeSweep(f, m, { range: G.m1.range, arc, spec: s });
+        if (hits.length) {
+          const ec = ELEMENT_COLORS[element];
+          const hand = f.rig.worldPos(anim === 'jabL' || anim === 'hook' ? 'handL' : 'handR', _v);
+          f.match.vfx.burst(hand, { count: last ? 14 : 6, color: ec.light, color2: ec.main, speed: [2, 6], life: [0.15, 0.3], size: [0.06, 0.12], shape: 'spark' });
+        }
+      },
+      onEndlagStart(f, m) {
+        m.lunge = null;
+      },
+    });
+  }
+  return moves;
+}
+
+/** Awakening activation: invulnerable transformation burst that pushes enemies away. */
+export const AWAKEN_MOVE: MoveDef = {
+  id: 'awaken',
+  name: 'Awakening',
+  type: 'BLAST',
+  desc: 'Unleash your element.',
+  anim: 'awaken',
+  startup: 22,
+  active: 4,
+  endlag: 16,
+  cooldown: 0,
+  invuln: true,
+  moveMult: 0,
+  canAir: true,
+  onStart(f) {
+    const ec = ELEMENT_COLORS[f.def.element];
+    f.match.audio.play('awakenCharge', { pos: f.pos });
+    f.match.vfx.burst(f.pos, { count: 40, color: ec.light, color2: ec.main, speed: [-6, -3], radius: 4, life: [0.3, 0.4], size: [0.08, 0.16], shape: 'spark' });
+    f.match.vfx.marker(f.pos.clone().setY(f.groundY), 3, ec.light, 0.4);
+    f.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+  },
+  onActiveStart(f) {
+    const ec = ELEMENT_COLORS[f.def.element];
+    const m = f.match;
+    f.awaken();
+    const c = f.chest();
+    m.vfx.flash(c, 0xffffff, 8, 0.3);
+    m.vfx.blastSphere(c, ec.light, G.awakening.burstRadius, 0.4);
+    m.vfx.shockwave(f.pos.clone().setY(f.groundY), ec.light, G.awakening.burstRadius * 1.6, 0.6);
+    m.vfx.shockwave(c, ec.main, G.awakening.burstRadius, 0.45, { normal: new THREE.Vector3(0, 0, 1).applyAxisAngle(new THREE.Vector3(0, 1, 0), f.facing) });
+    m.vfx.burst(c, { count: 80, color: ec.light, color2: ec.main, speed: [6, 16], life: [0.4, 0.9], size: [0.1, 0.25], shape: 'spark' });
+    m.vfx.burst(f.pos, { count: 40, color: ec.main, color2: ec.dark, speed: [1, 3], up: 10, life: [0.6, 1.2], size: [0.2, 0.4], shape: 'puff', radius: 1 });
+    m.vfx.light(c, ec.main, 120, 0.6);
+    m.audio.play('awaken', { pos: f.pos });
+    if (f.isPlayer) {
+      m.camRig.addTrauma(0.6);
+      m.slowmo(0.35, 0.5);
+    }
+    radialHit(f, f.pos, G.awakening.burstRadius, spec(f, { name: 'Awakening', type: 'BLAST', damage: 0, knockback: G.awakening.burstKnockback, lift: G.awakening.burstLift, ragdoll: true, noCounter: true, unblockable: true, noMeter: true, noReaction: true, silent: true }));
+  },
+};
+
+/** Counter stance shared by every character's special. */
+export function makeCounter(n: CounterNumbers, element: ElementId, onCounter: (f: Fighter, att: Fighter, s: HitSpec) => void, anim: AnimName = 'counter'): MoveDef {
+  const ec = ELEMENT_COLORS[element];
+  return {
+    id: 'special',
+    name: n.name,
+    type: n.type,
+    desc: n.desc,
+    anim,
+    startup: n.startup,
+    active: n.active,
+    endlag: n.endlag,
+    cooldown: n.cooldown,
+    damage: n.damage,
+    counter: { beats: n.beats },
+    moveMult: 0,
+    canAir: true,
+    ai: { min: 0, max: 6, kind: 'self' },
+    onStart(f) {
+      f.match.audio.play('counterStance', { pos: f.pos });
+      f.match.vfx.flash(f.chest(), ec.light, 2.5, 0.15);
+    },
+    onActive(f, m: ActiveMove) {
+      const t = m.t - m.startup;
+      if (Math.floor(t * 30) !== Math.floor((t - 1 / 60) * 30)) {
+        f.match.vfx.burst(f.chest(), { count: 2, color: ec.light, speed: [1.5, 2.5], life: [0.2, 0.35], size: [0.06, 0.1], shape: 'spark', radius: 0.9 });
+      }
+      if (!m.data.ring) {
+        m.data.ring = true;
+        f.match.vfx.marker(f.pos.clone().setY(f.groundY), 1.6, ec.light, m.active);
+      }
+    },
+    onEndlagStart(f) {
+      // Whiffed counter: long, punishable recovery.
+      f.match.vfx.burst(f.chest(), { count: 8, color: 0x888888, speed: [0.5, 1.5], life: [0.3, 0.5], size: [0.15, 0.25], shape: 'puff', additive: false });
+      f.match.onCounterWhiff(f);
+    },
+    onCounter,
+  };
+}

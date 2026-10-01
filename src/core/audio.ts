@@ -1,0 +1,484 @@
+import * as THREE from 'three';
+import { settings } from './settings';
+import type { ElementId } from '../render/vfx';
+
+export type Sfx =
+  | 'hit'
+  | 'hitHeavy'
+  | 'swing'
+  | 'swingHeavy'
+  | 'block'
+  | 'guardbreak'
+  | 'dash'
+  | 'jump'
+  | 'land'
+  | 'recover'
+  | 'counter'
+  | 'counterStance'
+  | 'explosion'
+  | 'bigExplosion'
+  | 'fireWhoosh'
+  | 'ember'
+  | 'charge'
+  | 'awaken'
+  | 'awakenCharge'
+  | 'ultimate'
+  | 'reaction'
+  | 'ko'
+  | 'ringout'
+  | 'crash'
+  | 'uiClick'
+  | 'uiHover'
+  | 'uiBack'
+  | 'countdown'
+  | 'fight'
+  | 'victory'
+  | 'defeat'
+  | 'splash'
+  | 'bubble'
+  | 'whip'
+  | 'rock'
+  | 'stomp'
+  | 'zap'
+  | 'thunder'
+  | 'teleport'
+  | 'wind'
+  | 'ice'
+  | 'shatter';
+
+export interface PlayOpts {
+  pos?: THREE.Vector3;
+  vol?: number;
+  element?: ElementId | 'none';
+  pitch?: number;
+}
+
+const _v = new THREE.Vector3();
+
+export class Audio {
+  ctx: AudioContext | null = null;
+  private master!: GainNode;
+  private sfx!: GainNode;
+  private music!: GainNode;
+  private comp!: DynamicsCompressorNode;
+  private noise!: AudioBuffer;
+  private voices = 0;
+  listener: THREE.Camera | null = null;
+  private musicMode: 'none' | 'menu' | 'battle' = 'none';
+  private musicTimer = 0;
+  private nextNoteTime = 0;
+  private step = 0;
+  private bar = 0;
+
+  /** Must be called from a user gesture. */
+  unlock(): void {
+    if (!this.ctx) {
+      const AC = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      if (!AC) return;
+      this.ctx = new AC();
+      this.comp = this.ctx.createDynamicsCompressor();
+      this.comp.threshold.value = -14;
+      this.comp.ratio.value = 4;
+      this.master = this.ctx.createGain();
+      this.sfx = this.ctx.createGain();
+      this.music = this.ctx.createGain();
+      this.sfx.connect(this.comp);
+      this.music.connect(this.comp);
+      this.comp.connect(this.master);
+      this.master.connect(this.ctx.destination);
+      const len = this.ctx.sampleRate;
+      this.noise = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+      const d = this.noise.getChannelData(0);
+      for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+      this.applyVolumes();
+      settings.onChange(() => this.applyVolumes());
+      if (this.musicMode !== 'none') this.startScheduler();
+    }
+    if (this.ctx.state === 'suspended') this.ctx.resume();
+  }
+
+  applyVolumes(): void {
+    if (!this.ctx) return;
+    const s = settings.data;
+    this.master.gain.value = s.masterVolume;
+    this.sfx.gain.value = s.sfxVolume * 0.9;
+    this.music.gain.value = s.musicVolume * 0.32;
+  }
+
+  // ------------------------------------------------------------------------
+  private env(g: GainNode, t: number, a: number, peak: number, d: number): void {
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(Math.max(0.0002, peak), t + a);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + a + d);
+  }
+
+  private out(vol: number, pan: number): AudioNode {
+    const ctx = this.ctx!;
+    const g = ctx.createGain();
+    g.gain.value = vol;
+    const p = ctx.createStereoPanner();
+    p.pan.value = pan;
+    g.connect(p);
+    p.connect(this.sfx);
+    return g;
+  }
+
+  private tone(dest: AudioNode, type: OscillatorType, f0: number, f1: number, t: number, a: number, d: number, peak: number): void {
+    const ctx = this.ctx!;
+    const o = ctx.createOscillator();
+    o.type = type;
+    o.frequency.setValueAtTime(f0, t);
+    o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + a + d);
+    const g = ctx.createGain();
+    this.env(g, t, a, peak, d);
+    o.connect(g);
+    g.connect(dest);
+    o.start(t);
+    o.stop(t + a + d + 0.05);
+    this.voices++;
+    o.onended = () => this.voices--;
+  }
+
+  private noiseBurst(dest: AudioNode, t: number, a: number, d: number, peak: number, filter: BiquadFilterType, f0: number, f1: number, q = 1): void {
+    const ctx = this.ctx!;
+    const s = ctx.createBufferSource();
+    s.buffer = this.noise;
+    s.playbackRate.value = 0.8 + Math.random() * 0.4;
+    const bf = ctx.createBiquadFilter();
+    bf.type = filter;
+    bf.Q.value = q;
+    bf.frequency.setValueAtTime(f0, t);
+    bf.frequency.exponentialRampToValueAtTime(Math.max(30, f1), t + a + d);
+    const g = ctx.createGain();
+    this.env(g, t, a, peak, d);
+    s.connect(bf);
+    bf.connect(g);
+    g.connect(dest);
+    s.start(t, Math.random() * 0.5);
+    s.stop(t + a + d + 0.05);
+    this.voices++;
+    s.onended = () => this.voices--;
+  }
+
+  play(name: Sfx, o: PlayOpts = {}): void {
+    const ctx = this.ctx;
+    if (!ctx || ctx.state !== 'running') return;
+    if (this.voices > 48 && !name.startsWith('ui')) return;
+    let vol = o.vol ?? 1;
+    let pan = 0;
+    if (o.pos && this.listener) {
+      const cam = this.listener;
+      _v.copy(o.pos).applyMatrix4(cam.matrixWorldInverse);
+      const dist = _v.length();
+      vol *= Math.max(0.12, 1 - dist / 55);
+      pan = Math.max(-0.8, Math.min(0.8, _v.x / Math.max(4, dist)));
+    }
+    const out = this.out(vol, pan);
+    const t = ctx.currentTime + 0.005;
+    const p = o.pitch ?? 1;
+    const r = () => 0.9 + Math.random() * 0.2;
+    switch (name) {
+      case 'hit':
+        this.tone(out, 'sine', 180 * r() * p, 60, t, 0.002, 0.12, 0.7);
+        this.noiseBurst(out, t, 0.002, 0.08, 0.6, 'bandpass', 2500, 800, 0.8);
+        break;
+      case 'hitHeavy':
+        this.tone(out, 'sine', 120 * r() * p, 35, t, 0.002, 0.3, 1);
+        this.tone(out, 'square', 90 * r(), 40, t, 0.002, 0.12, 0.25);
+        this.noiseBurst(out, t, 0.002, 0.22, 0.8, 'lowpass', 3500, 300, 0.7);
+        break;
+      case 'swing':
+        this.noiseBurst(out, t, 0.02, 0.1, 0.25, 'bandpass', 900 * r(), 2600, 2);
+        break;
+      case 'swingHeavy':
+        this.noiseBurst(out, t, 0.04, 0.16, 0.4, 'bandpass', 500 * r(), 1800, 1.5);
+        break;
+      case 'block':
+        this.tone(out, 'triangle', 900 * r(), 500, t, 0.002, 0.12, 0.35);
+        this.noiseBurst(out, t, 0.002, 0.06, 0.4, 'highpass', 3000, 2000, 0.7);
+        break;
+      case 'guardbreak':
+        this.tone(out, 'sawtooth', 400, 80, t, 0.002, 0.35, 0.4);
+        this.noiseBurst(out, t, 0.002, 0.3, 0.7, 'bandpass', 2000, 400, 1);
+        break;
+      case 'dash':
+        this.noiseBurst(out, t, 0.01, 0.18, 0.4, 'bandpass', 600, 3000, 1.2);
+        break;
+      case 'jump':
+        this.noiseBurst(out, t, 0.005, 0.08, 0.18, 'bandpass', 800, 1500, 1);
+        break;
+      case 'land':
+        this.tone(out, 'sine', 110, 50, t, 0.002, 0.12, 0.5);
+        this.noiseBurst(out, t, 0.002, 0.1, 0.3, 'lowpass', 1200, 200, 0.7);
+        break;
+      case 'recover':
+        this.tone(out, 'triangle', 300, 1200, t, 0.01, 0.18, 0.35);
+        this.noiseBurst(out, t, 0.01, 0.15, 0.3, 'bandpass', 800, 3000, 1);
+        break;
+      case 'counterStance':
+        this.tone(out, 'sine', 660, 880, t, 0.01, 0.15, 0.2);
+        break;
+      case 'counter':
+        this.tone(out, 'square', 1320, 660, t, 0.002, 0.25, 0.25);
+        this.tone(out, 'sine', 220, 55, t, 0.002, 0.4, 0.9);
+        this.noiseBurst(out, t, 0.002, 0.3, 0.6, 'bandpass', 4000, 600, 1);
+        break;
+      case 'explosion':
+        this.tone(out, 'sine', 90, 30, t, 0.003, 0.45, 1);
+        this.noiseBurst(out, t, 0.003, 0.5, 0.9, 'lowpass', 2500, 120, 0.8);
+        break;
+      case 'bigExplosion':
+        this.tone(out, 'sine', 70, 22, t, 0.005, 0.9, 1.2);
+        this.noiseBurst(out, t, 0.005, 1.0, 1.1, 'lowpass', 3000, 80, 0.8);
+        this.noiseBurst(out, t + 0.05, 0.01, 0.6, 0.5, 'bandpass', 900, 200, 1);
+        break;
+      case 'fireWhoosh':
+        this.noiseBurst(out, t, 0.04, 0.3, 0.5, 'bandpass', 400, 1800, 0.9);
+        this.noiseBurst(out, t, 0.02, 0.25, 0.2, 'highpass', 3000, 5000, 0.5);
+        break;
+      case 'ember':
+        this.tone(out, 'triangle', 1200 * r(), 700, t, 0.002, 0.06, 0.12);
+        break;
+      case 'charge':
+        this.noiseBurst(out, t, 0.15, 0.12, 0.3, 'bandpass', 300, 2000, 2);
+        break;
+      case 'awakenCharge':
+        this.tone(out, 'sawtooth', 80, 320, t, 0.3, 0.1, 0.2);
+        this.noiseBurst(out, t, 0.3, 0.1, 0.4, 'bandpass', 200, 3000, 2);
+        break;
+      case 'awaken':
+        this.tone(out, 'sawtooth', 110, 55, t, 0.005, 0.9, 0.35);
+        this.tone(out, 'sine', 55, 30, t, 0.005, 1.2, 1);
+        this.tone(out, 'triangle', 440, 880, t, 0.01, 0.6, 0.25);
+        this.noiseBurst(out, t, 0.005, 1.0, 0.9, 'lowpass', 4000, 150, 0.8);
+        break;
+      case 'ultimate':
+        this.tone(out, 'sawtooth', 220, 440, t, 0.05, 0.5, 0.25);
+        this.tone(out, 'sawtooth', 330, 660, t, 0.05, 0.5, 0.2);
+        this.noiseBurst(out, t, 0.3, 0.3, 0.4, 'bandpass', 300, 3000, 2);
+        break;
+      case 'reaction':
+        this.tone(out, 'square', 880, 1760, t, 0.005, 0.18, 0.18);
+        this.tone(out, 'square', 1320, 2640, t + 0.06, 0.005, 0.2, 0.15);
+        this.tone(out, 'sine', 160, 60, t, 0.005, 0.3, 0.6);
+        break;
+      case 'ko':
+        this.tone(out, 'sine', 160, 30, t, 0.005, 0.8, 1.1);
+        this.tone(out, 'square', 440, 110, t, 0.005, 0.5, 0.2);
+        this.noiseBurst(out, t, 0.005, 0.6, 0.9, 'lowpass', 5000, 100, 0.7);
+        break;
+      case 'ringout':
+        this.tone(out, 'triangle', 900, 120, t, 0.01, 0.9, 0.35);
+        this.noiseBurst(out, t, 0.05, 0.6, 0.4, 'bandpass', 2000, 300, 1);
+        break;
+      case 'crash':
+        this.tone(out, 'sine', 140 * r(), 50, t, 0.002, 0.2, 0.6);
+        this.noiseBurst(out, t, 0.002, 0.35, 0.8, 'bandpass', 1400, 300, 0.6);
+        this.noiseBurst(out, t + 0.04, 0.002, 0.2, 0.35, 'highpass', 3000, 1500, 0.5);
+        break;
+      case 'uiClick':
+        this.tone(out, 'triangle', 900, 1300, t, 0.002, 0.07, 0.3);
+        break;
+      case 'uiHover':
+        this.tone(out, 'sine', 1300, 1500, t, 0.002, 0.04, 0.1);
+        break;
+      case 'uiBack':
+        this.tone(out, 'triangle', 700, 400, t, 0.002, 0.08, 0.3);
+        break;
+      case 'countdown':
+        this.tone(out, 'square', 660, 660, t, 0.005, 0.18, 0.2);
+        break;
+      case 'fight':
+        this.tone(out, 'square', 880, 880, t, 0.005, 0.35, 0.25);
+        this.tone(out, 'square', 1320, 1320, t, 0.005, 0.35, 0.18);
+        this.noiseBurst(out, t, 0.005, 0.3, 0.4, 'lowpass', 3000, 300, 0.8);
+        break;
+      case 'victory':
+        [523, 659, 784, 1046].forEach((f, i) => this.tone(out, 'square', f, f, t + i * 0.12, 0.005, 0.3, 0.18));
+        break;
+      case 'defeat':
+        [392, 330, 262, 196].forEach((f, i) => this.tone(out, 'triangle', f, f * 0.98, t + i * 0.16, 0.005, 0.35, 0.25));
+        break;
+      case 'splash':
+        this.tone(out, 'sine', 600 * r(), 150, t, 0.003, 0.15, 0.4);
+        this.noiseBurst(out, t, 0.005, 0.3, 0.6, 'bandpass', 1500, 500, 0.8);
+        break;
+      case 'bubble':
+        this.tone(out, 'sine', 300 * r(), 900, t, 0.005, 0.12, 0.4);
+        this.tone(out, 'sine', 500 * r(), 1200, t + 0.06, 0.005, 0.1, 0.3);
+        break;
+      case 'whip':
+        this.noiseBurst(out, t, 0.03, 0.08, 0.4, 'bandpass', 1200, 5000, 3);
+        this.tone(out, 'sine', 1500, 3000, t + 0.08, 0.002, 0.05, 0.3);
+        break;
+      case 'rock':
+        this.tone(out, 'sine', 80 * r(), 35, t, 0.003, 0.3, 0.9);
+        this.noiseBurst(out, t, 0.003, 0.3, 0.6, 'lowpass', 900, 100, 0.8);
+        break;
+      case 'stomp':
+        this.tone(out, 'sine', 60, 25, t, 0.003, 0.5, 1.2);
+        this.noiseBurst(out, t, 0.003, 0.45, 0.8, 'lowpass', 700, 60, 0.8);
+        break;
+      case 'zap':
+        this.tone(out, 'square', 2000 * r(), 300, t, 0.001, 0.08, 0.2);
+        this.noiseBurst(out, t, 0.001, 0.06, 0.4, 'highpass', 4000, 2000, 0.6);
+        break;
+      case 'thunder':
+        this.tone(out, 'sawtooth', 1200, 60, t, 0.002, 0.25, 0.3);
+        this.noiseBurst(out, t, 0.002, 0.7, 1, 'lowpass', 6000, 100, 0.6);
+        break;
+      case 'teleport':
+        this.tone(out, 'square', 400, 2400, t, 0.002, 0.1, 0.18);
+        this.noiseBurst(out, t, 0.002, 0.1, 0.3, 'highpass', 3000, 6000, 0.6);
+        break;
+      case 'wind':
+        this.noiseBurst(out, t, 0.08, 0.35, 0.45, 'bandpass', 500, 1600, 2.5);
+        break;
+      case 'ice':
+        this.tone(out, 'sine', 2200 * r(), 1800, t, 0.002, 0.25, 0.25);
+        this.tone(out, 'triangle', 3300 * r(), 3000, t + 0.03, 0.002, 0.2, 0.15);
+        this.noiseBurst(out, t, 0.002, 0.08, 0.3, 'highpass', 5000, 4000, 0.6);
+        break;
+      case 'shatter':
+        for (let i = 0; i < 4; i++) this.tone(out, 'triangle', 1800 + Math.random() * 2400, 1500, t + i * 0.03, 0.001, 0.12, 0.15);
+        this.noiseBurst(out, t, 0.002, 0.25, 0.6, 'highpass', 3000, 1500, 0.5);
+        break;
+    }
+    // Element "flavour" layered onto generic hits
+    if ((name === 'hit' || name === 'hitHeavy') && o.element && o.element !== 'none') {
+      const k = name === 'hitHeavy' ? 1 : 0.6;
+      switch (o.element) {
+        case 'fire':
+          this.noiseBurst(out, t, 0.005, 0.2, 0.35 * k, 'bandpass', 1800, 900, 0.7);
+          break;
+        case 'water':
+          this.tone(out, 'sine', 500, 160, t, 0.003, 0.12, 0.35 * k);
+          break;
+        case 'earth':
+          this.tone(out, 'sine', 70, 35, t, 0.003, 0.25, 0.6 * k);
+          break;
+        case 'lightning':
+          this.tone(out, 'square', 1800, 250, t, 0.001, 0.07, 0.18 * k);
+          break;
+        case 'wind':
+          this.noiseBurst(out, t, 0.01, 0.15, 0.3 * k, 'bandpass', 2500, 900, 2);
+          break;
+        case 'frost':
+          this.tone(out, 'triangle', 2600, 2000, t, 0.001, 0.15, 0.18 * k);
+          break;
+      }
+    }
+  }
+
+  // ------------------------------------------------------------------------
+  // Procedural music
+  // ------------------------------------------------------------------------
+  setMusic(mode: 'none' | 'menu' | 'battle'): void {
+    if (this.musicMode === mode) return;
+    this.musicMode = mode;
+    this.step = 0;
+    this.bar = 0;
+    if (this.ctx) this.startScheduler();
+  }
+
+  private startScheduler(): void {
+    window.clearInterval(this.musicTimer);
+    if (!this.ctx || this.musicMode === 'none') return;
+    this.nextNoteTime = this.ctx.currentTime + 0.1;
+    this.musicTimer = window.setInterval(() => this.schedule(), 30);
+  }
+
+  private schedule(): void {
+    const ctx = this.ctx;
+    if (!ctx || this.musicMode === 'none') return;
+    const battle = this.musicMode === 'battle';
+    const bpm = battle ? 132 : 92;
+    const stepDur = 60 / bpm / 4;
+    while (this.nextNoteTime < ctx.currentTime + 0.15) {
+      this.musicStep(this.step, this.nextNoteTime, battle);
+      this.nextNoteTime += stepDur;
+      this.step = (this.step + 1) % 16;
+      if (this.step === 0) this.bar = (this.bar + 1) % 8;
+    }
+  }
+
+  private mnote(type: OscillatorType, freq: number, t: number, dur: number, vol: number, filterHz?: number): void {
+    const ctx = this.ctx!;
+    const o = ctx.createOscillator();
+    o.type = type;
+    o.frequency.value = freq;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    if (filterHz) {
+      const f = ctx.createBiquadFilter();
+      f.type = 'lowpass';
+      f.frequency.value = filterHz;
+      o.connect(f);
+      f.connect(g);
+    } else o.connect(g);
+    g.connect(this.music);
+    o.start(t);
+    o.stop(t + dur + 0.02);
+  }
+
+  private mnoise(t: number, dur: number, vol: number, type: BiquadFilterType, hz: number): void {
+    const ctx = this.ctx!;
+    const s = ctx.createBufferSource();
+    s.buffer = this.noise;
+    const f = ctx.createBiquadFilter();
+    f.type = type;
+    f.frequency.value = hz;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(vol, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    s.connect(f);
+    f.connect(g);
+    g.connect(this.music);
+    s.start(t, Math.random() * 0.5);
+    s.stop(t + dur + 0.02);
+  }
+
+  private musicStep(step: number, t: number, battle: boolean): void {
+    // A minor progression: Am - F - C - G (as semitone offsets from A2)
+    const prog = [0, -4, 3, -2, 0, -4, 5, 7];
+    const root = 110 * Math.pow(2, prog[this.bar] / 12);
+    const scale = [0, 3, 7, 10, 12, 15, 19];
+    if (battle) {
+      if (step % 4 === 0) {
+        // kick
+        const ctx = this.ctx!;
+        const o = ctx.createOscillator();
+        const g = ctx.createGain();
+        o.frequency.setValueAtTime(140, t);
+        o.frequency.exponentialRampToValueAtTime(40, t + 0.12);
+        g.gain.setValueAtTime(0.9, t);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.18);
+        o.connect(g);
+        g.connect(this.music);
+        o.start(t);
+        o.stop(t + 0.2);
+      }
+      if (step === 4 || step === 12) this.mnoise(t, 0.16, 0.5, 'bandpass', 1800);
+      if (step % 2 === 0) this.mnoise(t, 0.04, 0.18, 'highpass', 7000);
+      // Driving bass on eighths
+      if (step % 2 === 0) this.mnote('sawtooth', root * (step % 8 === 6 ? 1.5 : 1), t, 0.16, 0.22, 700);
+      // Arp lead
+      if (this.bar % 2 === 1 || step % 2 === 0) {
+        const n = scale[(step * 3 + this.bar) % scale.length];
+        if (step % 3 !== 2) this.mnote('square', root * 4 * Math.pow(2, n / 12), t, 0.1, 0.05, 2500);
+      }
+    } else {
+      if (step === 0) {
+        for (const n of [0, 7, 12, 15]) this.mnote('triangle', root * 2 * Math.pow(2, n / 12), t, 2.4, 0.06, 1200);
+        this.mnote('sine', root, t, 2.4, 0.18);
+      }
+      if (step % 4 === 2) {
+        const n = scale[(step + this.bar * 2) % scale.length];
+        this.mnote('sine', root * 4 * Math.pow(2, n / 12), t, 0.5, 0.06);
+      }
+      if (step === 8) this.mnoise(t, 0.3, 0.05, 'bandpass', 4000);
+    }
+  }
+}

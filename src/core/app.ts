@@ -1,0 +1,245 @@
+import * as THREE from 'three';
+import { settings } from './settings';
+import { input } from './input';
+import { native } from './native';
+import { Audio } from './audio';
+import { Hud } from '../ui/hud';
+import { Menus } from '../ui/menus';
+import { Match, type MatchConfig, type MatchResult } from '../game/match';
+import type { CharId } from '../combat/types';
+import type { Difficulty } from '../config/characters';
+
+export interface AutoTest {
+  mode: 'ffa' | 'duel' | 'training';
+  char: CharId;
+  bots: number;
+  ko: number;
+  difficulty: Difficulty;
+  speed: number;
+}
+
+type AppState = 'menu' | 'match' | 'paused' | 'results';
+
+export class App {
+  readonly renderer: THREE.WebGLRenderer;
+  readonly canvas: HTMLCanvasElement;
+  readonly ui: HTMLDivElement;
+  readonly hud: Hud;
+  readonly audio = new Audio();
+  readonly menus: Menus;
+  match: Match | null = null;
+  state: AppState = 'menu';
+  private lastCfg: MatchConfig | null = null;
+  private last = performance.now();
+  private overlay: HTMLDivElement;
+  readonly autotest: AutoTest | null;
+  frames = 0;
+
+  constructor(root: HTMLElement, autotest: AutoTest | null) {
+    this.autotest = autotest;
+    this.canvas = document.createElement('canvas');
+    this.canvas.id = 'game';
+    root.appendChild(this.canvas);
+    this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, powerPreference: 'high-performance' });
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.ui = document.createElement('div');
+    this.ui.id = 'ui';
+    root.appendChild(this.ui);
+    this.hud = new Hud(this.ui);
+    this.menus = new Menus(this, this.ui);
+    this.overlay = document.createElement('div');
+    this.overlay.className = 'click-overlay hidden';
+    this.overlay.innerHTML = '<div><b>CLICK TO PLAY</b><span>Mouse will be captured · Esc to pause</span></div>';
+    this.overlay.addEventListener('click', () => {
+      this.audio.unlock();
+      input.requestLock();
+    });
+    this.ui.appendChild(this.overlay);
+    input.attach(this.canvas);
+    this.applySettings();
+    window.addEventListener('resize', () => this.resize());
+    this.resize();
+
+    input.onLockChange((locked) => {
+      if (this.autotest) return;
+      if (!locked && this.state === 'match' && this.match && !this.match.over) this.pause();
+      this.updateOverlay();
+    });
+    input.onKey((code) => {
+      if (code === 'Escape') this.onEscape();
+      if (code === 'F11' && !native.isElectron) {
+        const v = !settings.get('fullscreen');
+        settings.set('fullscreen', v);
+        native.setFullscreen(v);
+      }
+      if (this.state === 'match' && this.match && !this.match.paused) this.match.mode.onKey?.(code);
+    });
+    native.onFullscreenChange((v) => settings.set('fullscreen', v));
+    window.addEventListener('pointerdown', () => this.audio.unlock(), { capture: true });
+    window.addEventListener('keydown', () => this.audio.unlock(), { capture: true });
+  }
+
+  get aspect(): number {
+    return window.innerWidth / Math.max(1, window.innerHeight);
+  }
+
+  start(): void {
+    if (this.autotest) {
+      const a = this.autotest;
+      this.startMatch({ mode: a.mode, playerChar: a.char, botCount: a.bots, difficulty: a.difficulty, koTarget: a.ko });
+    } else {
+      this.startAttract();
+      this.menus.show('title');
+      this.audio.setMusic('menu');
+    }
+    const loop = () => {
+      requestAnimationFrame(loop);
+      const now = performance.now();
+      let dt = Math.min(0.1, (now - this.last) / 1000);
+      this.last = now;
+      if (this.autotest) dt *= this.autotest.speed;
+      this.frame(dt);
+    };
+    requestAnimationFrame(loop);
+  }
+
+  private frame(dt: number): void {
+    const m = this.match;
+    if (!m) return;
+    this.frames++;
+    if (this.state === 'match' || this.state === 'menu' || this.state === 'results') {
+      // Sub-step large frames for stable physics.
+      const steps = dt > 1 / 30 ? Math.ceil(dt / (1 / 30)) : 1;
+      for (let i = 0; i < steps; i++) m.update(dt / steps);
+    }
+    this.audio.listener = m.camRig.camera;
+    m.render(dt, this.renderer);
+  }
+
+  private startAttract(): void {
+    this.disposeMatch();
+    this.match = new Match(this, { mode: 'attract', playerChar: null, botCount: 6, difficulty: 'medium', koTarget: 999 });
+    this.hud.show(false);
+    input.gameplay = false;
+  }
+
+  private disposeMatch(): void {
+    if (this.match) {
+      this.match.dispose();
+      this.match = null;
+    }
+  }
+
+  startMatch(cfg: MatchConfig): void {
+    this.lastCfg = cfg;
+    this.disposeMatch();
+    this.menus.hideAll();
+    this.match = new Match(this, cfg);
+    this.state = 'match';
+    this.hud.show(true);
+    input.gameplay = true;
+    input.releaseAll();
+    if (!this.autotest) input.requestLock();
+    this.audio.setMusic('battle');
+    this.updateOverlay();
+  }
+
+  restart(): void {
+    if (this.lastCfg) this.startMatch(this.lastCfg);
+  }
+
+  pause(): void {
+    if (this.state !== 'match' || !this.match) return;
+    this.state = 'paused';
+    this.match.paused = true;
+    input.gameplay = false;
+    input.exitLock();
+    this.menus.show('pause');
+    this.updateOverlay();
+  }
+
+  resume(): void {
+    if (!this.match) return;
+    this.menus.hideAll();
+    this.state = 'match';
+    this.match.paused = false;
+    input.gameplay = true;
+    input.releaseAll();
+    input.requestLock();
+    this.updateOverlay();
+  }
+
+  quitToMenu(): void {
+    this.state = 'menu';
+    input.exitLock();
+    this.startAttract();
+    this.menus.show('title');
+    this.audio.setMusic('menu');
+    this.updateOverlay();
+  }
+
+  onMatchFinished(r: MatchResult): void {
+    console.log('MATCH_RESULT ' + JSON.stringify({ title: r.title, subtitle: r.subtitle, rows: r.rows.map((x) => ({ name: x.name, char: x.char.id, kos: x.kos, deaths: x.deaths, damage: x.damage, reactions: x.reactions })) }));
+    document.title = `RESULT ${r.title} | ${r.subtitle}`;
+    if (this.autotest) return;
+    this.state = 'results';
+    input.gameplay = false;
+    input.exitLock();
+    this.hud.show(false);
+    this.menus.showResults(r);
+    this.audio.setMusic('menu');
+    this.updateOverlay();
+  }
+
+  private onEscape(): void {
+    if (this.state === 'match' && !input.locked) {
+      this.pause();
+      return;
+    }
+    if (this.state === 'paused') {
+      if (this.menus.current === 'pause') this.resume();
+      else this.menus.show('pause');
+      return;
+    }
+    if (this.state === 'menu' && this.menus.current && this.menus.current !== 'title') {
+      this.audio.play('uiBack');
+      this.menus.show('title');
+    }
+  }
+
+  private updateOverlay(): void {
+    const show = !this.autotest && this.state === 'match' && !!this.match && !this.match.paused && !input.locked;
+    this.overlay.classList.toggle('hidden', !show);
+  }
+
+  applySettings(): void {
+    const q = settings.profile;
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, q.pixelRatioCap));
+    const shadowsChanged = this.renderer.shadowMap.enabled !== q.shadows;
+    this.renderer.shadowMap.enabled = q.shadows;
+    if (this.match) {
+      this.match.applyQuality();
+      this.match.vfx.setScale(q.particleScale);
+      this.match.camRig.shakeScale = settings.get('screenShake');
+      if (shadowsChanged) {
+        this.match.scene.traverse((o) => {
+          const mat = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
+          if (!mat) return;
+          for (const mm of Array.isArray(mat) ? mat : [mat]) mm.needsUpdate = true;
+        });
+      }
+    }
+    this.audio.applyVolumes();
+    this.resize();
+  }
+
+  private resize(): void {
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    this.renderer.setSize(w, h, false);
+    this.canvas.style.width = `${w}px`;
+    this.canvas.style.height = `${h}px`;
+    this.match?.resize(w / Math.max(1, h));
+  }
+}

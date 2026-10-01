@@ -1,0 +1,414 @@
+import * as THREE from 'three';
+import { Physics, RAPIER, GROUP, groups } from './physics';
+import { box, cyl, ico, cone, merge, SHARED, glowMaterial, toonMaterial } from '../render/toon';
+import { rand, TAU, clamp } from '../core/math';
+import { ARENA_RADIUS } from './arena';
+import type { VFX } from '../render/vfx';
+
+export type PropKind = 'crate' | 'barrel' | 'pillar' | 'wall' | 'stall' | 'planter' | 'lantern';
+
+interface PropModel {
+  parts: THREE.BufferGeometry[];
+  glow?: THREE.BufferGeometry[];
+  half: THREE.Vector3; // collider half extents
+  center: THREE.Vector3; // collider center (local)
+  colors: number[];
+  extra?: { half: THREE.Vector3; center: THREE.Vector3 }[];
+}
+
+const WOOD = 0xa8733f;
+const WOOD_D = 0x6b4423;
+const STONE = 0xd9c9b0;
+const STONE_D = 0xa8957e;
+const CLOTHS = [
+  [0xd8402f, 0xf6e8cf],
+  [0x2f8fb0, 0xf6e8cf],
+  [0xe0a020, 0x7a3a8a],
+  [0x3a9a5a, 0xf6e8cf],
+];
+
+function crateModel(s = 1.1): PropModel {
+  const parts = [box(s, s, s, WOOD, { y: s / 2 })];
+  const b = 0.1;
+  for (const x of [-1, 1])
+    for (const z of [-1, 1]) parts.push(box(b, s + 0.02, b, WOOD_D, { x: (x * (s - b)) / 2 + x * 0.01, y: s / 2, z: (z * (s - b)) / 2 + z * 0.01 }));
+  for (const y of [0.05, s - 0.05]) {
+    parts.push(box(s + 0.03, b, b, WOOD_D, { y, z: s / 2 }));
+    parts.push(box(s + 0.03, b, b, WOOD_D, { y, z: -s / 2 }));
+    parts.push(box(b, b, s + 0.03, WOOD_D, { y, x: s / 2 }));
+    parts.push(box(b, b, s + 0.03, WOOD_D, { y, x: -s / 2 }));
+  }
+  parts.push(box(s * 1.2, 0.08, 0.04, WOOD_D, { y: s / 2, z: s / 2 + 0.02, rz: 0.78 }));
+  parts.push(box(s * 1.2, 0.08, 0.04, WOOD_D, { y: s / 2, z: -s / 2 - 0.02, rz: -0.78 }));
+  return { parts, half: new THREE.Vector3(s / 2, s / 2, s / 2), center: new THREE.Vector3(0, s / 2, 0), colors: [WOOD, WOOD_D, WOOD] };
+}
+
+function doubleCrate(): PropModel {
+  const a = crateModel(1.1);
+  const b = crateModel(0.85);
+  for (const p of b.parts) p.translate(0.1, 1.1, 0.05);
+  for (const p of b.parts) p.rotateY(0.3);
+  return { parts: [...a.parts, ...b.parts], half: new THREE.Vector3(0.6, 0.98, 0.6), center: new THREE.Vector3(0, 0.98, 0), colors: a.colors };
+}
+
+function barrelModel(): PropModel {
+  const parts = [cyl(0.42, 0.42, 1.05, 10, 0x9a5f30, { y: 0.525 }), cyl(0.47, 0.47, 0.24, 10, 0x9a5f30, { y: 0.525 })];
+  for (const y of [0.16, 0.89]) parts.push(cyl(0.45, 0.45, 0.07, 10, 0x4a4040, { y }));
+  parts.push(cyl(0.36, 0.36, 0.02, 10, 0x7a4a24, { y: 1.06 }));
+  return { parts, half: new THREE.Vector3(0.44, 0.53, 0.44), center: new THREE.Vector3(0, 0.53, 0), colors: [0x9a5f30, 0x4a4040] };
+}
+
+function pillarModel(broken: boolean, banner: number): PropModel {
+  const h = broken ? 2.3 : 4.4;
+  const parts = [box(1.5, 0.45, 1.5, STONE_D, { y: 0.225 }), box(1.25, 0.2, 1.25, STONE, { y: 0.55 }), cyl(0.56, 0.6, h, 10, STONE, { y: 0.65 + h / 2 })];
+  for (let i = 0; i < 10; i++) {
+    const a = (i / 10) * TAU;
+    parts.push(box(0.08, h - 0.2, 0.08, STONE_D, { x: Math.cos(a) * 0.56, y: 0.65 + h / 2, z: Math.sin(a) * 0.56, ry: -a }));
+  }
+  if (!broken) {
+    parts.push(box(1.4, 0.35, 1.4, STONE_D, { y: 0.65 + h + 0.17 }));
+    parts.push(box(1.2, 0.15, 1.2, STONE, { y: 0.65 + h + 0.42 }));
+    parts.push(box(0.9, 1.6, 0.04, banner, { y: 0.65 + h - 1.1, z: 0.62 }));
+    parts.push(cone(0.45, 0.4, 3, banner, { y: 0.65 + h - 2.08, z: 0.62, rx: Math.PI, ry: Math.PI / 6, sz: 0.1 }));
+  } else {
+    for (let i = 0; i < 4; i++) parts.push(cone(0.25, rand(0.3, 0.6), 4, STONE, { x: rand(-0.3, 0.3), y: 0.65 + h + 0.15, z: rand(-0.3, 0.3), ry: rand(0, 3) }));
+  }
+  const total = 0.65 + h + (broken ? 0.3 : 0.5);
+  return { parts, half: new THREE.Vector3(0.62, total / 2, 0.62), center: new THREE.Vector3(0, total / 2, 0), colors: [STONE, STONE_D, STONE] };
+}
+
+function wallModel(len = 2.9): PropModel {
+  const parts = [box(len, 0.85, 0.6, STONE_D, { y: 0.425 }), box(len + 0.12, 0.16, 0.74, 0x8f7d68, { y: 0.92 })];
+  for (let i = 0; i < 3; i++) parts.push(box(len / 3 - 0.06, 0.32, 0.64, STONE, { x: -len / 3 + (i * len) / 3, y: 0.55 + (i % 2) * 0.05 }));
+  return { parts, half: new THREE.Vector3(len / 2 + 0.06, 0.5, 0.37), center: new THREE.Vector3(0, 0.5, 0), colors: [STONE, STONE_D, 0x8f7d68] };
+}
+
+function stallModel(cloth: number[]): PropModel {
+  const parts: THREE.BufferGeometry[] = [];
+  const glow: THREE.BufferGeometry[] = [];
+  // Counter
+  parts.push(box(3.0, 1.0, 1.1, WOOD, { y: 0.5 }));
+  parts.push(box(3.1, 0.1, 1.2, WOOD_D, { y: 1.02 }));
+  for (let i = 0; i < 4; i++) parts.push(box(0.06, 0.9, 0.04, WOOD_D, { x: -1.2 + i * 0.8, y: 0.5, z: 0.56 }));
+  // Posts (back)
+  for (const x of [-1.45, 1.45]) parts.push(box(0.16, 2.9, 0.16, WOOD_D, { x, y: 1.45, z: -0.5 }));
+  for (const x of [-1.45, 1.45]) parts.push(box(0.14, 2.4, 0.14, WOOD_D, { x, y: 1.2, z: 0.9 }));
+  // Striped canopy
+  for (let i = 0; i < 6; i++) parts.push(box(0.54, 0.08, 2.1, cloth[i % 2], { x: -1.35 + i * 0.54, y: 2.65, z: 0.25, rx: 0.22 }));
+  for (let i = 0; i < 6; i++) parts.push(cone(0.27, 0.3, 3, cloth[i % 2], { x: -1.35 + i * 0.54, y: 2.33, z: 1.32, rx: Math.PI, sz: 0.3 }));
+  // Goods: fruit, pots, cloth rolls
+  const fruit = [0xe85030, 0xf0b030, 0x8cc040, 0xa040a0];
+  for (let i = 0; i < 9; i++) parts.push(ico(0.13, fruit[i % 4], { x: -1.2 + (i % 5) * 0.28, y: 1.17, z: -0.25 + Math.floor(i / 5) * 0.28 }));
+  parts.push(cyl(0.18, 0.14, 0.35, 7, 0xc06a40, { x: 0.8, y: 1.25, z: -0.1 }));
+  parts.push(cyl(0.15, 0.12, 0.28, 7, 0x4a8ab0, { x: 1.15, y: 1.21, z: 0.15 }));
+  parts.push(cyl(0.1, 0.1, 0.8, 6, cloth[0], { x: 0.4, y: 1.17, z: 0.2, rz: Math.PI / 2 }));
+  // Hanging lantern
+  parts.push(box(0.03, 0.4, 0.03, 0x2a2020, { x: 1.2, y: 2.25, z: 1.0 }));
+  parts.push(box(0.26, 0.32, 0.26, 0x3a2a24, { x: 1.2, y: 1.95, z: 1.0 }));
+  glow.push(box(0.2, 0.26, 0.28, 0xffc060, { x: 1.2, y: 1.95, z: 1.0 }));
+  return {
+    parts,
+    glow,
+    half: new THREE.Vector3(1.55, 0.6, 0.62),
+    center: new THREE.Vector3(0, 0.6, 0),
+    colors: [WOOD, WOOD_D, cloth[0], cloth[1]],
+    extra: [{ half: new THREE.Vector3(1.55, 0.2, 1.1), center: new THREE.Vector3(0, 2.6, 0.25) }],
+  };
+}
+
+function planterModel(): PropModel {
+  const parts = [box(1.5, 0.65, 1.5, STONE_D, { y: 0.325 }), box(1.62, 0.12, 1.62, STONE, { y: 0.7 }), box(1.3, 0.1, 1.3, 0x5a3a2a, { y: 0.66 })];
+  parts.push(cyl(0.16, 0.24, 2.0, 6, 0x6b4a30, { y: 1.6 }));
+  const leaf = Math.random() < 0.5 ? [0xe8862e, 0xd8582a] : [0x8cc04a, 0x5a9a3a];
+  parts.push(ico(1.0, leaf[0], { y: 2.9, sx: 1.1, sz: 1.1 }));
+  parts.push(ico(0.7, leaf[1], { x: 0.5, y: 2.4, z: 0.3 }));
+  parts.push(ico(0.6, leaf[0], { x: -0.5, y: 3.4, z: -0.2 }));
+  return {
+    parts,
+    half: new THREE.Vector3(0.8, 0.4, 0.8),
+    center: new THREE.Vector3(0, 0.4, 0),
+    colors: [STONE, STONE_D, leaf[0], leaf[1]],
+    extra: [{ half: new THREE.Vector3(0.25, 1.3, 0.25), center: new THREE.Vector3(0, 2.0, 0) }],
+  };
+}
+
+function lanternModel(): PropModel {
+  const parts = [box(0.5, 0.25, 0.5, 0x3a3030, { y: 0.12 }), box(0.14, 2.6, 0.14, 0x3a3030, { y: 1.4 }), box(0.5, 0.06, 0.06, 0x3a3030, { y: 2.6, x: 0.2 })];
+  parts.push(box(0.42, 0.5, 0.42, 0x2a2224, { x: 0.42, y: 2.25 }));
+  parts.push(cone(0.36, 0.25, 4, 0x2a2224, { x: 0.42, y: 2.62, ry: Math.PI / 4 }));
+  const glow = [box(0.32, 0.4, 0.44, 0xffcf6a, { x: 0.42, y: 2.25 }), box(0.44, 0.4, 0.32, 0xffcf6a, { x: 0.42, y: 2.25 })];
+  return { parts, glow, half: new THREE.Vector3(0.3, 1.4, 0.3), center: new THREE.Vector3(0, 1.4, 0), colors: [0x3a3030, 0xffcf6a] };
+}
+
+export class Prop {
+  broken = false;
+  respawnT = 0;
+  spawnAnim = 1;
+  readonly invRot: THREE.Quaternion;
+  readonly worldCenter = new THREE.Vector3();
+  body: RAPIER.RigidBody | null = null;
+  constructor(
+    readonly kind: PropKind,
+    readonly mesh: THREE.Group,
+    readonly model: PropModel,
+    readonly pos: THREE.Vector3,
+    readonly rotY: number,
+  ) {
+    this.invRot = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -rotY);
+    this.worldCenter.copy(model.center).applyAxisAngle(new THREE.Vector3(0, 1, 0), rotY).add(pos);
+  }
+
+  /** Sphere vs oriented box test (also checks extra boxes). */
+  intersectsSphere(p: THREE.Vector3, r: number): boolean {
+    const local = _v.subVectors(p, this.pos).applyQuaternion(this.invRot);
+    const boxes = [{ half: this.model.half, center: this.model.center }, ...(this.model.extra || [])];
+    for (const b of boxes) {
+      const dx = Math.max(0, Math.abs(local.x - b.center.x) - b.half.x);
+      const dy = Math.max(0, Math.abs(local.y - b.center.y) - b.half.y);
+      const dz = Math.max(0, Math.abs(local.z - b.center.z) - b.half.z);
+      if (dx * dx + dy * dy + dz * dz <= r * r) return true;
+    }
+    return false;
+  }
+}
+
+const _v = new THREE.Vector3();
+const _m = new THREE.Matrix4();
+const _q = new THREE.Quaternion();
+const _p = new THREE.Vector3();
+const _s = new THREE.Vector3();
+const _c = new THREE.Color();
+
+interface Chunk {
+  body: RAPIER.RigidBody;
+  size: THREE.Vector3;
+  color: THREE.Color;
+  life: number;
+  max: number;
+}
+
+export class PropManager {
+  readonly props: Prop[] = [];
+  private byCollider = new Map<number, Prop>();
+  private chunks: Chunk[] = [];
+  private chunkMesh: THREE.InstancedMesh;
+  private readonly maxChunks = 320;
+  private glowMat = glowMaterial(true);
+  onBreak: ((p: Prop, at: THREE.Vector3) => void) | null = null;
+
+  constructor(
+    private scene: THREE.Scene,
+    private physics: Physics,
+    private vfx: VFX,
+    private chunksPerProp: number,
+  ) {
+    this.chunkMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), toonMaterial(0xffffff), this.maxChunks);
+    this.chunkMesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(this.maxChunks * 3), 3);
+    this.chunkMesh.count = 0;
+    this.chunkMesh.castShadow = true;
+    this.chunkMesh.frustumCulled = false;
+    scene.add(this.chunkMesh);
+    this.layout();
+  }
+
+  private layout(): void {
+    const add = (kind: PropKind, model: PropModel, a: number, r: number, face = true, rotOff = 0) => {
+      const pos = new THREE.Vector3(Math.cos(a) * r, 0, Math.sin(a) * r);
+      const rotY = face ? Math.atan2(-pos.x, -pos.z) + rotOff : rotOff;
+      this.spawn(kind, model, pos, rotY);
+    };
+    // Market stalls facing the center
+    for (let i = 0; i < 4; i++) {
+      const a = Math.PI / 4 + (i * Math.PI) / 2;
+      add('stall', stallModel(CLOTHS[i]), a, 14.5);
+      add('crate', crateModel(1.1), a + 0.16, 15.6, false, rand(0, 1));
+      add('crate', doubleCrate(), a - 0.17, 15.2, false, rand(0, 1));
+    }
+    // Pillar ring
+    const banners = [0xff5a1f, 0x1fb5c9, 0x8c7a5a, 0xffe02a, 0x8fe8b0, 0x7cc8ff, 0xc04a8a, 0xe0a020];
+    for (let i = 0; i < 8; i++) {
+      const a = Math.PI / 8 + (i * TAU) / 8;
+      add('pillar', pillarModel(i === 2 || i === 6, banners[i]), a, 21);
+    }
+    // Barrels near pillars
+    for (let i = 0; i < 6; i++) {
+      const a = Math.PI / 8 + (i * TAU) / 6 + 0.25;
+      add('barrel', barrelModel(), a, 19.4, false, rand(0, TAU));
+    }
+    // Inner planters
+    for (let i = 0; i < 4; i++) add('planter', planterModel(), (i * Math.PI) / 2, 9);
+    // Low walls along the edge (with gaps for ring-outs)
+    for (let g = 0; g < 4; g++) {
+      const base = (g * Math.PI) / 2;
+      for (let k = -1; k <= 1; k++) add('wall', wallModel(), base + k * 0.115, ARENA_RADIUS - 1.2);
+    }
+    // Lanterns
+    for (let i = 0; i < 8; i++) add('lantern', lanternModel(), (i * TAU) / 8 + Math.PI / 4 + 0.32, 24.5);
+  }
+
+  private spawn(kind: PropKind, model: PropModel, pos: THREE.Vector3, rotY: number): void {
+    const group = new THREE.Group();
+    const geo = merge(model.parts.map((p) => p.clone()), true);
+    const mesh = new THREE.Mesh(geo, SHARED.toonVC);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    const outline = new THREE.Mesh(geo, SHARED.outline);
+    mesh.add(outline);
+    group.add(mesh);
+    if (model.glow?.length) {
+      const g = new THREE.Mesh(merge(model.glow.map((p) => p.clone()), false), this.glowMat);
+      group.add(g);
+    }
+    group.position.copy(pos);
+    group.rotation.y = rotY;
+    this.scene.add(group);
+    const prop = new Prop(kind, group, model, pos, rotY);
+    this.props.push(prop);
+    this.createBody(prop);
+  }
+
+  private createBody(prop: Prop): void {
+    const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), prop.rotY);
+    const body = this.physics.world.createRigidBody(
+      RAPIER.RigidBodyDesc.fixed().setTranslation(prop.pos.x, prop.pos.y, prop.pos.z).setRotation({ x: q.x, y: q.y, z: q.z, w: q.w }),
+    );
+    const boxes = [{ half: prop.model.half, center: prop.model.center }, ...(prop.model.extra || [])];
+    for (const b of boxes) {
+      const c = this.physics.world.createCollider(
+        RAPIER.ColliderDesc.cuboid(b.half.x, b.half.y, b.half.z)
+          .setTranslation(b.center.x, b.center.y, b.center.z)
+          .setFriction(0)
+          .setCollisionGroups(groups(GROUP.PROP, GROUP.FIGHTER)),
+        body,
+      );
+      this.byCollider.set(c.handle, prop);
+    }
+    prop.body = body;
+  }
+
+  propForCollider(c: RAPIER.Collider): Prop | undefined {
+    return this.byCollider.get(c.handle);
+  }
+
+  /** Shatter a prop into physics chunks flying along `dir`. */
+  break(prop: Prop, at: THREE.Vector3, dir: THREE.Vector3, power = 8): void {
+    if (prop.broken) return;
+    prop.broken = true;
+    prop.respawnT = 28 + rand(0, 8);
+    prop.mesh.visible = false;
+    if (prop.body) {
+      for (let i = 0; i < prop.body.numColliders(); i++) this.byCollider.delete(prop.body.collider(i).handle);
+      this.physics.world.removeRigidBody(prop.body);
+      prop.body = null;
+    }
+    const n = this.chunksPerProp + (prop.kind === 'stall' || prop.kind === 'pillar' ? 4 : 0);
+    const half = prop.model.half;
+    const d = dir.clone().setY(0);
+    if (d.lengthSq() < 1e-4) d.set(rand(-1, 1), 0, rand(-1, 1));
+    d.normalize();
+    for (let i = 0; i < n; i++) {
+      if (this.chunks.length >= this.maxChunks) this.removeChunk(0);
+      const local = new THREE.Vector3(rand(-half.x, half.x) * 0.8, rand(-half.y, half.y) * 0.8, rand(-half.z, half.z) * 0.8).add(prop.model.center);
+      local.applyAxisAngle(new THREE.Vector3(0, 1, 0), prop.rotY).add(prop.pos);
+      const sz = new THREE.Vector3(rand(0.2, 0.55), rand(0.2, 0.5), rand(0.2, 0.55)).multiplyScalar(prop.kind === 'pillar' ? 1.4 : 1);
+      const body = this.physics.world.createRigidBody(
+        RAPIER.RigidBodyDesc.dynamic()
+          .setTranslation(local.x, local.y, local.z)
+          .setLinvel(d.x * power * rand(0.4, 1.1) + rand(-3, 3), rand(3, 8), d.z * power * rand(0.4, 1.1) + rand(-3, 3))
+          .setAngvel({ x: rand(-8, 8), y: rand(-8, 8), z: rand(-8, 8) })
+          .setLinearDamping(0.2)
+          .setAngularDamping(0.4),
+      );
+      this.physics.world.createCollider(
+        RAPIER.ColliderDesc.cuboid(sz.x / 2, sz.y / 2, sz.z / 2)
+          .setDensity(1.5)
+          .setFriction(0.8)
+          .setRestitution(0.2)
+          .setCollisionGroups(groups(GROUP.CHUNK, GROUP.ARENA | GROUP.CHUNK)),
+        body,
+      );
+      const color = new THREE.Color(prop.model.colors[i % prop.model.colors.length]);
+      const life = rand(4, 6.5);
+      this.chunks.push({ body, size: sz, color, life, max: life });
+    }
+    const c = prop.worldCenter;
+    this.vfx.burst(c, { count: 18, color: 0xd8c8b0, color2: 0xa89880, speed: [2, 7], up: 2, life: [0.5, 1.1], size: [0.35, 0.7], sizeEnd: 0.2, shape: 'puff', additive: false, drag: 2.5, radius: 0.6 });
+    this.vfx.burst(c, { count: 10, color: prop.model.colors[0], speed: [4, 10], up: 4, gravity: 22, life: [0.6, 1.0], size: [0.1, 0.22], shape: 'tetra', additive: false });
+    this.onBreak?.(prop, at);
+  }
+
+  /** Breaks every prop overlapping a sphere (blasts, slams). Returns count. */
+  breakInRadius(center: THREE.Vector3, radius: number, power = 9): number {
+    let n = 0;
+    for (const p of this.props) {
+      if (p.broken) continue;
+      if (p.intersectsSphere(center, radius)) {
+        this.break(p, center, _p.subVectors(p.worldCenter, center), power);
+        n++;
+      }
+    }
+    return n;
+  }
+
+  /** First unbroken prop that overlaps the sphere. */
+  hitTest(center: THREE.Vector3, radius: number): Prop | null {
+    for (const p of this.props) if (!p.broken && p.intersectsSphere(center, radius)) return p;
+    return null;
+  }
+
+  private removeChunk(i: number): void {
+    const ch = this.chunks[i];
+    this.physics.world.removeRigidBody(ch.body);
+    this.chunks.splice(i, 1);
+  }
+
+  update(dt: number, occupied: (p: THREE.Vector3, r: number) => boolean): void {
+    let n = 0;
+    for (let i = this.chunks.length - 1; i >= 0; i--) {
+      const ch = this.chunks[i];
+      ch.life -= dt;
+      const t = ch.body.translation();
+      if (ch.life <= 0 || t.y < -40) this.removeChunk(i);
+    }
+    for (const ch of this.chunks) {
+      const t = ch.body.translation();
+      const r = ch.body.rotation();
+      const k = clamp(ch.life / 0.8, 0, 1);
+      _p.set(t.x, t.y, t.z);
+      _q.set(r.x, r.y, r.z, r.w);
+      _s.copy(ch.size).multiplyScalar(k);
+      _m.compose(_p, _q, _s);
+      this.chunkMesh.setMatrixAt(n, _m);
+      this.chunkMesh.setColorAt(n, _c.copy(ch.color));
+      n++;
+    }
+    this.chunkMesh.count = n;
+    this.chunkMesh.instanceMatrix.needsUpdate = true;
+    if (this.chunkMesh.instanceColor) this.chunkMesh.instanceColor.needsUpdate = true;
+
+    for (const p of this.props) {
+      if (p.broken) {
+        p.respawnT -= dt;
+        if (p.respawnT <= 0 && !occupied(p.worldCenter, Math.max(p.model.half.x, p.model.half.z) + 1.2)) {
+          p.broken = false;
+          p.spawnAnim = 0;
+          p.mesh.visible = true;
+          this.createBody(p);
+          this.vfx.burst(p.worldCenter, { count: 10, color: 0xfff0c0, speed: [1, 3], life: [0.4, 0.8], size: [0.1, 0.2], shape: 'cube', radius: 1 });
+        }
+      } else if (p.spawnAnim < 1) {
+        p.spawnAnim = Math.min(1, p.spawnAnim + dt * 3);
+        const e = 1 - Math.pow(1 - p.spawnAnim, 3);
+        p.mesh.scale.set(1, e, 1);
+      }
+    }
+  }
+
+  dispose(): void {
+    for (const p of this.props) this.scene.remove(p.mesh);
+    this.scene.remove(this.chunkMesh);
+    this.chunkMesh.geometry.dispose();
+    (this.chunkMesh.material as THREE.Material).dispose();
+    this.glowMat.dispose();
+  }
+}

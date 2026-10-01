@@ -1,0 +1,1073 @@
+import * as THREE from 'three';
+import { RAPIER, GROUP, groups, SOLID_QUERY } from '../world/physics';
+import { GLOBAL as G } from '../config/characters';
+import { BODY_HALF_HEIGHT, type Rig } from '../render/rig';
+import { AnimController, type AnimInput } from '../render/anims';
+import { Trail, ELEMENT_COLORS } from '../render/vfx';
+import { clamp, forwardFromYaw, rand, turnToward, wrapAngle, yawOf, dampAngle } from '../core/math';
+import type { CharacterDef } from '../characters/types';
+import type { ActiveMove, MoveDef, StatusId } from './types';
+import type { Match } from '../game/match';
+import { AWAKEN_MOVE } from './common';
+
+export type FState = 'free' | 'move' | 'dash' | 'stun' | 'ragdoll' | 'getup' | 'dead';
+export type StunKind = 'hit' | 'block' | 'guardbreak' | 'frozen' | 'trapped' | 'counter' | 'shock';
+export type PressAction = 'm1' | 'jump' | 'dash' | 'skill1' | 'skill2' | 'skill3' | 'skill4' | 'special' | 'awaken';
+
+export interface Intent {
+  /** Desired world-space horizontal move direction (x, z), length <= 1. */
+  move: THREE.Vector2;
+  aimYaw: number;
+  aimPitch: number;
+  sprint: boolean;
+  jumpHeld: boolean;
+  m1Held: boolean;
+  block: boolean;
+  /** Buffered presses: seconds remaining in the buffer. */
+  press: Record<PressAction, number>;
+  /** Lock-on / AI target. */
+  target: Fighter | null;
+}
+
+export function newIntent(): Intent {
+  return {
+    move: new THREE.Vector2(),
+    aimYaw: 0,
+    aimPitch: 0,
+    sprint: false,
+    jumpHeld: false,
+    m1Held: false,
+    block: false,
+    press: { m1: 0, jump: 0, dash: 0, skill1: 0, skill2: 0, skill3: 0, skill4: 0, special: 0, awaken: 0 },
+    target: null,
+  };
+}
+
+export interface Controller {
+  update(f: Fighter, dt: number): void;
+}
+
+export interface StatusInst {
+  time: number;
+  tick: number;
+  source: Fighter | null;
+}
+
+const DOWN = new THREE.Vector3(0, -1, 0);
+const _v = new THREE.Vector3();
+const _v2 = new THREE.Vector3();
+const _q = new THREE.Quaternion();
+const _qy = new THREE.Quaternion();
+const Y = new THREE.Vector3(0, 1, 0);
+
+let NEXT_ID = 1;
+
+export class Fighter {
+  readonly id = NEXT_ID++;
+  name: string;
+  readonly def: CharacterDef;
+  readonly match: Match;
+  isPlayer = false;
+  isDummy = false;
+  controller: Controller | null = null;
+  readonly body: RAPIER.RigidBody;
+  readonly collider: RAPIER.Collider;
+  readonly visual = new THREE.Group();
+  readonly rig: Rig;
+  readonly anim: AnimController;
+  readonly trails: { handL: Trail; handR: Trail; footR: Trail };
+  readonly pos = new THREE.Vector3();
+  readonly vel = new THREE.Vector3();
+  facing = 0;
+  intent: Intent = newIntent();
+
+  health: number = G.maxHealth;
+  maxHealth: number = G.maxHealth;
+  meter = 0;
+  awakenTime = 0;
+  ultimateUsed = false;
+
+  state: FState = 'free';
+  stateTime = 0;
+  stunTime = 0;
+  stunKind: StunKind = 'hit';
+  ragdollMin = 1;
+  juggle = 0;
+  move: ActiveMove | null = null;
+  readonly cooldowns = new Map<string, number>();
+  readonly cooldownMax = new Map<string, number>();
+  m1Index = 0;
+  m1ChainTimer = 0;
+  m1Cooldown = 0;
+
+  grounded = false;
+  groundY = 0;
+  lastGroundTime = 0;
+  private wasGrounded = false;
+  private airVy = 0;
+  airCharges = 0;
+  hovering = false;
+
+  blocking = false;
+  guard: number = G.block.guardMax;
+  private guardDelay = 0;
+
+  readonly statuses = new Map<StatusId, StatusInst>();
+  hitstop = 0;
+  private savedVel: THREE.Vector3 | null = null;
+  private savedAng: THREE.Vector3 | null = null;
+  private pendingVel: THREE.Vector3 | null = null;
+  invuln = 0;
+  armorTimer = 0;
+  sprinting = false;
+  private dashTime = 0;
+  private dashVel = new THREE.Vector3();
+  private frozenBody = false;
+
+  lastAttacker: Fighter | null = null;
+  lastAttackTime = -99;
+  alive = true;
+  respawnTimer = 0;
+  victory = false;
+  private deathTime = 0;
+  private tiltFrom: THREE.Quaternion | null = null;
+  private tiltT = 0;
+  private ragdollYaw = 0;
+
+  /** Per-tick zone modifiers (reset every update). */
+  slowMult = 1;
+  onIce = false;
+  iceBoost = 1;
+
+  readonly stats = { kos: 0, deaths: 0, damage: 0, taken: 0, reactions: 0, counters: 0, maxCombo: 0 };
+  readonly combo = { hits: 0, damage: 0, timer: 0 };
+  /** Free-form per-character state for kits. */
+  kit: Record<string, unknown> = {};
+  readonly color: number;
+
+  constructor(match: Match, def: CharacterDef, name: string, spawn: THREE.Vector3, alt = false) {
+    this.match = match;
+    this.def = def;
+    this.name = name;
+    this.color = def.color;
+    const world = match.physics.world;
+    this.body = world.createRigidBody(
+      RAPIER.RigidBodyDesc.dynamic().setTranslation(spawn.x, spawn.y, spawn.z).lockRotations().setCcdEnabled(true).setCanSleep(false),
+    );
+    this.collider = world.createCollider(
+      RAPIER.ColliderDesc.capsule(G.capsule.halfHeight, G.capsule.radius)
+        .setFriction(0)
+        .setFrictionCombineRule(RAPIER.CoefficientCombineRule.Min)
+        .setRestitution(0)
+        .setDensity(1)
+        .setCollisionGroups(groups(GROUP.FIGHTER, GROUP.ARENA | GROUP.PROP | GROUP.WALL | GROUP.FIGHTER)),
+      this.body,
+    );
+    this.pos.copy(spawn);
+    this.rig = def.buildRig(alt);
+    this.rig.root.position.y = -BODY_HALF_HEIGHT;
+    this.visual.add(this.rig.root);
+    match.scene.add(this.visual);
+    this.anim = new AnimController(this.rig);
+    const ec = ELEMENT_COLORS[def.element];
+    this.trails = {
+      handL: new Trail(ec.light, 0.16),
+      handR: new Trail(ec.light, 0.16),
+      footR: new Trail(ec.light, 0.18),
+    };
+    const hp = (j: 'handL' | 'handR' | 'footR') => () => this.rig.worldPos(j, _v2).clone();
+    match.vfx.addTrail(this.trails.handL, hp('handL'));
+    match.vfx.addTrail(this.trails.handR, hp('handR'));
+    match.vfx.addTrail(this.trails.footR, hp('footR'));
+    this.facing = yawOf(-spawn.x, -spawn.z);
+  }
+
+  // ------------------------------------------------------------------------
+  // Queries
+  // ------------------------------------------------------------------------
+  get awakened(): boolean {
+    return this.awakenTime > 0;
+  }
+  get weight(): number {
+    return this.def.numbers.stats.weight;
+  }
+  forward(out = new THREE.Vector3()): THREE.Vector3 {
+    return forwardFromYaw(this.facing, out);
+  }
+  chest(out = new THREE.Vector3()): THREE.Vector3 {
+    return out.copy(this.pos).setY(this.pos.y + 0.35);
+  }
+  capsuleTop(out: THREE.Vector3): THREE.Vector3 {
+    return out.copy(this.pos).setY(this.pos.y + G.capsule.halfHeight);
+  }
+  capsuleBottom(out: THREE.Vector3): THREE.Vector3 {
+    return out.copy(this.pos).setY(this.pos.y - G.capsule.halfHeight);
+  }
+  hasStatus(id: StatusId): boolean {
+    return this.statuses.has(id);
+  }
+  cooldown(slot: string): number {
+    return this.cooldowns.get(slot) || 0;
+  }
+  isCountering(): boolean {
+    return this.state === 'move' && !!this.move?.def.counter && this.move.phase === 'active';
+  }
+  hasArmor(): boolean {
+    if (this.armorTimer > 0) return true;
+    if (this.state === 'move' && this.move) {
+      if (this.move.def.armor) return true;
+      if (this.awakened && this.def.awakening.armor) return true;
+    }
+    return false;
+  }
+  canAct(): boolean {
+    return this.alive && this.state === 'free';
+  }
+  damageMult(): number {
+    return this.awakened ? G.awakening.damageMult : 1;
+  }
+  enemies(): Fighter[] {
+    return this.match.fighters.filter((e) => e !== this && e.alive);
+  }
+
+  // ------------------------------------------------------------------------
+  // Status effects
+  // ------------------------------------------------------------------------
+  addStatus(id: StatusId, duration: number, source: Fighter | null): void {
+    const cur = this.statuses.get(id);
+    if (cur) {
+      cur.time = Math.max(cur.time, duration);
+      cur.source = source;
+    } else {
+      this.statuses.set(id, { time: duration, tick: 0, source });
+      this.match.hud.statusPopup(this, id);
+    }
+  }
+  removeStatus(id: StatusId): void {
+    this.statuses.delete(id);
+  }
+
+  private tickStatuses(dt: number): void {
+    for (const [id, s] of this.statuses) {
+      s.time -= dt;
+      if (id === 'burn') {
+        s.tick += dt;
+        if (s.tick >= G.status.burn.tick) {
+          s.tick -= G.status.burn.tick;
+          this.match.combat.dot(this, G.status.burn.damage, s.source, 'Burn');
+        }
+      }
+      if (s.time <= 0) this.statuses.delete(id);
+    }
+  }
+
+  private statusFx(dt: number): void {
+    const vfx = this.match.vfx;
+    const r = Math.random;
+    for (const id of this.statuses.keys()) {
+      if (r() > dt * 22) continue;
+      _v.copy(this.pos).add(_v2.set(rand(-0.4, 0.4), rand(-0.6, 0.9), rand(-0.4, 0.4)));
+      switch (id) {
+        case 'burn':
+          vfx.burst(_v, { count: 2, color: 0xffc040, color2: 0xff3000, speed: [0.5, 1.5], up: 2.5, life: [0.3, 0.6], size: [0.15, 0.28], shape: 'puff' });
+          break;
+        case 'soaked':
+          vfx.burst(_v, { count: 1, color: 0x7fe0ff, speed: [0, 0.5], gravity: 14, life: [0.3, 0.5], size: [0.07, 0.11], shape: 'puff', additive: false });
+          break;
+        case 'cracked':
+          vfx.burst(_v, { count: 1, color: 0x8a7458, speed: [0.5, 1.5], gravity: 10, life: [0.4, 0.6], size: [0.08, 0.14], shape: 'tetra', additive: false });
+          break;
+        case 'shocked':
+          if (r() < 0.4) vfx.bolt(_v, _v2.copy(_v).add(new THREE.Vector3(rand(-0.6, 0.6), rand(-0.6, 0.6), rand(-0.6, 0.6))), 0xfff27a, { width: 0.04, segments: 3, branches: 0, life: 0.08 });
+          break;
+        case 'chilled':
+          vfx.burst(_v, { count: 1, color: 0xe8f8ff, speed: [0.2, 0.8], gravity: 2, life: [0.4, 0.8], size: [0.06, 0.1], shape: 'tetra' });
+          break;
+        case 'winded':
+          vfx.burst(_v, { count: 1, color: 0xc8ffd8, speed: [1.5, 2.5], life: [0.3, 0.5], size: [0.05, 0.08], shape: 'spark', stretch: 3 });
+          break;
+      }
+    }
+    const chilled = this.hasStatus('chilled') || (this.state === 'stun' && this.stunKind === 'frozen');
+    this.rig.toonMat.color.setHex(chilled ? 0xb8dcff : 0xffffff);
+  }
+
+  // ------------------------------------------------------------------------
+  // Meter / awakening
+  // ------------------------------------------------------------------------
+  gainMeter(amount: number): void {
+    if (this.awakened || this.isDummy) return;
+    this.meter = clamp(this.meter + amount, 0, 100);
+  }
+
+  awaken(): void {
+    this.awakenTime = G.awakening.duration;
+    this.meter = 0;
+    this.ultimateUsed = false;
+    this.rig.setAwakened(true, ELEMENT_COLORS[this.def.element].light);
+    this.rig.root.scale.setScalar(this.rig.build.scale * 1.08);
+    this.def.awakening.onStart?.(this);
+    this.match.onAwaken(this);
+  }
+
+  endAwakening(): void {
+    this.awakenTime = 0;
+    this.rig.setAwakened(false, 0);
+    this.rig.root.scale.setScalar(this.rig.build.scale);
+    this.hovering = false;
+    this.body.setGravityScale(1, true);
+    this.def.awakening.onEnd?.(this);
+  }
+
+  // ------------------------------------------------------------------------
+  // Physics helpers
+  // ------------------------------------------------------------------------
+  setVel(v: THREE.Vector3): void {
+    if (this.hitstop > 0) {
+      this.pendingVel = v.clone();
+      return;
+    }
+    this.body.setLinvel({ x: v.x, y: v.y, z: v.z }, true);
+    this.vel.copy(v);
+  }
+
+  freeze(t: number): void {
+    if (t <= 0) return;
+    if (this.hitstop <= 0) {
+      const lv = this.body.linvel();
+      const av = this.body.angvel();
+      this.savedVel = new THREE.Vector3(lv.x, lv.y, lv.z);
+      this.savedAng = new THREE.Vector3(av.x, av.y, av.z);
+    }
+    this.hitstop = Math.min(G.hitstop.max, Math.max(this.hitstop, t));
+    this.body.setGravityScale(0, true);
+    this.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+    this.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
+  }
+
+  private unfreeze(): void {
+    this.hitstop = 0;
+    this.body.setGravityScale(this.gravityScale(), true);
+    const v = this.pendingVel || this.savedVel;
+    if (v) this.body.setLinvel({ x: v.x, y: v.y, z: v.z }, true);
+    if (this.savedAng && this.state === 'ragdoll') this.body.setAngvel({ x: this.savedAng.x, y: this.savedAng.y, z: this.savedAng.z }, true);
+    this.pendingVel = this.savedVel = this.savedAng = null;
+  }
+
+  private gravityScale(): number {
+    if (this.frozenBody) return 0;
+    if (this.state === 'dash') return 0;
+    if (this.hovering) return 0.12;
+    return 1;
+  }
+
+  /** Displace the body directly (used by pulls and vortexes). */
+  nudge(dx: number, dy: number, dz: number): void {
+    const t = this.body.translation();
+    this.body.setTranslation({ x: t.x + dx, y: t.y + dy, z: t.z + dz }, true);
+    this.pos.set(t.x + dx, t.y + dy, t.z + dz);
+  }
+
+  teleport(p: THREE.Vector3): void {
+    this.body.setTranslation({ x: p.x, y: p.y, z: p.z }, true);
+    this.pos.copy(p);
+  }
+
+  // ------------------------------------------------------------------------
+  // State transitions
+  // ------------------------------------------------------------------------
+  private setState(s: FState): void {
+    this.state = s;
+    this.stateTime = 0;
+    if (s !== 'free') this.blocking = false;
+  }
+
+  cancelMove(): void {
+    if (!this.move) return;
+    const m = this.move;
+    this.move = null;
+    m.def.onCancel?.(this, m);
+    this.trailsOff();
+  }
+
+  stun(kind: StunKind, time: number): void {
+    if (!this.alive) return;
+    this.cancelMove();
+    if (this.state === 'ragdoll' && kind === 'hit') return;
+    if (this.state === 'ragdoll') this.exitRagdoll();
+    const wasStun = this.state === 'stun';
+    this.setState('stun');
+    this.stunKind = kind;
+    this.stunTime = wasStun ? Math.max(this.stunTime, time) : time;
+    const freezeBody = kind === 'frozen' || kind === 'trapped' || kind === 'counter';
+    this.frozenBody = freezeBody;
+    if (freezeBody) {
+      this.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+      this.pendingVel = null;
+    }
+    this.body.setGravityScale(this.gravityScale(), true);
+  }
+
+  enterRagdoll(vel: THREE.Vector3, minTime: number = G.ragdoll.min): void {
+    if (!this.alive && this.state === 'dead') return;
+    this.cancelMove();
+    if (this.state !== 'ragdoll') {
+      this.ragdollYaw = this.facing;
+      this.setState('ragdoll');
+      this.juggle = 0;
+      this.ragdollMin = minTime;
+      this.body.setEnabledRotations(true, true, true, true);
+      this.collider.setFriction(0.7);
+    } else {
+      this.ragdollMin = Math.max(this.ragdollMin, this.stateTime + minTime * 0.7);
+    }
+    this.juggle++;
+    this.frozenBody = false;
+    this.hovering = false;
+    this.body.setGravityScale(1, true);
+    const spin = 4 + vel.length() * 0.35;
+    const axis = _v.set(vel.z, 0, -vel.x);
+    if (axis.lengthSq() < 0.01) axis.set(1, 0, 0);
+    axis.normalize().multiplyScalar(spin);
+    axis.x += rand(-2, 2);
+    axis.z += rand(-2, 2);
+    if (this.hitstop > 0) {
+      this.savedAng = axis.clone();
+    } else {
+      this.body.setAngvel({ x: axis.x, y: axis.y, z: axis.z }, true);
+    }
+    this.setVel(vel);
+  }
+
+  private exitRagdoll(): void {
+    const r = this.body.rotation();
+    this.tiltFrom = new THREE.Quaternion(r.x, r.y, r.z, r.w).multiply(_qy.setFromAxisAngle(Y, this.ragdollYaw));
+    this.tiltT = 0;
+    this.body.setRotation({ x: 0, y: 0, z: 0, w: 1 }, true);
+    this.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
+    this.body.setEnabledRotations(false, false, false, true);
+    this.collider.setFriction(0);
+    const t = this.body.translation();
+    const minY = this.groundY + BODY_HALF_HEIGHT + 0.03;
+    if (this.grounded && t.y < minY) this.body.setTranslation({ x: t.x, y: minY, z: t.z }, true);
+  }
+
+  private getUp(): void {
+    this.exitRagdoll();
+    this.setState('getup');
+    this.invuln = Math.max(this.invuln, G.getup.invuln);
+    const lv = this.body.linvel();
+    this.body.setLinvel({ x: lv.x * 0.3, y: Math.min(lv.y, 0), z: lv.z * 0.3 }, true);
+  }
+
+  /** Ragdoll cancel: break the stun and dash, toward the enemy if M1 is held. */
+  recover(): void {
+    this.exitRagdoll();
+    let dir: THREE.Vector3;
+    const tgt = this.intent.target && this.intent.target.alive ? this.intent.target : this.match.combat.nearestEnemy(this, 30);
+    if (this.intent.m1Held && tgt) {
+      dir = _v.subVectors(tgt.pos, this.pos).setY(0);
+      this.facing = yawOf(dir.x, dir.z);
+    } else if (this.intent.move.lengthSq() > 0.01) {
+      dir = _v.set(this.intent.move.x, 0, this.intent.move.y);
+    } else {
+      dir = this.forward(_v).multiplyScalar(-1);
+    }
+    if (dir.lengthSq() < 1e-4) dir.set(0, 0, 1);
+    dir.normalize();
+    this.cooldowns.set('recover', G.recover.cooldown);
+    this.cooldownMax.set('recover', G.recover.cooldown);
+    this.invuln = Math.max(this.invuln, G.recover.invuln);
+    this.startDash(dir, G.recover.speed, G.recover.duration, true);
+    const ec = ELEMENT_COLORS[this.def.element];
+    this.match.vfx.burst(this.pos, { count: 24, color: ec.light, color2: ec.main, speed: [4, 10], life: [0.2, 0.45], size: [0.1, 0.2], shape: 'spark' });
+    this.match.vfx.shockwave(this.pos, ec.light, 2.5, 0.3, { normal: dir });
+    this.match.hud.popup('RECOVER', this.pos, ec.light, 'small');
+    this.match.audio.play('recover', { pos: this.pos });
+  }
+
+  startDash(dir: THREE.Vector3, speed: number, duration: number, isRecover = false): void {
+    this.cancelMove();
+    this.setState('dash');
+    const chill = this.hasStatus('chilled') ? G.status.chilled.dashMult : 1;
+    this.dashVel.copy(dir).setY(0).normalize().multiplyScalar(speed * chill);
+    this.dashTime = duration;
+    this.body.setGravityScale(0, true);
+    if (!isRecover) {
+      const cd = this.def.numbers.stats.dashCooldown;
+      this.cooldowns.set('dash', cd);
+      this.cooldownMax.set('dash', cd);
+      this.match.audio.play('dash', { pos: this.pos });
+    }
+    this.trails.handL.emitting = this.trails.handR.emitting = true;
+    const ec = ELEMENT_COLORS[this.def.element];
+    this.match.vfx.burst(this.pos.clone().setY(this.pos.y - 0.6), { count: 8, color: 0xf0e6dc, speed: [1, 3], life: [0.25, 0.45], size: [0.2, 0.35], sizeEnd: 0.1, shape: 'puff', additive: false, drag: 3 });
+    this.match.vfx.burst(this.pos, { count: 6, color: ec.light, speed: [1, 3], dir: this.dashVel.clone().negate(), spread: 0.4, life: [0.15, 0.3], size: [0.06, 0.1], shape: 'spark' });
+    this.match.onDash(this);
+  }
+
+  startMove(def: MoveDef, slot: string | null, opts: { free?: boolean } = {}): void {
+    this.cancelMove();
+    if (slot && !opts.free && def.cooldown > 0) {
+      const cd = def.cooldown * (this.awakened ? G.awakening.cooldownMult : 1);
+      this.cooldowns.set(slot, cd);
+      this.cooldownMax.set(slot, cd);
+    }
+    this.blocking = false;
+    this.setState('move');
+    this.move = {
+      def,
+      slot,
+      t: 0,
+      phase: 'startup',
+      startup: def.startup / 60,
+      active: def.active / 60,
+      endlag: def.endlag / 60,
+      hitSet: new Set(),
+      data: {},
+      lunge: null,
+      keepVy: true,
+      queuedM1: false,
+      connected: false,
+    };
+    // Aim assist: snap toward a nearby enemy in front.
+    const tgt = this.match.combat.aimTarget(this, def.type === 'STRIKE' || def.isM1 ? 6 : 30, def.type === 'STRIKE' || def.isM1 ? 1.2 : 0.35);
+    if (tgt) {
+      _v.subVectors(tgt.pos, this.pos);
+      const yaw = yawOf(_v.x, _v.z);
+      this.facing = def.type === 'STRIKE' || def.isM1 ? yaw : dampAngle(this.facing, yaw, 1, 0.6);
+    } else {
+      this.facing = this.intent.aimYaw;
+    }
+    if (def.invuln) this.invuln = Math.max(this.invuln, (def.startup + def.active) / 60);
+    def.onStart?.(this, this.move);
+    this.match.onMoveStart(this, def);
+    if (def.startup <= 0) this.enterActive();
+  }
+
+  private enterActive(): void {
+    const m = this.move!;
+    m.phase = 'active';
+    if (m.def.isM1 || m.def.type === 'STRIKE') {
+      const anim = m.def.anim;
+      const foot = anim === 'kick' || anim === 'knee' || anim === 'stomp';
+      if (foot) this.trails.footR.emitting = true;
+      else this.trails.handL.emitting = this.trails.handR.emitting = true;
+    }
+    m.def.onActiveStart?.(this, m);
+  }
+
+  private trailsOff(): void {
+    this.trails.handL.emitting = this.trails.handR.emitting = this.trails.footR.emitting = false;
+  }
+
+  /** Called by the combat system when this fighter's HP drops to zero. */
+  die(launch: THREE.Vector3): void {
+    if (!this.alive) return;
+    this.alive = false;
+    this.cancelMove();
+    if (this.awakened) this.endAwakening();
+    this.statuses.clear();
+    this.frozenBody = false;
+    this.ragdollYaw = this.facing;
+    if (this.state === 'ragdoll') this.exitRagdoll();
+    this.setState('ragdoll');
+    this.state = 'dead';
+    this.deathTime = 0;
+    this.body.setEnabledRotations(true, true, true, true);
+    this.collider.setFriction(0.7);
+    this.body.setGravityScale(1, true);
+    const v = launch.clone();
+    if (v.length() < 10) v.setLength(10);
+    v.y = Math.max(v.y, 9);
+    this.hitstop = 0;
+    this.body.setLinvel({ x: v.x, y: v.y, z: v.z }, true);
+    this.body.setAngvel({ x: rand(-8, 8), y: rand(-4, 4), z: rand(-8, 8) }, true);
+  }
+
+  respawn(p: THREE.Vector3): void {
+    this.alive = true;
+    this.body.setEnabled(true);
+    this.body.setTranslation({ x: p.x, y: p.y, z: p.z }, true);
+    this.body.setRotation({ x: 0, y: 0, z: 0, w: 1 }, true);
+    this.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+    this.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
+    this.body.setEnabledRotations(false, false, false, true);
+    this.body.setGravityScale(1, true);
+    this.collider.setFriction(0);
+    this.pos.copy(p);
+    this.health = this.maxHealth;
+    this.statuses.clear();
+    this.setState('free');
+    this.move = null;
+    this.invuln = G.ko.spawnInvuln;
+    this.guard = G.block.guardMax;
+    this.visual.visible = true;
+    this.tiltFrom = null;
+    this.facing = yawOf(-p.x, -p.z);
+    this.lastAttacker = null;
+    this.juggle = 0;
+    this.hitstop = 0;
+    this.pendingVel = null;
+    this.frozenBody = false;
+    this.m1Index = 0;
+    this.match.vfx.shockwave(p.clone().setY(0), ELEMENT_COLORS[this.def.element].light, 3, 0.5);
+    this.match.vfx.burst(p, { count: 30, color: ELEMENT_COLORS[this.def.element].light, speed: [2, 6], up: 3, life: [0.4, 0.8], size: [0.08, 0.16], shape: 'cube', radius: 0.8 });
+  }
+
+  // ------------------------------------------------------------------------
+  // Main update (before physics step)
+  // ------------------------------------------------------------------------
+  update(dt: number): void {
+    const I = this.intent;
+    if (this.state === 'dead') {
+      this.deathTime += dt;
+      if (this.deathTime > 2.2 && this.visual.visible) {
+        this.visual.visible = false;
+        this.match.vfx.burst(this.pos, { count: 20, color: ELEMENT_COLORS[this.def.element].light, speed: [1, 4], up: 2, life: [0.4, 0.8], size: [0.1, 0.2], shape: 'cube' });
+        this.body.setEnabled(false);
+      }
+      this.decayPresses(dt);
+      return;
+    }
+    if (this.hitstop > 0) {
+      this.hitstop -= dt;
+      if (this.hitstop <= 0) this.unfreeze();
+      else {
+        this.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+        this.decayPresses(dt * 0.5);
+        return;
+      }
+    }
+
+    this.stateTime += dt;
+    const cdRate = this.hasStatus('chilled') ? G.status.chilled.cooldownRate : 1;
+    for (const [k, v] of this.cooldowns) if (v > 0) this.cooldowns.set(k, v - dt * cdRate);
+    this.m1Cooldown -= dt * cdRate;
+    this.m1ChainTimer -= dt;
+    if (this.m1ChainTimer <= 0 && this.state !== 'move') this.m1Index = 0;
+    if (this.invuln > 0) this.invuln -= dt;
+    if (this.armorTimer > 0) this.armorTimer -= dt;
+    if (this.combo.timer > 0) {
+      this.combo.timer -= dt;
+      if (this.combo.timer <= 0) {
+        this.combo.hits = 0;
+        this.combo.damage = 0;
+      }
+    }
+    this.tickStatuses(dt);
+    if (!this.alive) return; // burn could have killed us
+    if (this.awakenTime > 0) {
+      this.awakenTime -= dt;
+      this.def.awakening.onUpdate?.(this, dt);
+      if (this.awakenTime <= 0) this.endAwakening();
+    }
+    // Guard regen
+    if (!this.blocking) {
+      this.guardDelay -= dt;
+      if (this.guardDelay <= 0) this.guard = Math.min(G.block.guardMax, this.guard + G.block.guardRegen * dt);
+    }
+
+    const lv = this.body.linvel();
+    this.vel.set(lv.x, lv.y, lv.z);
+
+    switch (this.state) {
+      case 'free':
+        this.updateFree(dt);
+        break;
+      case 'move':
+        this.updateMove(dt);
+        break;
+      case 'dash':
+        this.updateDash(dt);
+        break;
+      case 'stun':
+        this.updateStun(dt);
+        break;
+      case 'ragdoll':
+        this.updateRagdoll(dt);
+        break;
+      case 'getup':
+        this.applyFriction(dt, 30);
+        if (this.stateTime >= G.getup.time) this.setState('free');
+        break;
+    }
+    this.def.onUpdate?.(this, dt);
+    this.statusFx(dt);
+    this.decayPresses(dt);
+    this.slowMult = 1;
+    this.onIce = false;
+    this.iceBoost = 1;
+  }
+
+  private decayPresses(dt: number): void {
+    const p = this.intent.press;
+    for (const k in p) {
+      const key = k as PressAction;
+      if (p[key] > 0) p[key] = Math.max(0, p[key] - dt);
+    }
+  }
+
+  private consume(a: PressAction): boolean {
+    if (this.intent.press[a] > 0) {
+      this.intent.press[a] = 0;
+      return true;
+    }
+    return false;
+  }
+
+  moveSpeed(): number {
+    let s = this.def.numbers.stats.walkSpeed;
+    if (this.sprinting) s *= G.movement.sprintMult;
+    if (this.hasStatus('soaked')) s *= G.status.soaked.speedMult;
+    s *= this.slowMult * this.iceBoost;
+    if (this.awakened && this.def.awakening.speedMult) s *= this.def.awakening.speedMult;
+    return s;
+  }
+
+  private steer(dt: number, speedMult: number, accelOverride?: number): void {
+    const I = this.intent;
+    const speed = this.moveSpeed() * speedMult;
+    const tx = I.move.x * speed;
+    const tz = I.move.y * speed;
+    let accel = this.grounded ? G.movement.groundAccel : G.movement.airAccel * this.def.numbers.stats.airControl;
+    if (this.onIce && this.grounded) accel = G.movement.iceAccel;
+    if (accelOverride !== undefined) accel = accelOverride;
+    const dx = tx - this.vel.x;
+    const dz = tz - this.vel.z;
+    const len = Math.hypot(dx, dz);
+    const maxD = accel * dt;
+    if (len > maxD) {
+      this.vel.x += (dx / len) * maxD;
+      this.vel.z += (dz / len) * maxD;
+    } else {
+      this.vel.x = tx;
+      this.vel.z = tz;
+    }
+  }
+
+  private applyFriction(dt: number, decel: number): void {
+    const sp = Math.hypot(this.vel.x, this.vel.z);
+    if (sp > 0) {
+      const ns = Math.max(0, sp - decel * dt);
+      this.vel.x *= ns / sp;
+      this.vel.z *= ns / sp;
+    }
+    this.body.setLinvel({ x: this.vel.x, y: this.vel.y, z: this.vel.z }, true);
+  }
+
+  private updateFree(dt: number): void {
+    const I = this.intent;
+    const p = I.press;
+    const moving = I.move.lengthSq() > 0.01;
+    this.sprinting = I.sprint && moving && !I.block;
+    this.blocking = I.block;
+    if (this.blocking) this.guardDelay = G.block.guardRegenDelay;
+    // Facing: always toward aim (shift-lock style), smooth turn.
+    this.facing = turnToward(this.facing, I.aimYaw, G.movement.turnRate * dt);
+
+    this.steer(dt, this.blocking ? G.movement.blockSpeedMult : 1);
+
+    // Hover (Stormborne)
+    this.hovering = this.awakened && !!this.def.awakening.hover && !this.grounded;
+    if (this.awakened && this.def.awakening.hover) {
+      if (I.jumpHeld) {
+        this.vel.y = Math.max(this.vel.y, 7);
+        this.hovering = true;
+      } else if (this.hovering) {
+        this.vel.y = Math.max(this.vel.y, -1.5);
+      }
+      this.body.setGravityScale(this.gravityScale(), true);
+    }
+
+    // Jump
+    const canJump = this.grounded || this.match.time - this.lastGroundTime < G.movement.coyoteTime;
+    if (p.jump > 0 && canJump && !this.hasStatus('winded')) {
+      this.consume('jump');
+      this.vel.y = this.def.numbers.stats.jump;
+      this.grounded = false;
+      this.lastGroundTime = -99;
+      this.match.vfx.burst(this.pos.clone().setY(this.pos.y - 0.95), { count: 6, color: 0xf0e6dc, speed: [1, 2.5], life: [0.3, 0.5], size: [0.2, 0.3], sizeEnd: 0.1, shape: 'puff', additive: false, flat: true });
+      this.match.audio.play('jump', { pos: this.pos });
+    } else if (p.jump > 0 && this.hasStatus('winded') && canJump) {
+      this.consume('jump');
+      this.match.hud.popup('WINDED', this.pos, 0x8fe8b0, 'small');
+    }
+
+    this.body.setLinvel({ x: this.vel.x, y: this.vel.y, z: this.vel.z }, true);
+
+    // Actions
+    if (p.dash > 0 && this.cooldown('dash') <= 0 && !this.blocking) {
+      this.consume('dash');
+      const dir = moving ? _v.set(I.move.x, 0, I.move.y) : this.forward(_v);
+      this.startDash(dir, G.dash.speed, G.dash.duration);
+      return;
+    }
+    if (this.blocking) return;
+    if (p.awaken > 0) {
+      this.consume('awaken');
+      if (!this.awakened && this.meter >= 100) {
+        this.startMove(AWAKEN_MOVE, null);
+        return;
+      }
+      if (this.awakened && !this.ultimateUsed) {
+        this.ultimateUsed = true;
+        this.startMove(this.def.ultimate, null);
+        return;
+      }
+    }
+    if (p.special > 0 && this.cooldown('special') <= 0) {
+      this.consume('special');
+      this.startMove(this.def.special, 'special');
+      return;
+    }
+    for (let i = 0; i < 4; i++) {
+      const key = `skill${i + 1}` as PressAction;
+      if (p[key] > 0) {
+        const def = this.def.skills[i];
+        const slot = `skill${i + 1}`;
+        const airOk = this.grounded || def.canAir || (this.awakened && !!this.def.awakening.hover);
+        if (this.cooldown(slot) <= 0 && airOk && (!def.canUse || def.canUse(this))) {
+          this.consume(key);
+          this.startMove(def, slot);
+          return;
+        }
+      }
+    }
+    if (p.m1 > 0 && this.m1Cooldown <= 0) {
+      this.consume('m1');
+      this.startM1();
+    }
+  }
+
+  private startM1(): void {
+    const idx = this.m1Index % 4;
+    this.startMove(this.def.m1[idx], null);
+  }
+
+  private updateMove(dt: number): void {
+    const m = this.move!;
+    const def = m.def;
+    m.t += dt;
+    if (m.phase === 'startup' && def.track) this.facing = turnToward(this.facing, this.intent.aimYaw, 8 * dt);
+    if (m.phase === 'startup' && m.t >= m.startup) this.enterActive();
+    if (!this.move) return;
+    if (m.phase === 'active') {
+      def.onActive?.(this, m, dt);
+      if (!this.move) return;
+      if (m.t >= m.startup + m.active) {
+        m.phase = 'endlag';
+        this.trailsOff();
+        def.onEndlagStart?.(this, m);
+        if (!this.move) return;
+      }
+    }
+    def.onUpdate?.(this, m, dt);
+    if (!this.move) return;
+    // M1 chaining: queue the next hit while this one plays out.
+    if (def.isM1 && this.intent.press.m1 > 0 && (m.def.m1Index ?? 0) < 3) {
+      m.queuedM1 = true;
+      this.intent.press.m1 = 0;
+    }
+    // Movement during the move
+    if (m.lunge) {
+      this.vel.x = m.lunge.x;
+      this.vel.z = m.lunge.z;
+      if (!m.keepVy) this.vel.y = m.lunge.y;
+    } else {
+      this.steer(dt, def.moveMult ?? G.movement.moveSpeedDuringAttack, this.grounded ? 40 : 12);
+    }
+    this.body.setLinvel({ x: this.vel.x, y: this.vel.y, z: this.vel.z }, true);
+
+    if (m.t >= m.startup + m.active + m.endlag) {
+      this.move = null;
+      this.trailsOff();
+      this.setState('free');
+      def.onEnd?.(this, m);
+      if (def.isM1) {
+        const idx = def.m1Index ?? 0;
+        if (idx >= 3) {
+          this.m1Index = 0;
+          this.m1Cooldown = G.m1.resetCooldown;
+        } else {
+          this.m1Index = idx + 1;
+          this.m1ChainTimer = G.m1.chainWindow;
+          if (m.queuedM1 && this.state === 'free') this.startM1();
+        }
+      }
+    }
+  }
+
+  private updateDash(dt: number): void {
+    this.dashTime -= dt;
+    this.body.setLinvel({ x: this.dashVel.x, y: 0, z: this.dashVel.z }, true);
+    this.vel.set(this.dashVel.x, 0, this.dashVel.z);
+    if (Math.random() < dt * 40) {
+      this.match.vfx.burst(this.pos, { count: 1, color: ELEMENT_COLORS[this.def.element].light, speed: [0.2, 1], life: [0.15, 0.3], size: [0.08, 0.14], shape: 'cube' });
+    }
+    if (this.dashTime <= 0) {
+      this.setState('free');
+      this.trailsOff();
+      this.body.setGravityScale(this.gravityScale(), true);
+      const k = G.dash.endMomentum;
+      this.body.setLinvel({ x: this.dashVel.x * k, y: 0, z: this.dashVel.z * k }, true);
+    }
+  }
+
+  private updateStun(dt: number): void {
+    this.stunTime -= dt;
+    if (this.frozenBody) {
+      this.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+    } else {
+      this.applyFriction(dt, this.grounded ? 22 : 3);
+    }
+    if (this.stunTime <= 0) {
+      this.frozenBody = false;
+      this.body.setGravityScale(1, true);
+      this.setState('free');
+    }
+  }
+
+  private updateRagdoll(dt: number): void {
+    const t = this.stateTime;
+    if (t > G.recover.minRagdollTime && this.intent.press.dash > 0 && this.cooldown('recover') <= 0) {
+      this.consume('dash');
+      this.recover();
+      return;
+    }
+    const sp = this.vel.length();
+    if ((t >= this.ragdollMin && this.grounded && sp < 4) || t > Math.max(G.ragdoll.max, this.ragdollMin + 0.4)) {
+      this.getUp();
+    }
+  }
+
+  // ------------------------------------------------------------------------
+  // After physics step
+  // ------------------------------------------------------------------------
+  postStep(dt: number): void {
+    if (!this.body.isEnabled()) return;
+    const t = this.body.translation();
+    this.pos.set(t.x, t.y, t.z);
+    const lv = this.body.linvel();
+    this.vel.set(lv.x, lv.y, lv.z);
+    // Ground probe
+    const ragdolling = this.state === 'ragdoll' || this.state === 'dead';
+    const probe = ragdolling ? 1.2 : BODY_HALF_HEIGHT + 0.14;
+    const hit = this.match.physics.castRay(this.pos, DOWN, probe + 0.5, SOLID_QUERY, this.body);
+    this.wasGrounded = this.grounded;
+    this.grounded = !!hit && hit.dist <= probe && this.vel.y < 2.5;
+    if (hit) this.groundY = hit.point.y;
+    if (this.grounded) this.lastGroundTime = this.match.time;
+    if (!this.grounded) this.airVy = Math.min(this.airVy, this.vel.y);
+    if (this.grounded && !this.wasGrounded) {
+      if (this.airVy < -9 && this.state !== 'dead') {
+        this.match.vfx.burst(this.pos.clone().setY(this.groundY + 0.05), { count: 8, color: 0xf0e6dc, speed: [2, 4], life: [0.3, 0.5], size: [0.2, 0.32], sizeEnd: 0.1, shape: 'puff', additive: false, flat: true });
+        this.match.audio.play('land', { pos: this.pos, vol: clamp(-this.airVy / 25, 0.2, 1) });
+      }
+      this.airVy = 0;
+      this.airCharges = 0;
+      this.def.onLand?.(this);
+    }
+    // Ring-out
+    if (this.pos.y < G.ko.ringOutY && this.alive) {
+      this.match.combat.ringOut(this);
+      return;
+    }
+    // Crashing through props
+    const speed = this.vel.length();
+    const launched = this.state === 'ragdoll' || this.state === 'dead' || (this.state === 'stun' && this.stunKind === 'hit');
+    const charging = this.state === 'move' && !!this.move?.data.bulldoze;
+    if ((launched || charging) && speed > G.propCrash.minSpeed) {
+      const prop = this.match.props.hitTest(this.pos, 0.85);
+      if (prop) {
+        this.match.props.break(prop, this.pos, this.vel, speed * 0.8);
+        if (!charging) {
+          const k = G.propCrash.slowdown;
+          this.body.setLinvel({ x: lv.x * k, y: lv.y * k, z: lv.z * k }, true);
+          if (this.alive) this.match.combat.dot(this, G.propCrash.damage, this.lastAttacker, 'Crash', true);
+        }
+        this.match.onPropCrash(this, prop.worldCenter);
+      }
+    }
+  }
+
+  // ------------------------------------------------------------------------
+  // Visual sync (render frame)
+  // ------------------------------------------------------------------------
+  syncVisual(dt: number): void {
+    this.visual.position.copy(this.pos);
+    if (this.state === 'ragdoll' || this.state === 'dead') {
+      const r = this.body.rotation();
+      _q.set(r.x, r.y, r.z, r.w);
+      this.visual.quaternion.copy(_q).multiply(_qy.setFromAxisAngle(Y, this.ragdollYaw));
+    } else {
+      _qy.setFromAxisAngle(Y, this.facing);
+      if (this.tiltFrom) {
+        this.tiltT += dt * 4;
+        if (this.tiltT >= 1) this.tiltFrom = null;
+        else {
+          this.visual.quaternion.copy(this.tiltFrom).slerp(_qy, this.tiltT);
+        }
+      }
+      if (!this.tiltFrom) this.visual.quaternion.copy(_qy);
+    }
+    // Invulnerability blink after respawn
+    if (this.alive && this.invuln > 0 && this.state === 'free' && this.match.time < (this.kit.spawnedAt as number ?? -1) + 2) {
+      this.rig.root.visible = Math.floor(this.match.time * 16) % 2 === 0;
+    } else {
+      this.rig.root.visible = true;
+    }
+    this.rig.motion.vx = this.vel.x;
+    this.rig.motion.vy = this.vel.y;
+    this.rig.motion.vz = this.vel.z;
+    this.rig.motion.facing = this.facing;
+    const frozenAnim = this.hitstop > 0 && this.state !== 'dead';
+    if (!frozenAnim) {
+      const m = this.move;
+      const ai: AnimInput = {
+        state: this.state,
+        stunKind: this.stunKind,
+        speed: Math.hypot(this.vel.x, this.vel.z),
+        sprinting: this.sprinting,
+        grounded: this.grounded,
+        vy: this.vel.y,
+        blocking: this.blocking && this.state === 'free',
+        hovering: this.hovering,
+        stateTime: this.stateTime,
+        move: m ? { anim: m.def.anim, phase: m.phase, progress: this.phaseProgress(m) } : null,
+        victory: this.victory,
+      };
+      this.anim.update(dt, ai);
+    }
+    this.visual.updateMatrixWorld(true);
+    this.rig.update(frozenAnim ? 0 : dt);
+  }
+
+  private phaseProgress(m: ActiveMove): number {
+    if (m.phase === 'startup') return m.startup > 0 ? m.t / m.startup : 1;
+    if (m.phase === 'active') return m.active > 0 ? (m.t - m.startup) / m.active : 1;
+    return m.endlag > 0 ? (m.t - m.startup - m.active) / m.endlag : 1;
+  }
+
+  dispose(): void {
+    this.match.scene.remove(this.visual);
+    this.rig.dispose();
+    for (const t of Object.values(this.trails)) this.match.vfx.removeTrail(t);
+  }
+
+  /** Utility for kits: unit direction toward the aim (with optional pitch). */
+  aimVector(out = new THREE.Vector3(), usePitch = true): THREE.Vector3 {
+    const pitch = usePitch ? clamp(this.intent.aimPitch, -0.5, 0.5) : 0;
+    const cp = Math.cos(pitch);
+    return out.set(Math.sin(this.facing) * cp, Math.sin(pitch), Math.cos(this.facing) * cp).normalize();
+  }
+
+  /** Mark this fighter as just spawned (for blink effect). */
+  markSpawned(): void {
+    this.kit.spawnedAt = this.match.time;
+  }
+
+  wrapFacing(): void {
+    this.facing = wrapAngle(this.facing);
+  }
+}

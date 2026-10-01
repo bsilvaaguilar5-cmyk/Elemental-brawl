@@ -1,0 +1,250 @@
+// ============================================================================
+// ELEMENTAL BRAWL — BALANCE CONFIG
+// Every gameplay number lives here so the game can be tuned in one place.
+//
+// Conventions:
+//   * Frame values (startup / active / endlag) are 60 fps frames.
+//   * Times are seconds, distances are meters, speeds are meters/second.
+//   * knockback = horizontal launch speed, lift = vertical launch speed.
+//   * Attack types: STRIKE, PROJECTILE, BLAST, SWARM, ZONE.
+// ============================================================================
+import type { AttackType, CharId } from '../combat/types';
+import type { AnimName } from '../render/anims';
+
+export const GLOBAL = {
+  maxHealth: 100,
+  capsule: { radius: 0.45, halfHeight: 0.55 },
+  movement: {
+    groundAccel: 75,
+    airAccel: 24,
+    iceAccel: 5,
+    sprintMult: 1.5,
+    blockSpeedMult: 0.3,
+    turnRate: 16,
+    coyoteTime: 0.1,
+    moveSpeedDuringAttack: 0.15,
+  },
+  dash: { speed: 24, duration: 0.18, cooldown: 1.6, endMomentum: 0.35 },
+  recover: { cooldown: 9, speed: 22, duration: 0.24, minRagdollTime: 0.18, invuln: 0.35 },
+  block: { guardMax: 40, guardRegen: 14, guardRegenDelay: 0.8, chip: 0.15, frontDot: 0.2, guardBreakStun: 1.1, blockstun: 0.14 },
+  hitstun: { light: 0.36, m1: 0.42 },
+  ragdoll: { min: 0.85, max: 2.6, juggleLimit: 5, juggleKnockbackDecay: 0.85, launchThreshold: 13 },
+  getup: { time: 0.4, invuln: 0.55 },
+  hitstop: { light: 0.045, heavy: 0.075, max: 0.08 },
+  awakening: {
+    duration: 20,
+    dealtGain: 1.15,
+    takenGain: 0.8,
+    damageMult: 1.15,
+    cooldownMult: 0.6,
+    burstRadius: 5.5,
+    burstKnockback: 13,
+    burstLift: 7,
+  },
+  counter: { freeze: 0.7, invulnAfter: 0.3 },
+  status: {
+    burn: { duration: 4, tick: 0.5, damage: 1 },
+    soaked: { duration: 5, speedMult: 0.72 },
+    cracked: { duration: 5, damageTakenMult: 1.15 },
+    shocked: { duration: 5, stun: 0.5 },
+    chilled: { duration: 4, cooldownRate: 0.6, dashMult: 0.65 },
+    winded: { duration: 4 },
+  },
+  reactions: {
+    conduct: { stun: 0.9, chainRadius: 6, chainStun: 0.6, bonus: 3 },
+    thaw: { bonus: 8 },
+    flare: { radius: 6, bonus: 3, burnTime: 4 },
+    shatter: { knockbackMult: 1.8, bonus: 4 },
+  },
+  ko: { respawnTime: 3, spawnInvuln: 1.6, creditWindow: 8, ringOutY: -14 },
+  m1: { range: 2.3, arc: 85, chainWindow: 0.5, resetCooldown: 0.7, lunge: 4.5, launchKnockback: 15, launchLift: 10, hitKnockback: 2.4 },
+  propCrash: { minSpeed: 7.5, damage: 3, slowdown: 0.7 },
+};
+
+export interface MoveNumbers {
+  name: string;
+  type: AttackType;
+  desc: string;
+  damage: number;
+  cooldown: number;
+  startup: number;
+  active: number;
+  endlag: number;
+  [extra: string]: unknown;
+}
+
+export interface CounterNumbers extends MoveNumbers {
+  beats: AttackType[];
+}
+
+export interface CharacterNumbers {
+  stats: {
+    walkSpeed: number;
+    jump: number;
+    weight: number;
+    airControl: number;
+    dashCooldown: number;
+  };
+  m1: {
+    damage: [number, number, number, number];
+    startup: [number, number, number, number];
+    active: [number, number, number, number];
+    endlag: [number, number, number, number];
+    anims: [AnimName, AnimName, AnimName, AnimName];
+    launchKnockback: number;
+    launchLift: number;
+  };
+  skills: Record<string, MoveNumbers>;
+  special: CounterNumbers;
+  awakening: { name: string; desc: string; [extra: string]: unknown };
+  ultimate: MoveNumbers;
+}
+
+export const CHARACTERS = {
+  // --------------------------------------------------------------------------
+  vesta: {
+    stats: { walkSpeed: 7.4, jump: 12, weight: 1.0, airControl: 1.0, dashCooldown: 1.5 },
+    m1: {
+      damage: [3, 3, 3.5, 5.5],
+      startup: [5, 5, 6, 8],
+      active: [3, 3, 3, 4],
+      endlag: [8, 8, 9, 20],
+      anims: ['jabL', 'jabR', 'hook', 'uppercut'],
+      launchKnockback: 15,
+      launchLift: 10,
+    },
+    skills: {
+      flareJab: { name: 'Flare Jab', type: 'STRIKE', desc: 'Rocket forward on a jet of flame and drive a burning punch through the first enemy.', damage: 8, cooldown: 5.5, startup: 7, active: 12, endlag: 16, dashSpeed: 25, range: 1.7, knockback: 10, lift: 4, hitstun: 0.5 },
+      cinderSpray: { name: 'Cinder Spray', type: 'BLAST', desc: 'A roaring cone of exploding cinders. Applies Burn.', damage: 7, cooldown: 8, startup: 12, active: 8, endlag: 18, range: 6.5, angle: 70, knockback: 8, lift: 3, burnTime: 4 },
+      risingFlame: { name: 'Rising Flame', type: 'STRIKE', desc: 'A blazing uppercut that launches the target skyward and carries Vesta with it.', damage: 9, cooldown: 9, startup: 9, active: 7, endlag: 22, range: 2.5, knockback: 3, lift: 18, selfLift: 12 },
+      emberSwarm: { name: 'Ember Swarm', type: 'SWARM', desc: 'Release a flurry of homing sparks that pepper enemies.', damage: 1.6, cooldown: 11, startup: 10, active: 28, endlag: 14, count: 7, speed: 20, homing: 5.5, life: 1.6 },
+    },
+    special: { name: 'Heat Guard', type: 'STRIKE', beats: ['STRIKE', 'SWARM'], desc: 'Counter stance. Beats STRIKE and SWARM: answers with a point-blank explosion.', damage: 11, cooldown: 12, startup: 3, active: 26, endlag: 36, radius: 4.2, knockback: 15, lift: 11 },
+    awakening: { name: 'Wildfire', desc: 'Leaves a trail of fire and every hit applies Burn.', trailInterval: 0.1, trailLife: 2.4, trailRadius: 1.3 },
+    ultimate: { name: 'Meteor Dive', type: 'BLAST', desc: 'Leap into the sky and crash down as a meteor.', damage: 24, cooldown: 0, startup: 34, active: 6, endlag: 26, radius: 6.5, range: 16, knockback: 18, lift: 16 },
+  },
+  // --------------------------------------------------------------------------
+  nerissa: {
+    stats: { walkSpeed: 7.0, jump: 11.5, weight: 1.0, airControl: 1.0, dashCooldown: 1.6 },
+    m1: {
+      damage: [3, 3, 3, 5],
+      startup: [5, 5, 6, 9],
+      active: [3, 3, 3, 4],
+      endlag: [9, 9, 10, 20],
+      anims: ['jabR', 'jabL', 'whip', 'castTwo'],
+      launchKnockback: 16,
+      launchLift: 9,
+    },
+    skills: {
+      riptide: { name: 'Riptide', type: 'PROJECTILE', desc: 'Fling a water tether that drags the first enemy hit straight to you.', damage: 5, cooldown: 8, startup: 12, active: 2, endlag: 14, speed: 34, range: 13, pullSpeed: 17, hitstun: 0.75 },
+      tideLash: { name: 'Tide Lash', type: 'STRIKE', desc: 'A long whip of pressurized water that sweeps in front of you.', damage: 8, cooldown: 6, startup: 11, active: 5, endlag: 18, range: 5.6, arc: 55, knockback: 10, lift: 4 },
+      bubblePrison: { name: 'Bubble Prison', type: 'PROJECTILE', desc: 'A drifting bubble that traps its victim, then pops. Applies Soaked.', damage: 4, cooldown: 10, startup: 12, active: 2, endlag: 16, speed: 15, trapTime: 1.3, popDamage: 4, soakTime: 5 },
+      crashingWave: { name: 'Crashing Wave', type: 'ZONE', desc: 'Summon a ring of surf that crashes outward and shoves everyone away. Applies Soaked.', damage: 6, cooldown: 12, startup: 14, active: 20, endlag: 16, radius: 8, knockback: 17, lift: 6, soakTime: 3 },
+    },
+    special: { name: 'Still Water', type: 'PROJECTILE', beats: ['PROJECTILE', 'BLAST'], desc: 'Counter stance. Beats PROJECTILE and BLAST: absorbs the attack and reflects it back.', damage: 10, cooldown: 12, startup: 3, active: 28, endlag: 34, reflectMult: 1.5, speed: 36 },
+    awakening: { name: 'Maelstrom', desc: 'A whirlpool surrounds her, dragging enemies inward.', radius: 7.5, pull: 6, tick: 0.5, tickDamage: 1 },
+    ultimate: { name: 'Geyser Launch', type: 'ZONE', desc: 'Erupt a colossal geyser beneath the nearest enemy.', damage: 22, cooldown: 0, startup: 16, active: 4, endlag: 20, radius: 3.8, range: 15, delay: 0.55, lift: 25 },
+  },
+  // --------------------------------------------------------------------------
+  gorran: {
+    stats: { walkSpeed: 6.3, jump: 10.5, weight: 1.35, airControl: 0.85, dashCooldown: 1.8 },
+    m1: {
+      damage: [3.5, 3.5, 4, 6.5],
+      startup: [7, 7, 8, 10],
+      active: [3, 3, 4, 5],
+      endlag: [10, 10, 11, 22],
+      anims: ['jabR', 'hook', 'jabR', 'slam'],
+      launchKnockback: 17,
+      launchLift: 9,
+    },
+    skills: {
+      boulderToss: { name: 'Boulder Toss', type: 'PROJECTILE', desc: 'Heave a massive boulder in a slow arc. Smashes through props.', damage: 12, cooldown: 8, startup: 18, active: 2, endlag: 18, speed: 17, gravity: 7, knockback: 15, lift: 8 },
+      quakeStomp: { name: 'Quake Stomp', type: 'ZONE', desc: 'A shockwave rolls out from a mighty stomp. Applies Cracked.', damage: 8, cooldown: 10, startup: 16, active: 6, endlag: 18, radius: 5.5, lift: 9, crackTime: 5 },
+      stoneWall: { name: 'Stone Wall', type: 'ZONE', desc: 'Raise a wall of rock that blocks projectiles and pops up anyone standing on it.', damage: 4, cooldown: 12, startup: 10, active: 2, endlag: 12, distance: 3.2, width: 4.2, height: 3.2, life: 6, lift: 11 },
+      landslideCharge: { name: 'Landslide Charge', type: 'STRIKE', desc: 'An armored shoulder rush that bulldozes the first enemy.', damage: 11, cooldown: 10, startup: 12, active: 36, endlag: 20, speed: 17, knockback: 17, lift: 9 },
+    },
+    special: { name: 'Bedrock', type: 'STRIKE', beats: ['STRIKE', 'BLAST'], desc: 'Counter stance. Beats STRIKE and BLAST: shrugs off the blow and slams back. Applies Cracked.', damage: 12, cooldown: 13, startup: 3, active: 28, endlag: 40, radius: 3.4, knockback: 15, lift: 12 },
+    awakening: { name: 'Mountain Heart', desc: 'Super armor on every move and 20% damage reduction.', damageTakenMult: 0.8 },
+    ultimate: { name: 'Pillar Fall', type: 'BLAST', desc: 'Call down a storm of stone pillars on every nearby enemy.', damage: 16, cooldown: 0, startup: 20, active: 4, endlag: 24, count: 7, radius: 2.6, range: 17, delay: 0.9 },
+  },
+  // --------------------------------------------------------------------------
+  juno: {
+    stats: { walkSpeed: 7.9, jump: 12, weight: 0.92, airControl: 1.15, dashCooldown: 1.3 },
+    m1: {
+      damage: [2.6, 2.6, 3, 5],
+      startup: [4, 4, 5, 7],
+      active: [3, 3, 3, 4],
+      endlag: [7, 7, 8, 18],
+      anims: ['jabL', 'jabR', 'kick', 'knee'],
+      launchKnockback: 15,
+      launchLift: 10,
+    },
+    skills: {
+      blinkStep: { name: 'Blink Step', type: 'BLAST', desc: 'Teleport a short distance in a flash, zapping anyone at the arrival point.', damage: 3, cooldown: 5, startup: 3, active: 1, endlag: 9, distance: 7.5, radius: 1.8 },
+      arcBolt: { name: 'Arc Bolt', type: 'PROJECTILE', desc: 'A blisteringly fast bolt of lightning. Applies Shocked.', damage: 6, cooldown: 5, startup: 8, active: 2, endlag: 12, speed: 44, shockTime: 5 },
+      chainStrike: { name: 'Chain Strike', type: 'STRIKE', desc: 'A lunging strike whose current leaps to a second nearby enemy.', damage: 8, cooldown: 8, startup: 8, active: 8, endlag: 14, dashSpeed: 21, range: 1.8, chainRange: 7, chainDamage: 5 },
+      staticField: { name: 'Static Field', type: 'ZONE', desc: 'Electrify the ground. Anyone who dashes inside is blasted and stunned.', damage: 8, cooldown: 14, startup: 12, active: 2, endlag: 14, radius: 5, life: 6, stun: 0.6, tickDamage: 1, tick: 0.6 },
+    },
+    special: { name: 'Grounded', type: 'BLAST', beats: ['PROJECTILE', 'SWARM'], desc: 'Counter stance. Beats PROJECTILE and SWARM: grounds the energy and fires it back as a bolt.', damage: 11, cooldown: 12, startup: 3, active: 26, endlag: 34, stun: 0.6 },
+    awakening: { name: 'Overcharge', desc: 'Doubled movement speed and M1 hits chain lightning.', speedMult: 2, chainDamage: 2, chainRange: 6 },
+    ultimate: { name: 'Sky Strike', type: 'BLAST', desc: 'Call lightning down on every enemy in range.', damage: 18, cooldown: 0, startup: 18, active: 4, endlag: 22, range: 18, delay: 0.45, lift: 11 },
+  },
+  // --------------------------------------------------------------------------
+  tamsin: {
+    stats: { walkSpeed: 7.5, jump: 13, weight: 0.85, airControl: 1.4, dashCooldown: 1.5 },
+    m1: {
+      damage: [2.8, 2.8, 3, 5],
+      startup: [5, 5, 5, 8],
+      active: [3, 3, 3, 4],
+      endlag: [8, 8, 9, 19],
+      anims: ['jabL', 'kick', 'jabR', 'spin'],
+      launchKnockback: 14,
+      launchLift: 12,
+    },
+    skills: {
+      updraft: { name: 'Updraft', type: 'BLAST', desc: 'A burst of rising wind that launches Tamsin and a nearby enemy skyward.', damage: 6, cooldown: 8, startup: 8, active: 4, endlag: 14, radius: 3.2, lift: 17, selfLift: 15 },
+      galeSlice: { name: 'Gale Slice', type: 'PROJECTILE', desc: 'A fast crescent of cutting wind. Usable in the air.', damage: 6, cooldown: 4, startup: 7, active: 2, endlag: 10, speed: 36, knockback: 7, lift: 2 },
+      cyclone: { name: 'Cyclone', type: 'SWARM', desc: 'A slow spinning vortex that shreds anything inside. Applies Winded.', damage: 1.2, cooldown: 11, startup: 12, active: 2, endlag: 14, speed: 8, life: 2, hitInterval: 0.16, lift: 2.5, windTime: 4 },
+      tailwind: { name: 'Tailwind', type: 'STRIKE', desc: 'An air dash usable twice before landing; clips enemies on the way.', damage: 3, cooldown: 0.35, startup: 2, active: 12, endlag: 6, speed: 24, charges: 2 },
+    },
+    special: { name: 'Slipstream', type: 'STRIKE', beats: ['STRIKE', 'ZONE'], desc: 'Counter stance. Beats STRIKE and ZONE: slips behind the attacker and cuts them down.', damage: 10, cooldown: 12, startup: 3, active: 26, endlag: 34, knockback: 12, lift: 13 },
+    awakening: { name: 'Stormborne', desc: 'Hover and fight freely in the air.', riseSpeed: 7, hoverFall: 1.5 },
+    ultimate: { name: 'Tornado', type: 'ZONE', desc: 'A towering tornado lifts every enemy around her, then flings them.', damage: 20, cooldown: 0, startup: 16, active: 4, endlag: 22, radius: 8.5, duration: 2, ticks: 8, finalLift: 20 },
+  },
+  // --------------------------------------------------------------------------
+  halvard: {
+    stats: { walkSpeed: 6.8, jump: 11, weight: 1.15, airControl: 0.95, dashCooldown: 1.7 },
+    m1: {
+      damage: [3, 3, 3.5, 5.5],
+      startup: [6, 6, 7, 9],
+      active: [3, 3, 3, 4],
+      endlag: [9, 9, 10, 21],
+      anims: ['jabL', 'jabR', 'hook', 'castDown'],
+      launchKnockback: 15,
+      launchLift: 10,
+    },
+    skills: {
+      frostLance: { name: 'Frost Lance', type: 'PROJECTILE', desc: 'A piercing spear of ice that passes through every enemy. Applies Chilled.', damage: 7, cooldown: 6, startup: 12, active: 2, endlag: 14, speed: 32, chillTime: 4 },
+      iceFloor: { name: 'Ice Floor', type: 'ZONE', desc: 'Glaze the ground ahead. Enemies on it slip and slide while Halvard skates.', damage: 0, cooldown: 14, startup: 14, active: 2, endlag: 14, radius: 6.5, distance: 5, life: 7, ownerSpeedMult: 1.25 },
+      glacierSpike: { name: 'Glacier Spike', type: 'STRIKE', desc: 'A spike of glacier erupts from the ground ahead and launches.', damage: 10, cooldown: 9, startup: 14, active: 6, endlag: 16, distance: 4.5, radius: 2.1, delay: 0.22, lift: 18 },
+      hailstorm: { name: 'Hailstorm', type: 'SWARM', desc: 'A barrage of falling ice pounds the area ahead.', damage: 1.6, cooldown: 13, startup: 14, active: 4, endlag: 14, count: 14, radius: 5, distance: 7, duration: 1.5 },
+    },
+    special: { name: 'Frozen Mirror', type: 'ZONE', beats: ['PROJECTILE', 'ZONE'], desc: 'Counter stance. Beats PROJECTILE and ZONE: encases himself, then shatters outward. Applies Chilled.', damage: 11, cooldown: 13, startup: 3, active: 28, endlag: 36, radius: 5, knockback: 14, lift: 11, encase: 0.35 },
+    awakening: { name: 'Absolute Zero', desc: 'Enemies near him move 35% slower.', radius: 9, slow: 0.65 },
+    ultimate: { name: 'Deep Freeze', type: 'ZONE', desc: 'Freeze every enemy in a wide radius solid for 2 seconds.', damage: 10, cooldown: 0, startup: 20, active: 4, endlag: 22, radius: 12, freeze: 2, shatterDamage: 6 },
+  },
+} satisfies Record<CharId, CharacterNumbers>;
+
+/** Bot difficulty tuning. Lower difficulties react slower and make more mistakes. */
+export const AI_DIFFICULTY = {
+  easy: { reaction: 0.45, aggression: 0.45, blockChance: 0.15, counterChance: 0.05, recoverChance: 0.2, skillRate: 0.35, comboDrop: 0.35, aimError: 0.35, dodgeChance: 0.1, awakenUse: 0.5 },
+  medium: { reaction: 0.28, aggression: 0.65, blockChance: 0.35, counterChance: 0.2, recoverChance: 0.55, skillRate: 0.6, comboDrop: 0.15, aimError: 0.18, dodgeChance: 0.25, awakenUse: 0.85 },
+  hard: { reaction: 0.15, aggression: 0.85, blockChance: 0.55, counterChance: 0.4, recoverChance: 0.9, skillRate: 0.85, comboDrop: 0.03, aimError: 0.06, dodgeChance: 0.4, awakenUse: 1 },
+} as const;
+
+export type Difficulty = keyof typeof AI_DIFFICULTY;
+
+export const MODES = {
+  ffa: { koTarget: 10, maxBots: 7 },
+  duel: { rounds: 3, winsNeeded: 2 },
+};

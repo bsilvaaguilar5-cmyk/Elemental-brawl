@@ -1,0 +1,387 @@
+import { ROSTER, getChar } from '../characters/registry';
+import { settings, type Quality, type CameraMode } from '../core/settings';
+import { native } from '../core/native';
+import { elementIcon, skillIcon, TYPE_COLORS } from './icons';
+import { CharacterPreview } from './preview';
+import { hexToCss } from '../core/math';
+import { ELEMENT_COLORS } from '../render/vfx';
+import { MODES, type Difficulty } from '../config/characters';
+import type { App } from '../core/app';
+import type { CharId } from '../combat/types';
+import type { MatchResult, ModeId } from '../game/match';
+import type { CharacterDef } from '../characters/types';
+
+type ScreenId = 'title' | 'modes' | 'chars' | 'settings' | 'controls' | 'pause' | 'results';
+
+function h<K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', html = ''): HTMLElementTagNameMap[K] {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (html) e.innerHTML = html;
+  return e;
+}
+
+const ELEMENTS = ['fire', 'water', 'earth', 'lightning', 'wind', 'frost'] as const;
+
+export class Menus {
+  readonly root: HTMLDivElement;
+  private screens = {} as Record<ScreenId, HTMLDivElement>;
+  current: ScreenId | null = 'title';
+  private preview = new CharacterPreview();
+  selectedChar: CharId = 'vesta';
+  mode: ModeId = 'ffa';
+  bots = 5;
+  difficulty: Difficulty = 'medium';
+  private returnTo: ScreenId = 'title';
+  private detailEl!: HTMLDivElement;
+  private nameEl!: HTMLDivElement;
+  private cardEls = new Map<CharId, HTMLDivElement>();
+
+  constructor(
+    private app: App,
+    parent: HTMLElement,
+  ) {
+    this.root = h('div', 'menus');
+    parent.appendChild(this.root);
+    for (const id of ['title', 'modes', 'chars', 'settings', 'controls', 'pause', 'results'] as ScreenId[]) {
+      const s = h('div', `screen screen-${id} hidden`);
+      this.root.appendChild(s);
+      this.screens[id] = s;
+    }
+    this.buildTitle();
+    this.buildModes();
+    this.buildChars();
+    this.buildSettings();
+    this.buildControls();
+    this.buildPause();
+  }
+
+  private sfx(name: 'uiClick' | 'uiHover' | 'uiBack'): void {
+    this.app.audio.play(name, { vol: name === 'uiHover' ? 0.5 : 0.8 });
+  }
+
+  private button(label: string, onClick: () => void, cls = ''): HTMLButtonElement {
+    const b = h('button', `btn ${cls}`, label);
+    b.addEventListener('mouseenter', () => this.sfx('uiHover'));
+    b.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.app.audio.unlock();
+      this.sfx(cls.includes('back') ? 'uiBack' : 'uiClick');
+      onClick();
+    });
+    return b;
+  }
+
+  show(id: ScreenId): void {
+    for (const [k, s] of Object.entries(this.screens)) s.classList.toggle('hidden', k !== id);
+    this.current = id;
+    this.root.classList.remove('hidden');
+    this.root.classList.toggle('dim', id !== 'title');
+    if (id === 'chars') {
+      this.preview.start();
+      this.selectChar(this.selectedChar);
+    } else this.preview.stop();
+    if (id === 'settings') this.refreshSettings();
+  }
+
+  hideAll(): void {
+    for (const s of Object.values(this.screens)) s.classList.add('hidden');
+    this.current = null;
+    this.root.classList.add('hidden');
+    this.preview.stop();
+  }
+
+  // ------------------------------------------------------------------------
+  private buildTitle(): void {
+    const s = this.screens.title;
+    const logo = h('div', 'logo');
+    logo.innerHTML = `<div class="logo-orbs">${ELEMENTS.map((e) => `<img src="${elementIcon(e, 96)}"/>`).join('')}</div>
+      <div class="logo-top">ELEMENTAL</div><div class="logo-main">BRAWL</div>
+      <div class="logo-sub">A physics-driven elemental arena fighter</div>`;
+    s.appendChild(logo);
+    const col = h('div', 'title-buttons');
+    col.append(
+      this.button('PLAY', () => this.show('modes'), 'primary'),
+      this.button('TRAINING ROOM', () => {
+        this.mode = 'training';
+        this.show('chars');
+      }),
+      this.button('SETTINGS', () => {
+        this.returnTo = 'title';
+        this.show('settings');
+      }),
+      this.button('CONTROLS', () => {
+        this.returnTo = 'title';
+        this.show('controls');
+      }),
+      this.button('QUIT', () => native.quit(), 'back'),
+    );
+    s.appendChild(col);
+    s.appendChild(h('div', 'title-foot', 'v1.0 · Click to enable sound · F11 / ⌃⌘F fullscreen'));
+  }
+
+  private buildModes(): void {
+    const s = this.screens.modes;
+    s.appendChild(h('div', 'screen-title', 'SELECT MODE'));
+    const diff = h('div', 'diff-row');
+    diff.appendChild(h('span', 'label', 'BOT DIFFICULTY'));
+    const diffs: Difficulty[] = ['easy', 'medium', 'hard'];
+    const diffBtns = diffs.map((d) => {
+      const b = this.button(d.toUpperCase(), () => {
+        this.difficulty = d;
+        diffBtns.forEach((x, i) => x.classList.toggle('on', diffs[i] === d));
+      }, 'seg');
+      b.classList.toggle('on', d === this.difficulty);
+      return b;
+    });
+    diff.append(...diffBtns);
+    s.appendChild(diff);
+    const cards = h('div', 'mode-cards');
+    const card = (id: ModeId, title: string, desc: string, extra?: HTMLElement) => {
+      const c = h('div', 'mode-card');
+      c.innerHTML = `<div class="mc-title">${title}</div><div class="mc-desc">${desc}</div>`;
+      if (extra) c.appendChild(extra);
+      const go = this.button('SELECT', () => {
+        this.mode = id;
+        this.show('chars');
+      }, 'primary small');
+      c.appendChild(go);
+      c.addEventListener('mouseenter', () => this.sfx('uiHover'));
+      cards.appendChild(c);
+    };
+    const botRow = h('div', 'bot-row');
+    const botLabel = h('span', '', `BOTS: <b>${this.bots}</b>`);
+    const slider = h('input') as HTMLInputElement;
+    slider.type = 'range';
+    slider.min = '1';
+    slider.max = String(MODES.ffa.maxBots);
+    slider.value = String(this.bots);
+    slider.addEventListener('input', () => {
+      this.bots = Number(slider.value);
+      botLabel.innerHTML = `BOTS: <b>${this.bots}</b>`;
+    });
+    botRow.append(botLabel, slider);
+    card('ffa', 'FREE-FOR-ALL', `You vs up to 7 bots. First to <b>${MODES.ffa.koTarget} KOs</b> wins. Ring-outs count!`, botRow);
+    card('duel', '1v1 DUEL', 'Face a single bot. <b>Best of 3</b> rounds, one life per round.');
+    card('training', 'TRAINING ROOM', 'Infinite-health dummy with idle / block / attack behaviors, combo damage and frame data.');
+    s.appendChild(cards);
+    const foot = h('div', 'screen-foot');
+    foot.appendChild(this.button('BACK', () => this.show('title'), 'back'));
+    s.appendChild(foot);
+  }
+
+  private buildChars(): void {
+    const s = this.screens.chars;
+    s.appendChild(h('div', 'screen-title', 'CHOOSE YOUR FIGHTER'));
+    const layout = h('div', 'char-layout');
+    const grid = h('div', 'char-grid');
+    for (const c of ROSTER) {
+      const card = h('div', 'char-card');
+      card.style.setProperty('--c', hexToCss(c.color));
+      card.innerHTML = `<img src="${elementIcon(c.element, 96)}"/><div class="cc-name">${c.name.split(' ')[0].toUpperCase()}</div><div class="cc-style">${c.playstyle}</div>`;
+      card.addEventListener('mouseenter', () => this.sfx('uiHover'));
+      card.addEventListener('click', () => {
+        this.app.audio.unlock();
+        this.sfx('uiClick');
+        this.selectChar(c.id);
+      });
+      this.cardEls.set(c.id, card);
+      grid.appendChild(card);
+    }
+    const mid = h('div', 'char-mid');
+    mid.appendChild(this.preview.canvas);
+    this.nameEl = h('div', 'char-name');
+    mid.appendChild(this.nameEl);
+    this.detailEl = h('div', 'char-detail');
+    layout.append(grid, mid, this.detailEl);
+    s.appendChild(layout);
+    const foot = h('div', 'screen-foot');
+    foot.appendChild(this.button('BACK', () => this.show(this.mode === 'training' ? 'title' : 'modes'), 'back'));
+    foot.appendChild(this.button('FIGHT!', () => this.app.startMatch(this.matchConfig()), 'primary big'));
+    s.appendChild(foot);
+  }
+
+  matchConfig() {
+    return { mode: this.mode, playerChar: this.selectedChar, botCount: this.mode === 'ffa' ? this.bots : 1, difficulty: this.difficulty, koTarget: MODES.ffa.koTarget };
+  }
+
+  private selectChar(id: CharId): void {
+    this.selectedChar = id;
+    const c = getChar(id);
+    for (const [k, el] of this.cardEls) el.classList.toggle('on', k === id);
+    this.preview.setCharacter(c);
+    const ec = ELEMENT_COLORS[c.element];
+    this.nameEl.innerHTML = `<img src="${elementIcon(c.element, 64)}"/><div><b>${c.name.toUpperCase()}</b><span>${c.title} · ${c.element.toUpperCase()}</span></div><em style="background:${hexToCss(ec.main)}">${c.playstyle.toUpperCase()}</em>`;
+    this.detailEl.innerHTML = this.detailHtml(c);
+  }
+
+  private detailHtml(c: CharacterDef): string {
+    const r = c.ratings;
+    const bar = (label: string, v: number) => `<div class="rating"><span>${label}</span><i>${'<b></b>'.repeat(v)}${'<s></s>'.repeat(5 - v)}</i></div>`;
+    const skill = (key: string, name: string, type: string, desc: string, icon: string, extra = '') =>
+      `<div class="skill"><img src="${icon}"/><div><div class="sk-head"><kbd>${key}</kbd> <b>${name}</b> <span class="tag" style="background:${TYPE_COLORS[type as keyof typeof TYPE_COLORS] ?? '#888'}">${type}</span>${extra}</div><div class="sk-desc">${desc}</div></div></div>`;
+    const beats = c.special.counter?.beats.map((b) => `<span class="tag" style="background:${TYPE_COLORS[b]}">${b}</span>`).join(' ') ?? '';
+    return `<div class="blurb">${c.blurb}</div>
+      <div class="ratings">${bar('Power', r.power)}${bar('Speed', r.speed)}${bar('Range', r.range)}${bar('Defense', r.defense)}${bar('Difficulty', r.difficulty)}</div>
+      <div class="skills">
+        ${c.skills.map((s, i) => skill(String(i + 1), s.name, s.type, s.desc, skillIcon(c.element, s.type, i))).join('')}
+        ${skill('R', c.special.name, 'COUNTER', c.special.desc, skillIcon(c.element, c.special.type, 7), ` <span class="beats">beats ${beats}</span>`)}
+        <div class="skill awaken"><img src="${elementIcon(c.element, 64)}"/><div><div class="sk-head"><kbd>G</kbd> <b>${c.awakening.name}</b> <span class="tag" style="background:#ffe066;color:#222">AWAKENING</span></div>
+        <div class="sk-desc">${c.awakening.desc} Ultimate: <b>${c.ultimate.name}</b> — ${c.ultimate.desc}</div></div></div>
+      </div>`;
+  }
+
+  // ------------------------------------------------------------------------
+  private settingsBody!: HTMLDivElement;
+  private buildSettings(): void {
+    const s = this.screens.settings;
+    s.appendChild(h('div', 'screen-title', 'SETTINGS'));
+    this.settingsBody = h('div', 'settings-body');
+    s.appendChild(this.settingsBody);
+    const foot = h('div', 'screen-foot');
+    foot.appendChild(this.button('BACK', () => this.show(this.returnTo), 'back'));
+    s.appendChild(foot);
+  }
+
+  private refreshSettings(): void {
+    const b = this.settingsBody;
+    b.innerHTML = '';
+    const d = settings.data;
+    const slider = (label: string, key: 'masterVolume' | 'musicVolume' | 'sfxVolume' | 'sensitivity' | 'screenShake', min: number, max: number, step: number, fmt: (v: number) => string) => {
+      const row = h('div', 'set-row');
+      row.appendChild(h('span', 'set-label', label));
+      const inp = h('input') as HTMLInputElement;
+      inp.type = 'range';
+      inp.min = String(min);
+      inp.max = String(max);
+      inp.step = String(step);
+      inp.value = String(d[key]);
+      const val = h('span', 'set-val', fmt(d[key]));
+      inp.addEventListener('input', () => {
+        settings.set(key, Number(inp.value));
+        val.textContent = fmt(Number(inp.value));
+        this.app.applySettings();
+      });
+      inp.addEventListener('change', () => this.sfx('uiClick'));
+      row.append(inp, val);
+      b.appendChild(row);
+    };
+    const seg = <T extends string>(label: string, options: [T, string][], get: () => T, set: (v: T) => void) => {
+      const row = h('div', 'set-row');
+      row.appendChild(h('span', 'set-label', label));
+      const box = h('div', 'seg-box');
+      const btns = options.map(([v, l]) => {
+        const btn = this.button(l, () => {
+          set(v);
+          btns.forEach((x, i) => x.classList.toggle('on', options[i][0] === v));
+          this.app.applySettings();
+        }, 'seg');
+        btn.classList.toggle('on', get() === v);
+        return btn;
+      });
+      box.append(...btns);
+      row.appendChild(box);
+      b.appendChild(row);
+    };
+    const pct = (v: number) => `${Math.round(v * 100)}%`;
+    slider('Master Volume', 'masterVolume', 0, 1, 0.01, pct);
+    slider('Music Volume', 'musicVolume', 0, 1, 0.01, pct);
+    slider('Effects Volume', 'sfxVolume', 0, 1, 0.01, pct);
+    seg<Quality>('Quality (particles / shadows)', [['low', 'LOW'], ['medium', 'MEDIUM'], ['high', 'HIGH']], () => settings.get('quality'), (v) => settings.set('quality', v));
+    slider('Mouse Sensitivity', 'sensitivity', 0.2, 3, 0.05, (v) => v.toFixed(2));
+    seg<'on' | 'off'>('Invert Mouse Y', [['off', 'OFF'], ['on', 'ON']], () => (settings.get('invertY') ? 'on' : 'off'), (v) => settings.set('invertY', v === 'on'));
+    seg<CameraMode>('Camera', [['free', 'FREE (MOUSE)'], ['lockon', 'LOCK-ON (TRACKPAD)']], () => settings.get('cameraMode'), (v) => settings.set('cameraMode', v));
+    slider('Screen Shake', 'screenShake', 0, 1, 0.05, pct);
+    seg<'on' | 'off'>('Fullscreen', [['off', 'WINDOWED'], ['on', 'FULLSCREEN']], () => (settings.get('fullscreen') ? 'on' : 'off'), (v) => {
+      settings.set('fullscreen', v === 'on');
+      native.setFullscreen(v === 'on');
+    });
+    seg<'on' | 'off'>('Show FPS', [['off', 'OFF'], ['on', 'ON']], () => (settings.get('showFps') ? 'on' : 'off'), (v) => settings.set('showFps', v === 'on'));
+  }
+
+  private buildControls(): void {
+    const s = this.screens.controls;
+    s.appendChild(h('div', 'screen-title', 'CONTROLS'));
+    const rows: [string, string][] = [
+      ['W A S D', 'Move'],
+      ['W + W (or Shift)', 'Sprint'],
+      ['Space', 'Jump'],
+      ['Left Click (or E)', 'M1 — 4-hit combo, 4th hit launches'],
+      ['Q', 'Dash (directional)'],
+      ['Q + hold M1 while ragdolled', 'Recover toward the enemy'],
+      ['F (or Right Click)', 'Block — only from the front'],
+      ['1  2  3  4', 'Skills'],
+      ['R', 'Special — counter stance'],
+      ['G', 'Awaken (meter full) · Ultimate (while awakened)'],
+      ['Mouse', 'Camera'],
+      ['Middle Click / Tab', 'Lock-on toggle / cycle target'],
+      ['Esc', 'Pause'],
+      ['F11 / Ctrl+Cmd+F', 'Fullscreen'],
+    ];
+    const t = h('div', 'controls-grid');
+    t.innerHTML = rows.map(([k, v]) => `<div class="ck">${k
+      .split('  ')
+      .map((x) => `<kbd>${x}</kbd>`)
+      .join(' ')}</div><div class="cv">${v}</div>`).join('');
+    s.appendChild(t);
+    const tips = h('div', 'tips');
+    tips.innerHTML = `
+      <div class="tip"><b>Attack types</b> — every move is a ${['STRIKE', 'PROJECTILE', 'BLAST', 'SWARM', 'ZONE'].map((x) => `<span class="tag" style="background:${TYPE_COLORS[x as keyof typeof TYPE_COLORS]}">${x}</span>`).join(' ')}. Counters beat specific types; whiffed counters are punishable.</div>
+      <div class="tip"><b>Reactions</b> — Soaked + Lightning = <b>Conduct</b> · Chilled + Fire = <b>Thaw</b> · Burn + Wind = <b>Flare</b> · Cracked + Earth = <b>Shatter</b></div>
+      <div class="tip"><b>Trackpad?</b> Set Camera to <b>LOCK-ON</b> in Settings and use <kbd>E</kbd> for M1.</div>`;
+    s.appendChild(tips);
+    const foot = h('div', 'screen-foot');
+    foot.appendChild(this.button('BACK', () => this.show(this.returnTo), 'back'));
+    s.appendChild(foot);
+  }
+
+  private buildPause(): void {
+    const s = this.screens.pause;
+    s.appendChild(h('div', 'screen-title', 'PAUSED'));
+    const col = h('div', 'title-buttons');
+    col.append(
+      this.button('RESUME', () => this.app.resume(), 'primary'),
+      this.button('SETTINGS', () => {
+        this.returnTo = 'pause';
+        this.show('settings');
+      }),
+      this.button('CONTROLS', () => {
+        this.returnTo = 'pause';
+        this.show('controls');
+      }),
+      this.button('RESTART MATCH', () => this.app.restart()),
+      this.button('QUIT TO MENU', () => this.app.quitToMenu()),
+      this.button('QUIT GAME', () => native.quit(), 'back'),
+    );
+    s.appendChild(col);
+  }
+
+  showResults(r: MatchResult): void {
+    const s = this.screens.results;
+    s.innerHTML = '';
+    s.appendChild(h('div', `screen-title ${r.playerWon ? 'win' : 'lose'}`, r.title));
+    s.appendChild(h('div', 'results-sub', r.subtitle));
+    const table = h('table', 'results-table');
+    table.innerHTML =
+      `<tr><th></th><th>Fighter</th><th>KOs</th><th>Deaths</th><th>Damage</th><th>Reactions</th><th>Counters</th><th>Best Combo</th></tr>` +
+      r.rows
+        .map(
+          (row) => `<tr class="${row.isPlayer ? 'me' : ''} ${row.winner ? 'winner' : ''}">
+          <td>${row.winner ? '🏆' : ''}</td>
+          <td class="fighter"><img src="${elementIcon(row.char.element, 40)}"/><b style="color:${hexToCss(row.char.color)}">${row.name}</b><small>${row.char.name}</small></td>
+          <td>${row.kos}</td><td>${row.deaths}</td><td>${row.damage}</td><td>${row.reactions}</td><td>${row.counters}</td><td>${row.maxCombo}</td></tr>`,
+        )
+        .join('');
+    s.appendChild(table);
+    const foot = h('div', 'screen-foot');
+    foot.append(
+      this.button('MAIN MENU', () => this.app.quitToMenu(), 'back'),
+      this.button('CHARACTER SELECT', () => {
+        this.app.quitToMenu();
+        this.show('chars');
+      }),
+      this.button('REMATCH', () => this.app.restart(), 'primary'),
+    );
+    s.appendChild(foot);
+    this.show('results');
+  }
+}

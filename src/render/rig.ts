@@ -116,6 +116,8 @@ export class Rig {
   private emissiveBase = new THREE.Color(0x000000);
   private emissiveBaseI = 0;
   time = 0;
+  /** World-space motion of the owner, for cloth-like accessories. */
+  readonly motion = { vx: 0, vy: 0, vz: 0, facing: 0 };
   /** Base height of hips joint from ground. */
   readonly hipHeight: number;
 

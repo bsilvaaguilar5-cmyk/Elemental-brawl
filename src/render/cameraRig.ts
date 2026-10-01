@@ -1,0 +1,131 @@
+import * as THREE from 'three';
+import { clamp, damp, dampAngle, noise1, wrapAngle, yawOf } from '../core/math';
+
+export type RaycastFn = (origin: THREE.Vector3, dir: THREE.Vector3, maxDist: number) => number | null;
+
+const _f = new THREE.Vector3();
+const _r = new THREE.Vector3();
+const _pivot = new THREE.Vector3();
+const _want = new THREE.Vector3();
+const _look = new THREE.Vector3();
+const _d = new THREE.Vector3();
+
+/** Third-person over-the-shoulder camera with lock-on, collision, shake and orbit modes. */
+export class CameraRig {
+  readonly camera: THREE.PerspectiveCamera;
+  yaw = 0;
+  pitch = -0.22;
+  distance = 6.4;
+  shoulder = 0.9;
+  height = 1.35;
+  mode: 'follow' | 'orbit' = 'follow';
+  shakeScale = 1;
+  private trauma = 0;
+  private time = 0;
+  private focus = new THREE.Vector3();
+  private dist = 6.4;
+  private fovBase = 68;
+  private fovKick = 0;
+  private orbitAngle = 0;
+  orbitCenter = new THREE.Vector3(0, 0, 0);
+  orbitRadius = 34;
+  orbitHeight = 14;
+  orbitSpeed = 0.06;
+
+  constructor(aspect: number) {
+    this.camera = new THREE.PerspectiveCamera(this.fovBase, aspect, 0.1, 900);
+    this.camera.position.set(0, 12, 30);
+  }
+
+  addTrauma(amount: number): void {
+    this.trauma = clamp(this.trauma + amount, 0, 1);
+  }
+
+  kickFov(amount: number): void {
+    this.fovKick = Math.max(this.fovKick, amount);
+  }
+
+  look(dx: number, dy: number, sensitivity: number, invertY: boolean): void {
+    const k = 0.0024 * sensitivity;
+    this.yaw = wrapAngle(this.yaw - dx * k);
+    this.pitch = clamp(this.pitch - dy * k * (invertY ? -1 : 1), -1.15, 0.55);
+  }
+
+  forward(out = new THREE.Vector3()): THREE.Vector3 {
+    return out.set(Math.sin(this.yaw), 0, Math.cos(this.yaw));
+  }
+
+  aimDir(out = new THREE.Vector3()): THREE.Vector3 {
+    const cp = Math.cos(this.pitch);
+    return out.set(Math.sin(this.yaw) * cp, Math.sin(this.pitch), Math.cos(this.yaw) * cp).normalize();
+  }
+
+  snapBehind(yaw: number): void {
+    this.yaw = yaw;
+    this.pitch = -0.22;
+  }
+
+  update(dt: number, focus: THREE.Vector3 | null, lockPos: THREE.Vector3 | null, raycast: RaycastFn | null): void {
+    this.time += dt;
+    const cam = this.camera;
+    if (this.mode === 'orbit' || !focus) {
+      this.orbitAngle += dt * this.orbitSpeed;
+      cam.position.set(
+        this.orbitCenter.x + Math.cos(this.orbitAngle) * this.orbitRadius,
+        this.orbitCenter.y + this.orbitHeight,
+        this.orbitCenter.z + Math.sin(this.orbitAngle) * this.orbitRadius,
+      );
+      cam.lookAt(this.orbitCenter.x, this.orbitCenter.y + 1.5, this.orbitCenter.z);
+    } else {
+      if (this.focus.lengthSq() === 0) this.focus.copy(focus);
+      this.focus.lerp(focus, damp(18, dt));
+      if (lockPos) {
+        _d.subVectors(lockPos, this.focus);
+        const hd = Math.hypot(_d.x, _d.z);
+        if (hd > 0.5) {
+          this.yaw = dampAngle(this.yaw, yawOf(_d.x, _d.z), 7, dt);
+          const wantPitch = clamp(Math.atan2(_d.y - 0.4, hd) * 0.5 - 0.2, -0.75, 0.35);
+          this.pitch += (wantPitch - this.pitch) * damp(4, dt);
+        }
+      }
+      _f.set(Math.sin(this.yaw) * Math.cos(this.pitch), Math.sin(this.pitch), Math.cos(this.yaw) * Math.cos(this.pitch));
+      _r.set(-Math.cos(this.yaw), 0, Math.sin(this.yaw));
+      _pivot.copy(this.focus).y += this.height;
+      _pivot.addScaledVector(_r, this.shoulder);
+      let want = this.distance;
+      if (raycast) {
+        _d.copy(_f).multiplyScalar(-1);
+        const hit = raycast(_pivot, _d, this.distance + 0.4);
+        if (hit !== null) want = Math.max(1.2, hit - 0.4);
+      }
+      // Pull in quickly, ease back out.
+      this.dist += (want - this.dist) * damp(want < this.dist ? 25 : 4, dt);
+      _want.copy(_pivot).addScaledVector(_f, -this.dist);
+      if (_want.y < -4 && focus.y > -2) _want.y = -4;
+      cam.position.copy(_want);
+      _look.copy(_pivot).addScaledVector(_f, 12);
+      cam.lookAt(_look);
+    }
+    // Screen shake (trauma^2 falloff)
+    const sh = this.trauma * this.trauma * this.shakeScale;
+    if (sh > 0.0001) {
+      const t = this.time * 32;
+      cam.position.x += noise1(t, 1) * sh * 0.55;
+      cam.position.y += noise1(t, 2) * sh * 0.45;
+      cam.position.z += noise1(t, 3) * sh * 0.55;
+      cam.rotation.z += noise1(t, 4) * sh * 0.05;
+    }
+    this.trauma = Math.max(0, this.trauma - dt * 1.6);
+    this.fovKick = Math.max(0, this.fovKick - dt * 18);
+    const fov = this.fovBase + this.fovKick;
+    if (Math.abs(cam.fov - fov) > 0.01) {
+      cam.fov += (fov - cam.fov) * damp(10, dt);
+      cam.updateProjectionMatrix();
+    }
+  }
+
+  resize(aspect: number): void {
+    this.camera.aspect = aspect;
+    this.camera.updateProjectionMatrix();
+  }
+}

@@ -1,0 +1,361 @@
+import * as THREE from 'three';
+import { GLOBAL as G } from '../config/characters';
+import { ELEMENT_COLORS, impactFx } from '../render/vfx';
+import { clamp, forwardFromYaw, rand } from '../core/math';
+import type { Fighter } from './fighter';
+import type { HitResult, HitSpec, ReactionId } from './types';
+import type { Match } from '../game/match';
+
+const _d = new THREE.Vector3();
+const _v = new THREE.Vector3();
+const _f = new THREE.Vector3();
+
+export const REACTION_INFO: Record<ReactionId, { label: string; color: number }> = {
+  conduct: { label: 'CONDUCT!', color: 0xffe94a },
+  thaw: { label: 'THAW!', color: 0xff9a5a },
+  flare: { label: 'FLARE!', color: 0xff6a2a },
+  shatter: { label: 'SHATTER!', color: 0xc8a070 },
+};
+
+export class CombatSystem {
+  constructor(private match: Match) {}
+
+  nearestEnemy(f: Fighter, maxDist: number): Fighter | null {
+    let best: Fighter | null = null;
+    let bd = maxDist;
+    for (const e of this.match.fighters) {
+      if (e === f || !e.alive) continue;
+      const d = e.pos.distanceTo(f.pos);
+      if (d < bd) {
+        bd = d;
+        best = e;
+      }
+    }
+    return best;
+  }
+
+  /** Enemy best lined up with the fighter's aim, for soft aim assist. */
+  aimTarget(f: Fighter, range: number, maxAngle: number): Fighter | null {
+    const lock = f.intent.target;
+    if (lock && lock.alive && lock.pos.distanceTo(f.pos) <= range) return lock;
+    forwardFromYaw(f.intent.aimYaw, _f);
+    let best: Fighter | null = null;
+    let bestScore = Infinity;
+    for (const e of this.match.fighters) {
+      if (e === f || !e.alive) continue;
+      _d.subVectors(e.pos, f.pos);
+      const dist = _d.length();
+      if (dist > range) continue;
+      _d.y = 0;
+      const hd = _d.length();
+      if (hd < 1e-3) return e;
+      const ang = Math.acos(clamp(_d.dot(_f) / hd, -1, 1));
+      if (ang > maxAngle) continue;
+      const score = ang * 6 + dist * 0.15;
+      if (score < bestScore) {
+        bestScore = score;
+        best = e;
+      }
+    }
+    return best;
+  }
+
+  private canHit(tgt: Fighter): boolean {
+    if (!tgt.alive) return false;
+    if (tgt.invuln > 0 || tgt.state === 'getup') return false;
+    if (tgt.state === 'ragdoll' && tgt.juggle >= G.ragdoll.juggleLimit) return false;
+    return true;
+  }
+
+  /** Raw damage application. Returns true if it was lethal. */
+  private damage(tgt: Fighter, amount: number, att: Fighter | null, color: number, heavy: boolean): boolean {
+    amount = Math.round(amount * 10) / 10;
+    if (amount <= 0) return false;
+    tgt.health -= amount;
+    tgt.stats.taken += amount;
+    if (att && att !== tgt) {
+      att.stats.damage += amount;
+      att.combo.hits++;
+      att.combo.damage += amount;
+      att.combo.timer = 1.5;
+      att.stats.maxCombo = Math.max(att.stats.maxCombo, att.combo.hits);
+    }
+    tgt.rig.flash(heavy ? 0.16 : 0.1);
+    this.match.hud.damageNumber(tgt, amount, color, heavy);
+    if (tgt.isDummy && tgt.health < 1) tgt.health = tgt.maxHealth;
+    return tgt.health <= 0;
+  }
+
+  /** Damage over time / environmental damage (no knockback). */
+  dot(tgt: Fighter, amount: number, source: Fighter | null, name: string, silent = false): void {
+    if (!tgt.alive || tgt.invuln > 0) return;
+    const color = name === 'Burn' ? 0xff8a3a : 0xdddddd;
+    const lethal = this.damage(tgt, amount, source, color, false);
+    if (source && source !== tgt) {
+      source.gainMeter(amount * G.awakening.dealtGain * 0.5);
+      tgt.gainMeter(amount * G.awakening.takenGain * 0.5);
+    }
+    if (!silent) tgt.rig.flash(0.05);
+    if (lethal) {
+      const credit = this.creditFor(tgt, source);
+      this.kill(tgt, credit, name, _v.set(rand(-3, 3), 8, rand(-3, 3)));
+    }
+  }
+
+  private creditFor(tgt: Fighter, source: Fighter | null): Fighter | null {
+    if (source && source !== tgt) return source;
+    if (tgt.lastAttacker && this.match.time - tgt.lastAttackTime <= G.ko.creditWindow) return tgt.lastAttacker;
+    return null;
+  }
+
+  ringOut(f: Fighter): void {
+    if (!f.alive) return;
+    const credit = this.creditFor(f, null);
+    f.health = 0;
+    f.alive = false;
+    f.cancelMove();
+    if (f.awakened) f.endAwakening();
+    f.statuses.clear();
+    f.visual.visible = false;
+    f.body.setEnabled(false);
+    f.state = 'dead';
+    this.match.vfx.burst(f.pos.clone().setY(Math.max(f.pos.y, -10)), { count: 30, color: ELEMENT_COLORS[f.def.element].light, speed: [3, 8], up: 4, life: [0.5, 1], size: [0.1, 0.2], shape: 'spark' });
+    this.match.onKO(f, credit, 'Ring Out', true);
+  }
+
+  private kill(victim: Fighter, killer: Fighter | null, moveName: string, launch: THREE.Vector3): void {
+    if (!victim.alive) return;
+    victim.die(launch);
+    this.match.onKO(victim, killer, moveName, false);
+  }
+
+  /** Main hit resolution: counters, blocking, armor, reactions, knockback. */
+  applyHit(att: Fighter, tgt: Fighter, spec: HitSpec, srcPos?: THREE.Vector3): HitResult {
+    if (tgt === att || !this.canHit(tgt)) return 'ignored';
+    const m = this.match;
+    const src = srcPos ?? att.pos;
+    _d.subVectors(tgt.pos, src).setY(0);
+    if (_d.lengthSq() < 1e-4) att.forward(_d);
+    _d.normalize();
+    const dir = spec.dir ? spec.dir.clone().setY(0).normalize() : _d.clone();
+
+    // ---- Counter ----------------------------------------------------------
+    if (!spec.noCounter && tgt.isCountering() && tgt.move!.def.counter!.beats.includes(spec.type)) {
+      this.doCounter(tgt, att, spec);
+      return 'countered';
+    }
+
+    // ---- Block --------------------------------------------------------------
+    if (tgt.blocking && tgt.state === 'free' && !spec.unblockable) {
+      _v.subVectors(src, tgt.pos).setY(0).normalize();
+      if (tgt.forward(_f).dot(_v) > G.block.frontDot) {
+        const chip = spec.damage * G.block.chip;
+        tgt.guard -= spec.damage * (spec.heavy ? 1.5 : 1);
+        const lethal = this.damage(tgt, chip, att, 0xbbbbbb, false);
+        const p = tgt.chest().addScaledVector(_v, 0.5);
+        m.vfx.flash(p, 0xcfe8ff, 2.2, 0.12);
+        m.vfx.burst(p, { count: 10, color: 0xe8f4ff, speed: [4, 8], life: [0.1, 0.25], size: [0.05, 0.09], shape: 'spark', dir: _v, spread: 0.6 });
+        m.vfx.shockwave(p, 0xbfe0ff, 1.4, 0.2, { normal: _v, r0: 0.6 });
+        m.audio.play('block', { pos: tgt.pos });
+        if (spec.isM1 || spec.type === 'STRIKE') att.freeze(G.hitstop.light * 0.8);
+        if (lethal) {
+          this.kill(tgt, att, spec.name, dir.clone().multiplyScalar(8).setY(6));
+          return 'hit';
+        }
+        if (tgt.guard <= 0) {
+          tgt.guard = G.block.guardMax * 0.5;
+          tgt.stun('guardbreak', G.block.guardBreakStun);
+          m.hud.popup('GUARD BREAK!', tgt.pos, 0xffffff, 'big');
+          m.audio.play('guardbreak', { pos: tgt.pos });
+          m.vfx.burst(p, { count: 20, color: 0xffffff, speed: [4, 10], life: [0.2, 0.5], size: [0.1, 0.2], shape: 'tetra' });
+          this.shake(tgt, att, 0.4);
+        } else {
+          tgt.stun('block', G.block.blockstun);
+          tgt.setVel(_v.copy(dir).multiplyScalar(3.5 + (spec.knockback ?? 0) * 0.15));
+        }
+        return 'blocked';
+      }
+    }
+
+    // ---- Damage --------------------------------------------------------------
+    let dmg = spec.damage * att.damageMult();
+    if (tgt.hasStatus('cracked')) dmg *= G.status.cracked.damageTakenMult;
+    if (tgt.awakened && tgt.def.awakening.damageTakenMult) dmg *= tgt.def.awakening.damageTakenMult;
+    let kbMult = 1;
+    let forceRagdoll = !!spec.ragdoll;
+    let extraStun = 0;
+    let reaction: ReactionId | null = null;
+    if (!spec.noReaction) reaction = this.reactionFor(tgt, spec);
+    if (reaction) {
+      const R = G.reactions;
+      if (reaction === 'conduct') {
+        tgt.removeStatus('soaked');
+        dmg += R.conduct.bonus;
+        extraStun = R.conduct.stun;
+      } else if (reaction === 'thaw') {
+        tgt.removeStatus('chilled');
+        dmg += R.thaw.bonus;
+      } else if (reaction === 'flare') {
+        dmg += R.flare.bonus;
+      } else if (reaction === 'shatter') {
+        tgt.removeStatus('cracked');
+        dmg += R.shatter.bonus;
+        kbMult = R.shatter.knockbackMult;
+        forceRagdoll = true;
+      }
+    }
+    if (tgt.hasStatus('shocked') && spec.damage > 0) {
+      tgt.removeStatus('shocked');
+      extraStun = Math.max(extraStun, G.status.shocked.stun);
+      m.hud.popup('SHOCK', tgt.pos, 0xfff27a, 'small');
+    }
+
+    const color = reaction ? REACTION_INFO[reaction].color : ELEMENT_COLORS[spec.element].light;
+    const heavy = !!spec.heavy || dmg >= 9 || !!reaction;
+    const lethal = this.damage(tgt, dmg, att, color, heavy);
+    tgt.lastAttacker = att;
+    tgt.lastAttackTime = m.time;
+
+    // Status effects
+    if (spec.status && !lethal) tgt.addStatus(spec.status, spec.statusTime ?? G.status[spec.status].duration, att);
+    if (att.awakened && att.def.awakening.burnOnHit && !lethal) tgt.addStatus('burn', G.status.burn.duration, att);
+
+    if (!spec.noMeter) {
+      att.gainMeter(dmg * G.awakening.dealtGain);
+      tgt.gainMeter(dmg * G.awakening.takenGain);
+    }
+
+    // ---- Knockback ----------------------------------------------------------
+    const weight = tgt.weight;
+    let kb = ((spec.knockback ?? 0) * kbMult) / weight;
+    let lift = ((spec.lift ?? 0) * (kbMult > 1 ? 1.25 : 1)) / Math.sqrt(weight);
+    if (tgt.state === 'ragdoll') {
+      const decay = Math.pow(G.ragdoll.juggleKnockbackDecay, tgt.juggle);
+      kb *= decay;
+      lift *= decay;
+    }
+    if (kbMult > 1 && kb < 10) kb = 10 * kbMult;
+    const vel = new THREE.Vector3();
+    if (spec.pull) vel.copy(dir).multiplyScalar(-kb);
+    else vel.copy(dir).multiplyScalar(kb);
+    vel.y = lift;
+
+    const pos = tgt.chest().addScaledVector(_d, -0.35);
+    const armored = tgt.hasArmor() && !spec.armorPierce && !lethal;
+    const hs = spec.hitstop ?? (heavy ? G.hitstop.heavy : G.hitstop.light);
+
+    if (lethal) {
+      if (vel.length() < 12) vel.add(_v.copy(dir).multiplyScalar(10)).setY(Math.max(vel.y, 9));
+      tgt.freeze(hs * 1.4);
+      this.kill(tgt, att, spec.name, vel);
+    } else if (armored) {
+      tgt.freeze(hs * 0.6);
+      m.vfx.flash(pos, 0xd8c8a8, 1.6, 0.1);
+      m.hud.popup('ARMOR', tgt.pos, 0xd8c8a8, 'small');
+    } else {
+      const launch = forceRagdoll || lift >= 12 || kb >= G.ragdoll.launchThreshold || tgt.state === 'ragdoll';
+      if (launch) {
+        tgt.enterRagdoll(vel, spec.ragdollTime ?? G.ragdoll.min);
+      } else {
+        tgt.stun(spec.stunKind ?? 'hit', Math.max(spec.hitstun ?? G.hitstun.light, extraStun));
+        tgt.setVel(vel);
+        extraStun = 0;
+      }
+      if (extraStun > 0 && tgt.state !== 'ragdoll') tgt.stun('shock', extraStun);
+      tgt.freeze(hs);
+    }
+    if (spec.type === 'STRIKE' && !spec.projectile) att.freeze(hs);
+
+    // ---- Feedback -----------------------------------------------------------
+    if (!spec.silent) {
+      impactFx(m.vfx, pos, spec.element, heavy, _d);
+      m.audio.play(heavy ? 'hitHeavy' : 'hit', { pos: tgt.pos, element: spec.element });
+      this.shake(tgt, att, heavy ? 0.5 : 0.2);
+      if (att.isPlayer && heavy) m.camRig.kickFov(4);
+    }
+    if (reaction) this.triggerReaction(reaction, att, tgt);
+    att.def.onHitDealt?.(att, tgt, spec);
+    return armored ? 'armored' : 'hit';
+  }
+
+  private reactionFor(tgt: Fighter, spec: HitSpec): ReactionId | null {
+    switch (spec.element) {
+      case 'lightning':
+        return tgt.hasStatus('soaked') ? 'conduct' : null;
+      case 'fire':
+        return tgt.hasStatus('chilled') ? 'thaw' : null;
+      case 'wind':
+        return tgt.hasStatus('burn') ? 'flare' : null;
+      case 'earth':
+        return tgt.hasStatus('cracked') ? 'shatter' : null;
+      default:
+        return null;
+    }
+  }
+
+  private triggerReaction(r: ReactionId, att: Fighter, tgt: Fighter): void {
+    const m = this.match;
+    const info = REACTION_INFO[r];
+    const R = G.reactions;
+    att.stats.reactions++;
+    m.hud.reaction(info.label, tgt, info.color);
+    m.audio.play('reaction', { pos: tgt.pos });
+    const c = tgt.chest();
+    m.vfx.flash(c, info.color, 4.5, 0.25);
+    m.vfx.shockwave(tgt.pos.clone().setY(tgt.pos.y - 0.9), info.color, 4, 0.45);
+    m.vfx.blastSphere(c, info.color, 2.2, 0.3);
+    if (r === 'conduct') {
+      for (const e of att.enemies()) {
+        if (e === tgt || e.pos.distanceTo(tgt.pos) > R.conduct.chainRadius || !this.canHit(e)) continue;
+        m.vfx.bolt(c, e.chest(), 0xfff27a, { width: 0.12, segments: 10, branches: 2, life: 0.3 });
+        this.damage(e, 2, att, info.color, false);
+        if (e.state !== 'ragdoll') e.stun('shock', R.conduct.chainStun);
+      }
+      for (let i = 0; i < 4; i++) m.vfx.bolt(c, c.clone().add(new THREE.Vector3(rand(-2, 2), rand(-1, 2), rand(-2, 2))), 0xfff27a, { width: 0.08, segments: 5 });
+    } else if (r === 'thaw') {
+      m.vfx.burst(c, { count: 30, color: 0xffffff, color2: 0xd0e8ff, speed: [2, 6], up: 3, life: [0.5, 1.1], size: [0.3, 0.6], sizeEnd: 0.2, shape: 'puff', additive: false, drag: 2 });
+    } else if (r === 'flare') {
+      for (const e of att.enemies()) {
+        if (e === tgt || e.pos.distanceTo(tgt.pos) > R.flare.radius) continue;
+        e.addStatus('burn', R.flare.burnTime, att);
+        const dir = e.chest().sub(c);
+        m.vfx.burst(c, { count: 16, color: 0xffc040, color2: 0xff3000, speed: [10, 16], dir, spread: 0.1, life: [0.25, 0.4], size: [0.2, 0.35], shape: 'puff' });
+      }
+      m.vfx.burst(c, { count: 40, color: 0xffd060, color2: 0xff3000, speed: [5, 12], life: [0.3, 0.7], size: [0.2, 0.4], shape: 'puff' });
+    } else if (r === 'shatter') {
+      m.vfx.burst(c, { count: 30, color: 0x9a8468, color2: 0x6a5a48, speed: [6, 14], up: 4, gravity: 22, life: [0.5, 1.0], size: [0.15, 0.35], shape: 'tetra', additive: false });
+    }
+  }
+
+  private doCounter(def: Fighter, att: Fighter, spec: HitSpec): void {
+    const m = this.match;
+    const move = def.move!.def;
+    def.cancelMove();
+    def.state = 'free';
+    def.stateTime = 0;
+    def.invuln = Math.max(def.invuln, G.counter.invulnAfter);
+    def.stats.counters++;
+    if (att !== def && att.alive) att.stun('counter', G.counter.freeze);
+    const c = def.chest();
+    const ec = ELEMENT_COLORS[def.def.element];
+    m.vfx.flash(c, 0xffffff, 5, 0.22);
+    m.vfx.shockwave(def.pos.clone().setY(def.pos.y - 0.9), ec.light, 5, 0.45);
+    m.vfx.blastSphere(c, ec.light, 2.5, 0.25);
+    m.vfx.light(c, ec.main, 60, 0.3);
+    m.hud.popup('COUNTER!', def.pos, 0xffe066, 'huge');
+    m.audio.play('counter', { pos: def.pos });
+    this.shake(def, att, 0.55);
+    if (def.isPlayer || att.isPlayer) m.slowmo(0.3, 0.35);
+    move.onCounter?.(def, att, spec);
+  }
+
+  private shake(a: Fighter, b: Fighter, amount: number): void {
+    const m = this.match;
+    if (a.isPlayer || b.isPlayer) m.camRig.addTrauma(amount);
+    else {
+      const focus = m.cameraFocus();
+      const d = Math.min(a.pos.distanceTo(focus), b.pos.distanceTo(focus));
+      if (d < 14) m.camRig.addTrauma(amount * 0.4 * (1 - d / 14));
+    }
+  }
+}

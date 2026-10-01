@@ -1,0 +1,115 @@
+import type * as THREE from 'three';
+import type { ElementId } from '../render/vfx';
+import type { AnimName } from '../render/anims';
+import type { Fighter } from './fighter';
+import type { Projectile } from './projectiles';
+
+export type { ElementId };
+export type AttackType = 'STRIKE' | 'PROJECTILE' | 'BLAST' | 'SWARM' | 'ZONE';
+export type StatusId = 'burn' | 'soaked' | 'cracked' | 'shocked' | 'chilled' | 'winded';
+export type CharId = 'vesta' | 'nerissa' | 'gorran' | 'juno' | 'tamsin' | 'halvard';
+export type ReactionId = 'conduct' | 'thaw' | 'flare' | 'shatter';
+
+export const ATTACK_TYPES: AttackType[] = ['STRIKE', 'PROJECTILE', 'BLAST', 'SWARM', 'ZONE'];
+
+export interface HitSpec {
+  name: string;
+  type: AttackType;
+  element: ElementId | 'none';
+  damage: number;
+  knockback?: number;
+  lift?: number;
+  ragdoll?: boolean;
+  ragdollTime?: number;
+  hitstun?: number;
+  hitstop?: number;
+  status?: StatusId;
+  statusTime?: number;
+  /** Knock the target toward the source instead of away. */
+  pull?: boolean;
+  /** Explicit knockback direction (horizontal). */
+  dir?: THREE.Vector3;
+  unblockable?: boolean;
+  noCounter?: boolean;
+  armorPierce?: boolean;
+  heavy?: boolean;
+  isM1?: boolean;
+  m1Index?: number;
+  projectile?: Projectile;
+  /** Extra stun applied on top of normal hitstun (e.g. Conduct, Bubble). */
+  stunKind?: 'hit' | 'frozen' | 'trapped' | 'shock';
+  noReaction?: boolean;
+  noMeter?: boolean;
+  silent?: boolean;
+}
+
+export type HitResult = 'hit' | 'blocked' | 'countered' | 'ignored' | 'armored';
+
+export type MovePhase = 'startup' | 'active' | 'endlag';
+
+export interface ActiveMove {
+  def: MoveDef;
+  slot: string | null;
+  t: number;
+  phase: MovePhase;
+  startup: number;
+  active: number;
+  endlag: number;
+  hitSet: Set<Fighter>;
+  data: Record<string, unknown>;
+  /** Horizontal velocity imposed by the move (lunges, charges). */
+  lunge: THREE.Vector3 | null;
+  /** Keep vertical velocity from physics while lunging. */
+  keepVy: boolean;
+  queuedM1: boolean;
+  connected: boolean;
+}
+
+export interface CounterInfo {
+  beats: AttackType[];
+}
+
+export interface AiHint {
+  min: number;
+  max: number;
+  /** How the bot should think about this move. */
+  kind: 'melee' | 'ranged' | 'area' | 'mobility' | 'trap' | 'self';
+  weight?: number;
+  needsGround?: boolean;
+}
+
+export interface MoveDef {
+  id: string;
+  name: string;
+  type: AttackType;
+  desc: string;
+  anim: AnimName;
+  /** Frames at 60 fps. */
+  startup: number;
+  active: number;
+  endlag: number;
+  cooldown: number;
+  damage?: number;
+  moveMult?: number;
+  canAir?: boolean;
+  armor?: boolean;
+  invuln?: boolean;
+  /** Keep turning toward the aim direction during startup. */
+  track?: boolean;
+  counter?: CounterInfo;
+  ai?: AiHint;
+  isM1?: boolean;
+  m1Index?: number;
+  isUltimate?: boolean;
+  /** Extra availability check (e.g. limited air charges). */
+  canUse?(f: Fighter): boolean;
+  onStart?(f: Fighter, m: ActiveMove): void;
+  onActiveStart?(f: Fighter, m: ActiveMove): void;
+  onActive?(f: Fighter, m: ActiveMove, dt: number): void;
+  onEndlagStart?(f: Fighter, m: ActiveMove): void;
+  onUpdate?(f: Fighter, m: ActiveMove, dt: number): void;
+  onEnd?(f: Fighter, m: ActiveMove): void;
+  onCancel?(f: Fighter, m: ActiveMove): void;
+  /** Called when this move (a counter) successfully catches an attack. */
+  onCounter?(f: Fighter, attacker: Fighter, spec: HitSpec): void;
+}
