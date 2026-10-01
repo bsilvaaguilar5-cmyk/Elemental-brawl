@@ -224,9 +224,10 @@ export class Match {
   // Hooks used by fighters and combat
   // ------------------------------------------------------------------------
   onKO(victim: Fighter, killer: Fighter | null, cause: string, ringOut: boolean): void {
+    victim.respawnTimer = 3;
+    if (this.mode.countsKO?.() === false) return;
     victim.stats.deaths++;
     if (killer && killer !== victim) killer.stats.kos++;
-    victim.respawnTimer = 3;
     this.hud.killFeed(killer, victim, cause);
     this.audio.play(ringOut ? 'ringout' : 'ko', { pos: victim.pos });
     if (ringOut) this.hud.popup('RING OUT!', victim.pos.clone().setY(Math.max(-2, victim.pos.y)), 0xffffff, 'big');

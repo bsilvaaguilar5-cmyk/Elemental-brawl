@@ -191,7 +191,7 @@ export const CHARACTERS = {
   },
   // --------------------------------------------------------------------------
   tamsin: {
-    stats: { walkSpeed: 7.5, jump: 13, weight: 0.85, airControl: 1.4, dashCooldown: 1.5 },
+    stats: { walkSpeed: 7.7, jump: 13, weight: 0.88, airControl: 1.4, dashCooldown: 1.5 },
     m1: {
       damage: [2.8, 2.8, 3, 5],
       startup: [5, 5, 5, 8],
@@ -202,10 +202,10 @@ export const CHARACTERS = {
       launchLift: 12,
     },
     skills: {
-      updraft: { name: 'Updraft', type: 'BLAST', desc: 'A burst of rising wind that launches Tamsin and a nearby enemy skyward.', damage: 6, cooldown: 9, startup: 8, active: 4, endlag: 15, radius: 3.2, lift: 17, selfLift: 15 },
+      updraft: { name: 'Updraft', type: 'BLAST', desc: 'A burst of rising wind that launches Tamsin and a nearby enemy skyward.', damage: 6.5, cooldown: 8, startup: 8, active: 4, endlag: 14, radius: 3.3, lift: 17, selfLift: 15 },
       galeSlice: { name: 'Gale Slice', type: 'PROJECTILE', desc: 'A fast crescent of cutting wind. Usable in the air.', damage: 6, cooldown: 4.5, startup: 7, active: 2, endlag: 10, speed: 36, knockback: 7, lift: 2 },
-      cyclone: { name: 'Cyclone', type: 'SWARM', desc: 'A slow spinning vortex that shreds anything inside. Applies Winded.', damage: 1.05, cooldown: 11, startup: 12, active: 2, endlag: 14, speed: 8, life: 2, hitInterval: 0.16, lift: 2.5, windTime: 4 },
-      tailwind: { name: 'Tailwind', type: 'STRIKE', desc: 'An air dash usable twice before landing; clips enemies on the way.', damage: 2.5, cooldown: 0.35, startup: 2, active: 12, endlag: 7, speed: 24, charges: 2 },
+      cyclone: { name: 'Cyclone', type: 'SWARM', desc: 'A slow spinning vortex that shreds anything inside. Applies Winded.', damage: 1.2, cooldown: 11, startup: 12, active: 2, endlag: 14, speed: 8, life: 2, hitInterval: 0.16, lift: 2.5, windTime: 4 },
+      tailwind: { name: 'Tailwind', type: 'STRIKE', desc: 'An air dash usable twice before landing; clips enemies on the way.', damage: 3, cooldown: 0.35, startup: 2, active: 12, endlag: 6, speed: 24, charges: 2 },
     },
     special: { name: 'Slipstream', type: 'STRIKE', beats: ['STRIKE', 'ZONE'], desc: 'Counter stance. Beats STRIKE and ZONE: slips behind the attacker and cuts them down.', damage: 10, cooldown: 12, startup: 3, active: 26, endlag: 34, knockback: 12, lift: 13 },
     awakening: { name: 'Stormborne', desc: 'Hover and fight freely in the air.', riseSpeed: 7, hoverFall: 1.5 },
@@ -224,10 +224,10 @@ export const CHARACTERS = {
       launchLift: 10,
     },
     skills: {
-      frostLance: { name: 'Frost Lance', type: 'PROJECTILE', desc: 'A piercing spear of ice that passes through every enemy. Applies Chilled.', damage: 7.5, cooldown: 5, startup: 11, active: 2, endlag: 13, speed: 34, chillTime: 4 },
+      frostLance: { name: 'Frost Lance', type: 'PROJECTILE', desc: 'A piercing spear of ice that passes through every enemy. Applies Chilled.', damage: 7.5, cooldown: 5.5, startup: 11, active: 2, endlag: 13, speed: 34, chillTime: 4 },
       iceFloor: { name: 'Ice Floor', type: 'ZONE', desc: 'Glaze the ground ahead. Enemies on it slip and slide while Halvard skates.', damage: 0, cooldown: 14, startup: 14, active: 2, endlag: 14, radius: 6.5, distance: 5, life: 7, ownerSpeedMult: 1.25 },
       glacierSpike: { name: 'Glacier Spike', type: 'STRIKE', desc: 'A spike of glacier erupts from the ground ahead and launches.', damage: 11, cooldown: 8, startup: 12, active: 6, endlag: 15, distance: 4.5, radius: 2.3, delay: 0.22, lift: 18 },
-      hailstorm: { name: 'Hailstorm', type: 'SWARM', desc: 'A barrage of falling ice pounds the area ahead.', damage: 1.8, cooldown: 11, startup: 13, active: 4, endlag: 14, count: 14, radius: 5, distance: 7, duration: 1.5 },
+      hailstorm: { name: 'Hailstorm', type: 'SWARM', desc: 'A barrage of falling ice pounds the area ahead.', damage: 1.7, cooldown: 12, startup: 13, active: 4, endlag: 14, count: 14, radius: 5, distance: 7, duration: 1.5 },
     },
     special: { name: 'Frozen Mirror', type: 'ZONE', beats: ['PROJECTILE', 'ZONE'], desc: 'Counter stance. Beats PROJECTILE and ZONE: encases himself, then shatters outward. Applies Chilled.', damage: 11, cooldown: 11, startup: 3, active: 28, endlag: 36, radius: 5, knockback: 14, lift: 11, encase: 0.35 },
     awakening: { name: 'Absolute Zero', desc: 'Enemies near him move 35% slower.', radius: 9, slow: 0.65 },

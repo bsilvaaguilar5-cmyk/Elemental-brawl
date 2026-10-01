@@ -122,7 +122,9 @@ function createWindow() {
     },
   });
 
-  win.loadFile(path.join(__dirname, '..', 'dist', 'index.html'));
+  // EB_AUTOTEST lets automated tests start a bot-driven match, e.g. "autotest=duel&char=vesta".
+  const search = process.env.EB_AUTOTEST ? `?${process.env.EB_AUTOTEST}` : '';
+  win.loadFile(path.join(__dirname, '..', 'dist', 'index.html'), { search });
 
   win.once('ready-to-show', () => {
     if (settings.fullscreen) win.setFullScreen(true);
@@ -139,6 +141,19 @@ function createWindow() {
       event.preventDefault();
     }
   });
+
+  // Automated smoke tests: mirror renderer logs to stdout and optionally quit after a match.
+  if (process.env.EB_AUTOTEST) {
+    win.webContents.on('console-message', (event, level, legacyMessage) => {
+      const message = typeof event.message === 'string' ? event.message : legacyMessage;
+      console.log(`[renderer] ${message}`);
+      if (process.env.EB_AUTOQUIT && String(message).startsWith('MATCH_RESULT')) setTimeout(() => app.quit(), 500);
+    });
+    win.webContents.on('render-process-gone', (_e, details) => {
+      console.log(`[renderer] GONE ${details.reason}`);
+      if (process.env.EB_AUTOQUIT) app.exit(1);
+    });
+  }
 
   win.on('enter-full-screen', () => persistFullscreen(true));
   win.on('leave-full-screen', () => persistFullscreen(false));

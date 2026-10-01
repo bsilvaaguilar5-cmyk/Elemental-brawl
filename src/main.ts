@@ -26,7 +26,9 @@ async function boot(): Promise<void> {
   try {
     await Promise.all([initPhysics(), settings.load()]);
     const app = new App(document.getElementById('root')!, parseAutoTest());
-    (window as unknown as { app: App }).app = app;
+    // Exposed for automated tests and debugging.
+    (window as unknown as { app: App; ebSettings: typeof settings }).app = app;
+    (window as unknown as { ebSettings: typeof settings }).ebSettings = settings;
     app.start();
     loading?.classList.add('done');
     setTimeout(() => loading?.remove(), 600);

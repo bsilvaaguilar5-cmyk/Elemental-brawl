@@ -113,7 +113,10 @@ export class Menus {
         this.returnTo = 'title';
         this.show('controls');
       }),
-      this.button('QUIT', () => native.quit(), 'back'),
+      this.button('QUIT', () => {
+        settings.saveNow();
+        native.quit();
+      }, 'back'),
     );
     s.appendChild(col);
     s.appendChild(h('div', 'title-foot', 'v1.0 · Click to enable sound · F11 / ⌃⌘F fullscreen'));
@@ -350,7 +353,10 @@ export class Menus {
       }),
       this.button('RESTART MATCH', () => this.app.restart()),
       this.button('QUIT TO MENU', () => this.app.quitToMenu()),
-      this.button('QUIT GAME', () => native.quit(), 'back'),
+      this.button('QUIT GAME', () => {
+        settings.saveNow();
+        native.quit();
+      }, 'back'),
     );
     s.appendChild(col);
   }

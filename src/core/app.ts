@@ -183,7 +183,10 @@ export class App {
     this.updateOverlay();
   }
 
+  lastResult: MatchResult | null = null;
+
   onMatchFinished(r: MatchResult): void {
+    this.lastResult = r;
     console.log('MATCH_RESULT ' + JSON.stringify({ title: r.title, subtitle: r.subtitle, rows: r.rows.map((x) => ({ name: x.name, char: x.char.id, kos: x.kos, deaths: x.deaths, damage: x.damage, reactions: x.reactions })) }));
     document.title = `RESULT ${r.title} | ${r.subtitle}`;
     if (this.autotest) return;

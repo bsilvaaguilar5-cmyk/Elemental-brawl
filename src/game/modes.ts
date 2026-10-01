@@ -19,6 +19,8 @@ export interface ModeRules {
   onKO(victim: Fighter, killer: Fighter | null): void;
   onMoveStart?(f: Fighter, def: MoveDef): void;
   onKey?(code: string): void;
+  /** False once the round/match is decided, so stray KOs don't count. */
+  countsKO?(): boolean;
   hud(): { title: string; lines: HudLine[] };
 }
 
@@ -104,6 +106,10 @@ class FFAMode implements ModeRules {
     }
   }
 
+  countsKO(): boolean {
+    return !this.ending;
+  }
+
   onKO(_victim: Fighter, killer: Fighter | null): void {
     if (this.ending || !killer || killer.stats.kos < this.cfg.koTarget) return;
     this.ending = true;
@@ -185,6 +191,10 @@ class DuelMode implements ModeRules {
 
   update(): void {
     /* rounds handle respawns */
+  }
+
+  countsKO(): boolean {
+    return !this.roundOver;
   }
 
   onKO(victim: Fighter, killer: Fighter | null): void {
