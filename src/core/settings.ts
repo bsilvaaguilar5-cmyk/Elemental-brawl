@@ -1,0 +1,112 @@
+import { native } from './native';
+
+export type Quality = 'low' | 'medium' | 'high';
+export type CameraMode = 'free' | 'lockon';
+
+export interface Settings {
+  masterVolume: number; // 0..1
+  musicVolume: number; // 0..1
+  sfxVolume: number; // 0..1
+  quality: Quality;
+  sensitivity: number; // 0.2..3
+  invertY: boolean;
+  cameraMode: CameraMode; // 'lockon' = trackpad friendly
+  screenShake: number; // 0..1
+  fullscreen: boolean;
+  showFps: boolean;
+}
+
+export const DEFAULT_SETTINGS: Settings = {
+  masterVolume: 0.8,
+  musicVolume: 0.5,
+  sfxVolume: 0.9,
+  quality: 'high',
+  sensitivity: 1,
+  invertY: false,
+  cameraMode: 'free',
+  screenShake: 1,
+  fullscreen: false,
+  showFps: false,
+};
+
+export interface QualityProfile {
+  shadows: boolean;
+  shadowMapSize: number;
+  pixelRatioCap: number;
+  maxParticles: number;
+  particleScale: number; // multiplier on burst counts
+  chunksPerProp: number;
+  clouds: number;
+}
+
+export const QUALITY: Record<Quality, QualityProfile> = {
+  low: { shadows: false, shadowMapSize: 512, pixelRatioCap: 1, maxParticles: 900, particleScale: 0.45, chunksPerProp: 5, clouds: 90 },
+  medium: { shadows: true, shadowMapSize: 1024, pixelRatioCap: 1.25, maxParticles: 1800, particleScale: 0.75, chunksPerProp: 8, clouds: 160 },
+  high: { shadows: true, shadowMapSize: 2048, pixelRatioCap: 2, maxParticles: 3200, particleScale: 1, chunksPerProp: 12, clouds: 240 },
+};
+
+type Listener = (s: Settings) => void;
+
+class SettingsStore {
+  data: Settings = { ...DEFAULT_SETTINGS };
+  private listeners: Listener[] = [];
+  private saveTimer = 0;
+
+  async load(): Promise<void> {
+    const raw = await native.loadSettings();
+    const merged = { ...DEFAULT_SETTINGS, ...(raw as Partial<Settings>) };
+    // Sanitize anything that came from disk.
+    merged.masterVolume = num(merged.masterVolume, DEFAULT_SETTINGS.masterVolume, 0, 1);
+    merged.musicVolume = num(merged.musicVolume, DEFAULT_SETTINGS.musicVolume, 0, 1);
+    merged.sfxVolume = num(merged.sfxVolume, DEFAULT_SETTINGS.sfxVolume, 0, 1);
+    merged.sensitivity = num(merged.sensitivity, 1, 0.2, 3);
+    merged.screenShake = num(merged.screenShake, 1, 0, 1);
+    if (!['low', 'medium', 'high'].includes(merged.quality)) merged.quality = 'high';
+    if (!['free', 'lockon'].includes(merged.cameraMode)) merged.cameraMode = 'free';
+    merged.invertY = !!merged.invertY;
+    merged.fullscreen = !!merged.fullscreen;
+    merged.showFps = !!merged.showFps;
+    this.data = merged;
+    this.emit();
+  }
+
+  get<K extends keyof Settings>(key: K): Settings[K] {
+    return this.data[key];
+  }
+
+  set<K extends keyof Settings>(key: K, value: Settings[K]): void {
+    if (this.data[key] === value) return;
+    this.data[key] = value;
+    this.emit();
+    this.scheduleSave();
+  }
+
+  get profile(): QualityProfile {
+    return QUALITY[this.data.quality];
+  }
+
+  onChange(fn: Listener): void {
+    this.listeners.push(fn);
+  }
+
+  private emit(): void {
+    for (const l of this.listeners) l(this.data);
+  }
+
+  private scheduleSave(): void {
+    clearTimeout(this.saveTimer);
+    this.saveTimer = window.setTimeout(() => native.saveSettings(this.data), 250);
+  }
+
+  saveNow(): void {
+    clearTimeout(this.saveTimer);
+    native.saveSettings(this.data);
+  }
+}
+
+function num(v: unknown, def: number, lo: number, hi: number): number {
+  const n = typeof v === 'number' && isFinite(v) ? v : def;
+  return Math.min(hi, Math.max(lo, n));
+}
+
+export const settings = new SettingsStore();

@@ -1,0 +1,95 @@
+{
+  "name": "elemental-brawl",
+  "productName": "Elemental Brawl",
+  "version": "1.0.0",
+  "description": "Elemental Brawl - a fast, physics-driven 3D arena brawler with elemental powers.",
+  "author": "Elemental Brawl Team",
+  "license": "UNLICENSED",
+  "private": true,
+  "type": "module",
+  "main": "electron/main.cjs",
+  "scripts": {
+    "dev": "vite",
+    "typecheck": "tsc --noEmit",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "icon": "node scripts/make-icon.mjs",
+    "app": "npm run build && electron .",
+    "dist": "npm run icon && npm run build && node scripts/dist.mjs"
+  },
+  "devDependencies": {
+    "@dimforge/rapier3d-compat": "^0.21.0",
+    "@types/three": "^0.186.0",
+    "electron": "^44.5.0",
+    "electron-builder": "^26.15.3",
+    "three": "^0.186.1",
+    "typescript": "^7.0.2",
+    "vite": "^8.3.1"
+  },
+  "build": {
+    "appId": "com.elementalbrawl.game",
+    "productName": "Elemental Brawl",
+    "copyright": "Copyright (c) 2026 Elemental Brawl",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "dist/**/*",
+      "electron/**/*",
+      "build/icon.png",
+      "package.json"
+    ],
+    "asar": true,
+    "electronLanguages": [
+      "en"
+    ],
+    "mac": {
+      "category": "public.app-category.action-games",
+      "icon": "build/icon.icns",
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "universal"
+          ]
+        }
+      ],
+      "identity": "-",
+      "hardenedRuntime": false,
+      "gatekeeperAssess": false,
+      "darkModeSupport": true,
+      "minimumSystemVersion": "12.0",
+      "extendInfo": {
+        "NSHighResolutionCapable": true,
+        "LSApplicationCategoryType": "public.app-category.action-games"
+      }
+    },
+    "dmg": {
+      "title": "Elemental Brawl",
+      "artifactName": "Elemental-Brawl-${version}-universal.${ext}",
+      "contents": [
+        {
+          "x": 170,
+          "y": 200
+        },
+        {
+          "x": 470,
+          "y": 200,
+          "type": "link",
+          "path": "/Applications"
+        }
+      ],
+      "window": {
+        "width": 640,
+        "height": 400
+      }
+    },
+    "linux": {
+      "target": [
+        "dir"
+      ],
+      "category": "Game"
+    }
+  }
+}
