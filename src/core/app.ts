@@ -6,6 +6,7 @@ import { Audio } from './audio';
 import { Hud } from '../ui/hud';
 import { Menus } from '../ui/menus';
 import { Match, type MatchConfig, type MatchResult } from '../game/match';
+import { PostFX } from '../render/post';
 import type { CharId } from '../combat/types';
 import type { Difficulty } from '../config/characters';
 
@@ -36,6 +37,8 @@ export class App {
   private overlay: HTMLDivElement;
   readonly autotest: AutoTest | null;
   frames = 0;
+  private post: PostFX | null = null;
+  private postSamples = -1;
 
   constructor(root: HTMLElement, autotest: AutoTest | null) {
     this.autotest = autotest;
@@ -223,6 +226,19 @@ export class App {
   applySettings(): void {
     const q = settings.profile;
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, q.pixelRatioCap));
+    // Bloom post-process (rebuilt when the MSAA level changes).
+    if (settings.get('bloom')) {
+      if (!this.post || this.postSamples !== q.msaa) {
+        this.post?.dispose();
+        this.post = new PostFX(this.renderer, q.msaa);
+        this.postSamples = q.msaa;
+      }
+      this.post.setStrength(q.bloomStrength);
+    } else if (this.post) {
+      this.post.dispose();
+      this.post = null;
+      this.postSamples = -1;
+    }
     const shadowsChanged = this.renderer.shadowMap.enabled !== q.shadows;
     this.renderer.shadowMap.enabled = q.shadows;
     if (this.match) {
@@ -241,10 +257,17 @@ export class App {
     this.resize();
   }
 
+  /** Draws a frame, through the bloom pipeline when it is enabled. */
+  renderScene(scene: THREE.Scene, camera: THREE.Camera): void {
+    if (this.post) this.post.render(scene, camera);
+    else this.renderer.render(scene, camera);
+  }
+
   private resize(): void {
     const w = window.innerWidth;
     const h = window.innerHeight;
     this.renderer.setSize(w, h, false);
+    this.post?.setSize(w, h, this.renderer.getPixelRatio());
     this.canvas.style.width = `${w}px`;
     this.canvas.style.height = `${h}px`;
     this.match?.resize(w / Math.max(1, h));

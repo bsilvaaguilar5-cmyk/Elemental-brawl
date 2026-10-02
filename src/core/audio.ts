@@ -44,7 +44,9 @@ export type Sfx =
   | 'teleport'
   | 'wind'
   | 'ice'
-  | 'shatter';
+  | 'shatter'
+  | 'megaPunch'
+  | 'sonicBoom';
 
 export interface PlayOpts {
   pos?: THREE.Vector3;
@@ -339,6 +341,18 @@ export class Audio {
         this.tone(out, 'triangle', 3300 * r(), 3000, t + 0.03, 0.002, 0.2, 0.15);
         this.noiseBurst(out, t, 0.002, 0.08, 0.3, 'highpass', 5000, 4000, 0.6);
         break;
+      case 'megaPunch':
+        // Deep body-blow boom + bright crack + rumble tail.
+        this.tone(out, 'sine', 95 * r() * p, 26, t, 0.002, 0.6, 1.5);
+        this.tone(out, 'square', 180, 45, t, 0.001, 0.16, 0.4);
+        this.noiseBurst(out, t, 0.001, 0.4, 1.1, 'lowpass', 7000, 140, 0.6);
+        this.noiseBurst(out, t + 0.01, 0.001, 0.09, 0.7, 'highpass', 5000, 3000, 0.7);
+        this.noiseBurst(out, t + 0.05, 0.03, 0.6, 0.35, 'lowpass', 400, 60, 0.8);
+        break;
+      case 'sonicBoom':
+        this.noiseBurst(out, t, 0.02, 0.45, 0.8, 'bandpass', 300, 2600, 1.4);
+        this.tone(out, 'sine', 70, 35, t, 0.01, 0.4, 0.8);
+        break;
       case 'shatter':
         for (let i = 0; i < 4; i++) this.tone(out, 'triangle', 1800 + Math.random() * 2400, 1500, t + i * 0.03, 0.001, 0.12, 0.15);
         this.noiseBurst(out, t, 0.002, 0.25, 0.6, 'highpass', 3000, 1500, 0.5);
@@ -365,6 +379,9 @@ export class Audio {
           break;
         case 'frost':
           this.tone(out, 'triangle', 2600, 2000, t, 0.001, 0.15, 0.18 * k);
+          break;
+        case 'force':
+          this.tone(out, 'sine', 60, 28, t, 0.002, 0.35, 0.9 * k);
           break;
       }
     }

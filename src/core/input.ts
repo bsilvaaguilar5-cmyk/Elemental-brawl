@@ -165,6 +165,11 @@ export class Input {
     return this.keys.has('Space');
   }
 
+  /** Fly down (flight characters). */
+  get descendHeld(): boolean {
+    return this.keys.has('KeyC') || this.keys.has('ControlLeft') || this.keys.has('ControlRight');
+  }
+
   /** True if the action was pressed within the buffer window and not consumed yet. */
   buffered(action: Action, windowMs = 160): boolean {
     const t = this.pressTime.get(action);

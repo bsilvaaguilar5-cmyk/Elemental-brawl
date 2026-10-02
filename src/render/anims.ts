@@ -174,6 +174,8 @@ export interface AnimInput {
   stunKind: string;
   speed: number;
   sprinting: boolean;
+  /** Superhero flight pose (body horizontal, fist forward). */
+  flying?: boolean;
   grounded: boolean;
   vy: number;
   blocking: boolean;
@@ -258,6 +260,25 @@ export class AnimController {
       });
       hipsY = -0.14;
       rate = 22;
+    } else if (a.flying) {
+      const s = Math.sin(t * 9) * 0.05;
+      set({
+        hips: [1.35, 0, 0],
+        spine: [0.1, 0, 0],
+        neck: [-0.9, 0, 0],
+        shoulderR: [-3.05, 0, 0.12],
+        elbowR: [-0.1, 0, 0],
+        shoulderL: [0.35, 0, 0.25],
+        elbowL: [-0.4, 0, 0],
+        hipL: [0.15 + s, 0, 0.05],
+        hipR: [0.05 - s, 0, -0.05],
+        kneeL: [0.25, 0, 0],
+        kneeR: [0.15, 0, 0],
+        footL: [0.6, 0, 0],
+        footR: [0.6, 0, 0],
+      });
+      hipsY = 0.1;
+      rate = 10;
     } else if (a.hovering) {
       const s = Math.sin(t * 3);
       set({

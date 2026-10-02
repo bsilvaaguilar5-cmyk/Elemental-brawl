@@ -14,6 +14,7 @@ export interface Settings {
   screenShake: number; // 0..1
   fullscreen: boolean;
   showFps: boolean;
+  bloom: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -27,6 +28,7 @@ export const DEFAULT_SETTINGS: Settings = {
   screenShake: 1,
   fullscreen: false,
   showFps: false,
+  bloom: true,
 };
 
 export interface QualityProfile {
@@ -37,12 +39,15 @@ export interface QualityProfile {
   particleScale: number; // multiplier on burst counts
   chunksPerProp: number;
   clouds: number;
+  /** MSAA samples for the HDR render target used by bloom. */
+  msaa: number;
+  bloomStrength: number;
 }
 
 export const QUALITY: Record<Quality, QualityProfile> = {
-  low: { shadows: false, shadowMapSize: 512, pixelRatioCap: 1, maxParticles: 900, particleScale: 0.45, chunksPerProp: 5, clouds: 90 },
-  medium: { shadows: true, shadowMapSize: 1024, pixelRatioCap: 1.25, maxParticles: 1800, particleScale: 0.75, chunksPerProp: 8, clouds: 160 },
-  high: { shadows: true, shadowMapSize: 2048, pixelRatioCap: 1.5, maxParticles: 3200, particleScale: 1, chunksPerProp: 12, clouds: 240 },
+  low: { shadows: false, shadowMapSize: 512, pixelRatioCap: 1, maxParticles: 900, particleScale: 0.45, chunksPerProp: 5, clouds: 90, msaa: 0, bloomStrength: 0.5 },
+  medium: { shadows: true, shadowMapSize: 1024, pixelRatioCap: 1.25, maxParticles: 1800, particleScale: 0.75, chunksPerProp: 8, clouds: 160, msaa: 2, bloomStrength: 0.58 },
+  high: { shadows: true, shadowMapSize: 2048, pixelRatioCap: 1.5, maxParticles: 3200, particleScale: 1, chunksPerProp: 12, clouds: 240, msaa: 4, bloomStrength: 0.65 },
 };
 
 type Listener = (s: Settings) => void;
@@ -66,6 +71,7 @@ class SettingsStore {
     merged.invertY = !!merged.invertY;
     merged.fullscreen = !!merged.fullscreen;
     merged.showFps = !!merged.showFps;
+    merged.bloom = merged.bloom !== false;
     this.data = merged;
     this.emit();
   }

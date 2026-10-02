@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { RAPIER, GROUP, groups, SOLID_QUERY } from '../world/physics';
 import { GLOBAL as G } from '../config/characters';
 import { BODY_HALF_HEIGHT, type Rig } from '../render/rig';
-import { AnimController, type AnimInput } from '../render/anims';
+import { AnimController, type AnimInput, type AnimName } from '../render/anims';
 import { Trail, ELEMENT_COLORS } from '../render/vfx';
 import { clamp, forwardFromYaw, rand, turnToward, wrapAngle, yawOf, dampAngle } from '../core/math';
 import type { CharacterDef } from '../characters/types';
@@ -23,6 +23,8 @@ export interface Intent {
   jumpHeld: boolean;
   m1Held: boolean;
   block: boolean;
+  /** Fly downward (flight characters). */
+  descend: boolean;
   /** Buffered presses: seconds remaining in the buffer. */
   press: Record<PressAction, number>;
   /** Lock-on / AI target. */
@@ -38,6 +40,7 @@ export function newIntent(): Intent {
     jumpHeld: false,
     m1Held: false,
     block: false,
+    descend: false,
     press: { m1: 0, jump: 0, dash: 0, skill1: 0, skill2: 0, skill3: 0, skill4: 0, special: 0, awaken: 0 },
     target: null,
   };
@@ -164,6 +167,8 @@ export class Fighter {
       this.body,
     );
     this.pos.copy(spawn);
+    this.maxHealth = def.numbers.stats.maxHealth ?? G.maxHealth;
+    this.health = this.maxHealth;
     this.rig = def.buildRig(alt);
     this.rig.root.position.y = -BODY_HALF_HEIGHT;
     this.visual.add(this.rig.root);
@@ -357,7 +362,7 @@ export class Fighter {
   private gravityScale(): number {
     if (this.frozenBody) return 0;
     if (this.state === 'dash') return 0;
-    if (this.hovering) return 0.12;
+    if (this.hovering) return this.def.numbers.flight ? 0.02 : 0.12;
     return 1;
   }
 
@@ -721,6 +726,8 @@ export class Fighter {
     if (this.sprinting) s *= G.movement.sprintMult;
     if (this.hasStatus('soaked')) s *= G.status.soaked.speedMult;
     s *= this.slowMult * this.iceBoost;
+    const FL = this.def.numbers.flight;
+    if (FL && this.hovering) s *= FL.airSpeedMult;
     if (this.awakened && this.def.awakening.speedMult) s *= this.def.awakening.speedMult;
     return s;
   }
@@ -768,14 +775,30 @@ export class Fighter {
 
     this.steer(dt, this.blocking ? G.movement.blockSpeedMult : 1);
 
-    // Hover (Stormborne)
-    this.hovering = this.awakened && !!this.def.awakening.hover && !this.grounded;
-    if (this.awakened && this.def.awakening.hover) {
-      if (I.jumpHeld) {
-        this.vel.y = Math.max(this.vel.y, 7);
-        this.hovering = true;
+    // Flight (Paragon) and hover (Stormborne)
+    const FL = this.def.numbers.flight;
+    const flyer = !!FL || (this.awakened && !!this.def.awakening.hover);
+    this.hovering = flyer && !this.grounded;
+    if (flyer) {
+      const rise = FL ? FL.riseSpeed : 7;
+      if (I.jumpHeld && (FL ? this.hovering || this.vel.y > 0 : true)) {
+        this.vel.y = Math.max(this.vel.y, rise);
+        this.hovering = !this.grounded || !FL;
+      } else if (FL && I.descend && this.hovering) {
+        this.vel.y = Math.min(this.vel.y, -rise);
       } else if (this.hovering) {
-        this.vel.y = Math.max(this.vel.y, -1.5);
+        this.vel.y = FL ? this.vel.y * Math.exp(-dt * 6) : Math.max(this.vel.y, -1.5);
+      }
+      // Superhero flight: sprinting in the air flies along the camera, pitch included.
+      if (FL && this.hovering && this.sprinting) {
+        const fx = Math.sin(I.aimYaw);
+        const fz = Math.cos(I.aimYaw);
+        if (I.move.x * fx + I.move.y * fz > 0.5) {
+          const sp = FL.flySpeed * (this.awakened && this.def.awakening.speedMult ? 1.25 : 1);
+          const cp = Math.cos(I.aimPitch);
+          this.vel.set(fx * cp * sp, Math.sin(I.aimPitch) * sp, fz * cp * sp);
+          if (Math.random() < dt * 30) this.match.vfx.burst(this.pos, { count: 1, color: 0xfff4c8, speed: [0.2, 1], life: [0.2, 0.4], size: [0.12, 0.2], shape: 'spark', stretch: 3 });
+        }
       }
       this.body.setGravityScale(this.gravityScale(), true);
     }
@@ -1029,12 +1052,13 @@ export class Fighter {
         stunKind: this.stunKind,
         speed: Math.hypot(this.vel.x, this.vel.z),
         sprinting: this.sprinting,
+        flying: this.hovering && !!this.def.numbers.flight && this.vel.length() > 12,
         grounded: this.grounded,
         vy: this.vel.y,
         blocking: this.blocking && this.state === 'free',
         hovering: this.hovering,
         stateTime: this.stateTime,
-        move: m ? { anim: m.def.anim, phase: m.phase, progress: this.phaseProgress(m) } : null,
+        move: m ? { anim: (m.data.anim as AnimName | undefined) ?? m.def.anim, phase: m.phase, progress: this.phaseProgress(m) } : null,
         victory: this.victory,
       };
       this.anim.update(dt, ai);

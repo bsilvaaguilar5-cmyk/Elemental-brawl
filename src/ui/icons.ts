@@ -105,6 +105,18 @@ export function drawElementGlyph(g: CanvasRenderingContext2D, el: ElementId, fil
       g.lineWidth = lw * 1.6;
       swirl();
       return;
+    case 'force': {
+      for (let i = 0; i < 16; i++) {
+        const a = (i / 16) * Math.PI * 2 - Math.PI / 2;
+        const r = i % 2 ? 0.42 : i % 4 === 0 ? 1 : 0.72;
+        if (i === 0) g.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+        else g.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+      }
+      g.closePath();
+      g.fill();
+      g.stroke();
+      return;
+    }
     case 'frost': {
       const arm = () => {
         for (let i = 0; i < 6; i++) {

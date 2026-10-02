@@ -368,7 +368,8 @@ export class Match {
     this.sun.target.position.set(c.x * 0.5, 0, c.z * 0.5);
     this.sun.position.set(this.sun.target.position.x + SUN_DIR.x * 50, 40, this.sun.target.position.z + SUN_DIR.z * 50);
     this.hud.update(rawDt);
-    renderer.render(this.scene, this.camRig.camera);
+    void renderer;
+    this.app.renderScene(this.scene, this.camRig.camera);
   }
 
   resize(aspect: number): void {

@@ -7,7 +7,7 @@ import type { Projectile } from './projectiles';
 export type { ElementId };
 export type AttackType = 'STRIKE' | 'PROJECTILE' | 'BLAST' | 'SWARM' | 'ZONE';
 export type StatusId = 'burn' | 'soaked' | 'cracked' | 'shocked' | 'chilled' | 'winded';
-export type CharId = 'vesta' | 'nerissa' | 'gorran' | 'juno' | 'tamsin' | 'halvard';
+export type CharId = 'vesta' | 'nerissa' | 'gorran' | 'juno' | 'tamsin' | 'halvard' | 'paragon';
 export type ReactionId = 'conduct' | 'thaw' | 'flare' | 'shatter';
 
 export const ATTACK_TYPES: AttackType[] = ['STRIKE', 'PROJECTILE', 'BLAST', 'SWARM', 'ZONE'];

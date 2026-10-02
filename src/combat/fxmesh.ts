@@ -31,11 +31,19 @@ function shared(mesh: THREE.Mesh): THREE.Mesh {
 }
 
 export function glowMat(color: number, opacity = 1): THREE.MeshBasicMaterial {
-  return mat(`glow-${color}-${opacity}`, () => new THREE.MeshBasicMaterial({ color, transparent: opacity < 1, opacity, toneMapped: false, depthWrite: opacity >= 1 }));
+  return mat(`glow-${color}-${opacity}`, () => {
+    const m = new THREE.MeshBasicMaterial({ color, transparent: opacity < 1, opacity, toneMapped: false, depthWrite: opacity >= 1 });
+    m.color.multiplyScalar(2.2); // HDR: blooms
+    return m;
+  });
 }
 
 export function addMat(color: number, opacity = 0.6): THREE.MeshBasicMaterial {
-  return mat(`add-${color}-${opacity}`, () => new THREE.MeshBasicMaterial({ color, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
+  return mat(`add-${color}-${opacity}`, () => {
+    const m = new THREE.MeshBasicMaterial({ color, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
+    m.color.multiplyScalar(2); // HDR: blooms
+    return m;
+  });
 }
 
 /** Glowing orb with a bright core and an additive halo. */

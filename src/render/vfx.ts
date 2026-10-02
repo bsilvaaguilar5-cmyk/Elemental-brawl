@@ -82,6 +82,9 @@ interface BoltSeg {
   color: THREE.Color;
 }
 
+/** HDR multiplier for ability effects: values above 1.0 trigger bloom. */
+export const GLOW = 2.1;
+
 const _v = new THREE.Vector3();
 const _v2 = new THREE.Vector3();
 const _q = new THREE.Quaternion();
@@ -161,6 +164,7 @@ export class Trail {
       side: THREE.DoubleSide,
       toneMapped: false,
     });
+    mat.color.setScalar(GLOW);
     this.mesh = new THREE.Mesh(this.geo, mat);
     this.mesh.frustumCulled = false;
     this.mesh.visible = false;
@@ -381,7 +385,7 @@ export class VFX {
     r.r0 = opts.r0 ?? radius * 0.15;
     r.r1 = radius;
     r.baseOpacity = opts.opacity ?? 1;
-    r.mat.color.setHex(color);
+    r.mat.color.setHex(color).multiplyScalar(GLOW * 0.75);
     r.mesh.position.copy(pos);
     r.mesh.position.y += 0.06;
     if (opts.normal) r.mesh.quaternion.setFromUnitVectors(Y, _v.copy(opts.normal).normalize());
@@ -414,7 +418,7 @@ export class VFX {
     s.life = life;
     s.r0 = radius * 0.3;
     s.r1 = radius;
-    s.mat.color.setHex(color);
+    s.mat.color.setHex(color).multiplyScalar(GLOW * 0.75);
     s.mesh.position.copy(pos);
     s.mesh.visible = true;
   }
@@ -426,7 +430,7 @@ export class VFX {
     fl.t = 0;
     fl.life = life;
     fl.size = size;
-    (fl.sprite.material as THREE.SpriteMaterial).color.setHex(color);
+    (fl.sprite.material as THREE.SpriteMaterial).color.setHex(color).multiplyScalar(GLOW);
     fl.sprite.position.copy(pos);
     fl.sprite.visible = true;
   }
@@ -550,7 +554,7 @@ export class VFX {
       _s.set(b.width * k * 1.4, b.width * k * 1.4, b.len);
       _m.compose(b.mid, b.quat, _s);
       this.boltMesh.setMatrixAt(bi, _m);
-      _c.copy(b.color).multiplyScalar(1.6 * k * flicker);
+      _c.copy(b.color).multiplyScalar(1.6 * GLOW * k * flicker);
       this.boltMesh.setColorAt(bi, _c);
       bi++;
     }
@@ -607,7 +611,7 @@ export class VFX {
       _m.compose(_v, _q, _s);
       mesh.setMatrixAt(i, _m);
       if (pool.additive) {
-        const a = Math.pow(1 - k, 0.7) * 1.25;
+        const a = Math.pow(1 - k, 0.7) * 1.25 * GLOW;
         _c.setRGB(
           (f[o + F.r0] + (f[o + F.r1] - f[o + F.r0]) * k) * a,
           (f[o + F.g0] + (f[o + F.g1] - f[o + F.g0]) * k) * a,
@@ -640,7 +644,7 @@ export class VFX {
 // ---------------------------------------------------------------------------
 // Element-flavoured effect recipes shared by every character.
 // ---------------------------------------------------------------------------
-export type ElementId = 'fire' | 'water' | 'earth' | 'lightning' | 'wind' | 'frost';
+export type ElementId = 'fire' | 'water' | 'earth' | 'lightning' | 'wind' | 'frost' | 'force';
 
 export const ELEMENT_COLORS: Record<ElementId | 'none', { main: number; light: number; dark: number }> = {
   fire: { main: 0xff5a1f, light: 0xffd04a, dark: 0x8a1a0a },
@@ -649,6 +653,7 @@ export const ELEMENT_COLORS: Record<ElementId | 'none', { main: number; light: n
   lightning: { main: 0xffe02a, light: 0xfffbd0, dark: 0x8a6a00 },
   wind: { main: 0x8fe8b0, light: 0xf2fff4, dark: 0x3a8a68 },
   frost: { main: 0x7cc8ff, light: 0xeaf8ff, dark: 0x2a5a9a },
+  force: { main: 0xffb52e, light: 0xfff4c8, dark: 0x8a4a10 },
   none: { main: 0xffffff, light: 0xffffff, dark: 0x888888 },
 };
 
@@ -682,6 +687,9 @@ export function impactFx(vfx: VFX, pos: THREE.Vector3, element: ElementId | 'non
       break;
     case 'frost':
       vfx.burst(pos, { count: heavy ? 10 : 5, color: 0xdff4ff, color2: 0x7cc8ff, speed: [3, 8], gravity: 12, life: [0.4, 0.8], size: [0.1, 0.22], shape: 'tetra', additive: false });
+      break;
+    case 'force':
+      vfx.shockwave(pos, 0xfff4c8, heavy ? 3.2 : 1.8, 0.25, { normal: dir, r0: 0.3 });
       break;
   }
 }

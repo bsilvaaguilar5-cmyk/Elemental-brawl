@@ -34,7 +34,7 @@ const SKY_FRAG = /* glsl */ `
       col = mix(horizon, below, smoothstep(0.0, 0.25, -y));
     }
     float s = max(dot(d, sunDir), 0.0);
-    col += sunColor * (pow(s, 600.0) * 3.0 + pow(s, 40.0) * 0.45 + pow(s, 6.0) * 0.18);
+    col += sunColor * (pow(s, 600.0) * 1.6 + pow(s, 40.0) * 0.4 + pow(s, 6.0) * 0.16);
     // subtle banding for a stylized look
     col = floor(col * 28.0) / 28.0;
     gl_FragColor = vec4(col, 1.0);

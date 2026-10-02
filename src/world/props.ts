@@ -193,7 +193,11 @@ export class PropManager {
   private chunks: Chunk[] = [];
   private chunkMesh: THREE.InstancedMesh;
   private readonly maxChunks = 320;
-  private glowMat = glowMaterial(true);
+  private glowMat = (() => {
+    const m = glowMaterial(true);
+    m.color.setScalar(1.5); // lanterns softly bloom
+    return m;
+  })();
   onBreak: ((p: Prop, at: THREE.Vector3) => void) | null = null;
 
   constructor(

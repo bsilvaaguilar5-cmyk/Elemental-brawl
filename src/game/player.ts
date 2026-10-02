@@ -38,6 +38,7 @@ export class PlayerController implements Controller {
     I.move.set(mx, mz);
     I.sprint = input.sprint && ax.y > 0;
     I.jumpHeld = input.jumpHeld;
+    I.descend = input.descendHeld;
     I.m1Held = input.m1Held;
     I.block = input.blockHeld;
     const lock = this.match.lockTarget;

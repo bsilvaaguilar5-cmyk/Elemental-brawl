@@ -1,7 +1,8 @@
 import { ROSTER, getChar } from '../characters/registry';
 import { settings, type Quality, type CameraMode } from '../core/settings';
 import { native } from '../core/native';
-import { elementIcon, skillIcon, TYPE_COLORS } from './icons';
+import { elementIcon, TYPE_COLORS } from './icons';
+import { abilityIcon } from './abilityIcons';
 import { CharacterPreview } from './preview';
 import { hexToCss } from '../core/math';
 import { ELEMENT_COLORS } from '../render/vfx';
@@ -180,7 +181,8 @@ export class Menus {
     for (const c of ROSTER) {
       const card = h('div', 'char-card');
       card.style.setProperty('--c', hexToCss(c.color));
-      card.innerHTML = `<img src="${elementIcon(c.element, 96)}"/><div class="cc-name">${c.name.split(' ')[0].toUpperCase()}</div><div class="cc-style">${c.playstyle}</div>`;
+      card.innerHTML = `<img src="${elementIcon(c.element, 96)}"/><div class="cc-name">${c.name.split(' ')[0].toUpperCase()}</div><div class="cc-style">${c.playstyle}</div>${c.overpowered ? '<div class="cc-op">OP</div>' : ''}`;
+      if (c.overpowered) card.classList.add('op');
       card.addEventListener('mouseenter', () => this.sfx('uiHover'));
       card.addEventListener('click', () => {
         this.app.audio.unlock();
@@ -226,10 +228,12 @@ export class Menus {
     return `<div class="blurb">${c.blurb}</div>
       <div class="ratings">${bar('Power', r.power)}${bar('Speed', r.speed)}${bar('Range', r.range)}${bar('Defense', r.defense)}${bar('Difficulty', r.difficulty)}</div>
       <div class="skills">
-        ${c.skills.map((s, i) => skill(String(i + 1), s.name, s.type, s.desc, skillIcon(c.element, s.type, i))).join('')}
-        ${skill('R', c.special.name, 'COUNTER', c.special.desc, skillIcon(c.element, c.special.type, 7), ` <span class="beats">beats ${beats}</span>`)}
-        <div class="skill awaken"><img src="${elementIcon(c.element, 64)}"/><div><div class="sk-head"><kbd>G</kbd> <b>${c.awakening.name}</b> <span class="tag" style="background:#ffe066;color:#222">AWAKENING</span></div>
-        <div class="sk-desc">${c.awakening.desc} Ultimate: <b>${c.ultimate.name}</b> — ${c.ultimate.desc}</div></div></div>
+        ${c.skills.map((s, i) => skill(String(i + 1), s.name, s.type, s.desc, abilityIcon(c, `skill${i + 1}` as 'skill1', 64))).join('')}
+        ${skill('R', c.special.name, 'COUNTER', c.special.desc, abilityIcon(c, 'special', 64), ` <span class="beats">beats ${beats}</span>`)}
+        <div class="skill awaken"><img src="${abilityIcon(c, 'awaken', 64)}"/><div><div class="sk-head"><kbd>G</kbd> <b>${c.awakening.name}</b> <span class="tag" style="background:#ffe066;color:#222">AWAKENING</span></div>
+        <div class="sk-desc">${c.awakening.desc}</div></div></div>
+        <div class="skill awaken"><img src="${abilityIcon(c, 'ultimate', 64)}"/><div><div class="sk-head"><kbd>G</kbd> <b>${c.ultimate.name}</b> <span class="tag" style="background:#ff8a3a;color:#222">ULTIMATE</span></div>
+        <div class="sk-desc">${c.ultimate.desc} (press G again while awakened)</div></div></div>
       </div>`;
   }
 
@@ -298,6 +302,7 @@ export class Menus {
       settings.set('fullscreen', v === 'on');
       native.setFullscreen(v === 'on');
     });
+    seg<'on' | 'off'>('Bloom (glowing abilities)', [['on', 'ON'], ['off', 'OFF']], () => (settings.get('bloom') ? 'on' : 'off'), (v) => settings.set('bloom', v === 'on'));
     seg<'on' | 'off'>('Show FPS', [['off', 'OFF'], ['on', 'ON']], () => (settings.get('showFps') ? 'on' : 'off'), (v) => settings.set('showFps', v === 'on'));
   }
 
@@ -307,7 +312,8 @@ export class Menus {
     const rows: [string, string][] = [
       ['W A S D', 'Move'],
       ['W + W (or Shift)', 'Sprint'],
-      ['Space', 'Jump'],
+      ['Space', 'Jump (hold to fly up as Orion)'],
+      ['C or Ctrl', 'Fly down (Orion)'],
       ['Left Click (or E)', 'M1 — 4-hit combo, 4th hit launches'],
       ['Q', 'Dash (directional)'],
       ['Q + hold M1 while ragdolled', 'Recover toward the enemy'],

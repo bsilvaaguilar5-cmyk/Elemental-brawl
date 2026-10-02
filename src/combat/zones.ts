@@ -37,6 +37,7 @@ function zoneVisual(radius: number, color: number, fill: number): THREE.Group {
   disc.rotation.x = -Math.PI / 2;
   g.add(disc);
   const ringMat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, side: THREE.DoubleSide });
+  ringMat.color.multiplyScalar(1.8);
   const ring = new THREE.Mesh(new THREE.RingGeometry(0.93, 1, 48), ringMat);
   ring.rotation.x = -Math.PI / 2;
   g.add(ring);

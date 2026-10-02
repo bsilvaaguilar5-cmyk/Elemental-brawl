@@ -21,7 +21,34 @@ function parseAutoTest(): AutoTest | null {
   };
 }
 
+/** Debug view: every ability icon in one grid (open with ?iconsheet). */
+async function iconSheet(): Promise<void> {
+  const { ROSTER } = await import('./characters/registry');
+  const { abilityIcon } = await import('./ui/abilityIcons');
+  document.getElementById('loading')?.remove();
+  const root = document.getElementById('root')!;
+  root.style.cssText = 'overflow:auto;padding:16px;background:#2a1a2e;display:grid;gap:10px;';
+  for (const c of ROSTER) {
+    const row = document.createElement('div');
+    row.style.cssText = 'display:flex;gap:12px;align-items:center;font:700 13px sans-serif;color:#fff';
+    row.innerHTML = `<div style="width:120px">${c.name}</div>`;
+    const slots = ['skill1', 'skill2', 'skill3', 'skill4', 'special', 'awaken', 'ultimate', 'dash'] as const;
+    const names = [...c.skills.map((s) => s.name), c.special.name, c.awakening.name, c.ultimate.name, 'Dash'];
+    slots.forEach((sl, i) => {
+      const cell = document.createElement('div');
+      cell.style.cssText = 'display:flex;flex-direction:column;align-items:center;width:96px;text-align:center';
+      cell.innerHTML = `<img width="80" height="80" src="${abilityIcon(c, sl)}"/><span>${names[i]}</span>`;
+      row.appendChild(cell);
+    });
+    root.appendChild(row);
+  }
+}
+
 async function boot(): Promise<void> {
+  if (new URLSearchParams(location.search).has('iconsheet')) {
+    await iconSheet();
+    return;
+  }
   const loading = document.getElementById('loading');
   try {
     await Promise.all([initPhysics(), settings.load()]);

@@ -34,12 +34,13 @@ export function makeM1Moves(n: CharacterNumbers, element: ElementId): MoveDef[] 
         // Lunge to close the gap, but don't run past a target already in reach.
         const t = f.match.combat.aimTarget(f, 5, 1.2);
         const time = (m.startup + m.active) || 0.1;
-        let speed = G.m1.lunge;
+        const maxLunge = n.m1.lunge ?? G.m1.lunge;
+        let speed = maxLunge;
         if (t) {
           const d = Math.hypot(t.pos.x - f.pos.x, t.pos.z - f.pos.z);
-          speed = clamp((d - 1.35) / time, 0, G.m1.lunge * 2.2);
+          speed = clamp((d - 1.35) / time, 0, maxLunge * 2.2);
         }
-        if (f.grounded) {
+        if (f.grounded || f.hovering) {
           m.lunge = f.forward(new THREE.Vector3()).multiplyScalar(speed);
           m.keepVy = true;
         }
@@ -47,8 +48,8 @@ export function makeM1Moves(n: CharacterNumbers, element: ElementId): MoveDef[] 
       },
       onActive(f, m) {
         const s: HitSpec = last
-          ? spec(f, { name: 'Basic Combo', type: 'STRIKE', damage: n.m1.damage[i], knockback: n.m1.launchKnockback, lift: n.m1.launchLift, ragdoll: true, heavy: true, isM1: true, m1Index: i })
-          : spec(f, { name: 'Basic Combo', type: 'STRIKE', damage: n.m1.damage[i], knockback: G.m1.hitKnockback, hitstun: G.hitstun.m1, isM1: true, m1Index: i });
+          ? spec(f, { name: 'Basic Combo', type: 'STRIKE', damage: n.m1.damage[i], knockback: n.m1.launchKnockback, lift: n.m1.launchLift, ragdoll: true, heavy: true, hitstop: n.m1.finisherHitstop, isM1: true, m1Index: i })
+          : spec(f, { name: 'Basic Combo', type: 'STRIKE', damage: n.m1.damage[i], knockback: n.m1.hitKnockback ?? G.m1.hitKnockback, lift: n.m1.hitLift, hitstun: G.hitstun.m1, heavy: n.m1.heavy, hitstop: n.m1.hitstop, isM1: true, m1Index: i });
         const hits = meleeSweep(f, m, { range: G.m1.range, arc, spec: s });
         if (hits.length) {
           const ec = ELEMENT_COLORS[element];

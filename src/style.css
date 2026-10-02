@@ -1453,3 +1453,32 @@ input[type='range'] {
   width: 20px;
   height: 20px;
 }
+
+/* Overpowered hero card */
+.char-card {
+  position: relative;
+}
+.char-card.op {
+  grid-column: span 2;
+  background: linear-gradient(135deg, #3a2a10, #6a4a14);
+  box-shadow:
+    0 5px 0 var(--ink),
+    0 0 18px rgba(255, 198, 64, 0.45);
+}
+.char-card.op.on {
+  background: linear-gradient(135deg, #ffd860, #e0a020);
+}
+.cc-op {
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  padding: 1px 7px;
+  border: 2px solid var(--ink);
+  border-radius: 6px;
+  background: #ff3a2a;
+  color: #fff;
+  font-weight: 900;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  transform: rotate(8deg);
+}

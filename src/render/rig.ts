@@ -126,6 +126,7 @@ export class Rig {
     this.build = { ...DEFAULT_BUILD, ...build };
     this.toonMat = toonMaterial(0xffffff, true);
     this.glowMat = glowMaterial(true);
+    this.glowMat.color.setScalar(1.9); // glowing details bloom
     this.outlineMat = outlineMaterial(0x0b0610, 0.032);
     const b = this.build;
     for (const j of JOINTS) {

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { ROSTER, getChar, randomChar } from '../characters/registry';
+import { ROSTER, BOT_POOL, getChar, randomChar } from '../characters/registry';
 import { BotController, DummyController, type DummyMode } from '../ai/bot';
 import { pick } from '../core/math';
 import type { Match, MatchConfig, MatchResult } from './match';
@@ -38,7 +38,7 @@ function pickBots(n: number, taken: CharacterDef[]): { def: CharacterDef; alt: b
   for (const t of taken) counts.set(t.id, (counts.get(t.id) || 0) + 1);
   for (let i = 0; i < n; i++) {
     // Prefer characters not yet used.
-    const unused = ROSTER.filter((c) => !counts.has(c.id));
+    const unused = BOT_POOL.filter((c) => !counts.has(c.id));
     const def = unused.length ? pick(unused) : randomChar();
     const c = counts.get(def.id) || 0;
     counts.set(def.id, c + 1);
@@ -159,7 +159,7 @@ class DuelMode implements ModeRules {
     const pdef = getChar(this.cfg.playerChar!);
     this.player = m.spawnFighter(pdef, 'You', m.spawns[0]);
     setupPlayer(m, this.player);
-    const others = ROSTER.filter((c) => c.id !== pdef.id);
+    const others = BOT_POOL.filter((c) => c.id !== pdef.id);
     const bdef = this.cfg.opponentChar ? getChar(this.cfg.opponentChar) : others.length ? pick(others) : pdef;
     this.bot = m.spawnFighter(bdef, botNames(1)[0], m.spawns[4], bdef.id === pdef.id);
     this.bot.controller = new BotController(this.cfg.difficulty);

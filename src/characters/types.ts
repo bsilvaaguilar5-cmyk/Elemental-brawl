@@ -44,4 +44,6 @@ export interface CharacterDef {
   /** Called when a fighter lands from the air. */
   onLand?(f: Fighter): void;
   ai: { preferredRange: number; style: 'rush' | 'control' | 'tank' | 'speed' | 'aerial' | 'zoner' };
+  /** Deliberately overpowered: player-only, never picked for bots at random. */
+  overpowered?: boolean;
 }

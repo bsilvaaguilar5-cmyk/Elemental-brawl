@@ -52,6 +52,7 @@ export class BotController implements Controller {
     I.sprint = false;
     I.jumpHeld = false;
     I.m1Held = false;
+    I.descend = false;
 
     // ---- Ragdolled: decide whether and when to Recover -------------------
     if (f.state === 'ragdoll') {
@@ -177,7 +178,9 @@ export class BotController implements Controller {
       if (dist < 6) I.press.jump = 0.15;
     }
     // Hover characters hold jump while awakened
-    if (f.awakened && f.def.awakening.hover && t.pos.y > f.pos.y + 0.5) I.jumpHeld = true;
+    const flyer = !!f.def.numbers.flight || (f.awakened && !!f.def.awakening.hover);
+    if (flyer && t.pos.y > f.pos.y + 0.5) I.jumpHeld = true;
+    if (f.def.numbers.flight && f.hovering && t.pos.y < f.pos.y - 1.5) I.descend = true;
     this.edgeGuard(f);
   }
 

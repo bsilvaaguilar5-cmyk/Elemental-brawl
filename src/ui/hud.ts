@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { elementIcon, skillIcon, statusIcon, STATUS_INFO, TYPE_COLORS } from './icons';
+import { elementIcon, statusIcon, STATUS_INFO, TYPE_COLORS } from './icons';
+import { abilityIcon } from './abilityIcons';
 import { hexToCss, clamp } from '../core/math';
 import { settings } from '../core/settings';
 import { GLOBAL as G } from '../config/characters';
@@ -150,10 +151,10 @@ export class Hud {
       el('span', 'sname', s, name);
       this.slots.push({ root: s, cd, txt, slot, img: im });
     };
-    mk('dash', 'Q', 'Dash', skillIcon(d.element, 'STRIKE', 2), '#ffffff');
-    d.skills.forEach((s, i) => mk(`skill${i + 1}`, String(i + 1), s.name, skillIcon(d.element, s.type, i), TYPE_COLORS[s.type]));
-    mk('special', 'R', d.special.name, skillIcon(d.element, d.special.type, 7), '#ffe066');
-    mk('awaken', 'G', 'Awaken', elementIcon(d.element, 96), hexToCss(ec.light), true);
+    mk('dash', 'Q', 'Dash', abilityIcon(d, 'dash'), '#ffffff');
+    d.skills.forEach((s, i) => mk(`skill${i + 1}`, String(i + 1), s.name, abilityIcon(d, `skill${i + 1}` as 'skill1'), TYPE_COLORS[s.type]));
+    mk('special', 'R', d.special.name, abilityIcon(d, 'special'), '#ffe066');
+    mk('awaken', 'G', 'Awaken', abilityIcon(d, 'awaken'), hexToCss(ec.light), true);
   }
 
   detach(): void {
@@ -354,6 +355,8 @@ export class Hud {
         rem = p.awakened ? (p.ultimateUsed ? 1 : 0) : 1 - p.meter / 100;
         max = 1;
         s.root.querySelector('.sname')!.textContent = p.awakened ? p.def.ultimate.name : 'Awaken';
+        const want = abilityIcon(p.def, p.awakened ? 'ultimate' : 'awaken');
+        if (s.img.src !== want) s.img.src = want;
         s.root.classList.toggle('glow', ready);
         s.txt.textContent = '';
       } else {
