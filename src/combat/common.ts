@@ -15,7 +15,7 @@ export function makeM1Moves(n: CharacterNumbers, element: ElementId): MoveDef[] 
   for (let i = 0; i < 4; i++) {
     const last = i === 3;
     const anim = n.m1.anims[i];
-    const arc = anim === 'spin' ? 360 : G.m1.arc;
+    const arc = anim === 'spin' || anim === 'sweep' ? 360 : anim === 'spinKick' || anim === 'tornadoKick' || anim === 'backfist' || anim === 'cartwheelKick' ? 200 : G.m1.arc;
     moves.push({
       id: `m1_${i}`,
       name: 'Basic Combo',
@@ -63,6 +63,38 @@ export function makeM1Moves(n: CharacterNumbers, element: ElementId): MoveDef[] 
     });
   }
   return moves;
+}
+
+/** Attack out of a slide: a low sweeping kick that trips the target. */
+export function makeSlideKick(element: ElementId): MoveDef {
+  const ec = ELEMENT_COLORS[element];
+  return {
+    id: 'slideKick',
+    name: 'Slide Kick',
+    type: 'STRIKE',
+    desc: 'Attack out of a slide to sweep the legs.',
+    anim: 'slideKick',
+    startup: 2,
+    active: 9,
+    endlag: 14,
+    cooldown: 0,
+    damage: 5,
+    moveMult: 0,
+    onStart(f, m) {
+      const v = f.vel.clone().setY(0);
+      m.lunge = (v.lengthSq() > 1 ? v.normalize() : f.forward(new THREE.Vector3())).multiplyScalar(13);
+      m.keepVy = true;
+      f.match.audio.play('swingHeavy', { pos: f.pos });
+    },
+    onActive(f, m) {
+      if (m.connected) return;
+      const hits = meleeSweep(f, m, { range: 2.1, arc: 120, height: 1.4, max: 1, spec: spec(f, { name: 'Slide Kick', type: 'STRIKE', damage: 5, knockback: 5, lift: 9, ragdoll: true, ragdollTime: 0.7 }) });
+      if (hits.length) f.match.vfx.burst(hits[0].pos, { count: 10, color: ec.light, color2: ec.main, speed: [3, 7], up: 2, life: [0.15, 0.3], size: [0.06, 0.1], shape: 'spark' });
+    },
+    onEndlagStart(_f, m) {
+      m.lunge = null;
+    },
+  };
 }
 
 /** Awakening activation: invulnerable transformation burst that pushes enemies away. */

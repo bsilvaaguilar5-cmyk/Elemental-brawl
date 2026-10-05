@@ -38,7 +38,7 @@ export const JOINTS: JointName[] = [
 ];
 
 export type Vec3T = [number, number, number];
-export type Pose = Partial<Record<JointName, Vec3T>> & { hipsY?: number; hipsZ?: number; lean?: number };
+export type Pose = Partial<Record<JointName, Vec3T>> & { hipsY?: number; hipsZ?: number; hipsX?: number; lean?: number };
 
 export interface Palette {
   skin: number;
@@ -107,6 +107,9 @@ export class Rig {
   readonly rot = {} as Record<JointName, THREE.Vector3>;
   hipsY = 0;
   hipsZ = 0;
+  hipsX = 0;
+  /** Whole-body acrobatics added on top of the pose: flips (x), cartwheels (z) and hops. */
+  readonly acro = { flip: 0, roll: 0, hop: 0 };
   private toonParts = new Map<JointName, THREE.BufferGeometry[]>();
   private glowParts = new Map<JointName, THREE.BufferGeometry[]>();
   private updaters: ((dt: number, time: number) => void)[] = [];
@@ -257,8 +260,11 @@ export class Rig {
       const r = this.rot[j];
       this.joints[j].rotation.set(r.x, r.y, r.z);
     }
-    this.joints.hips.position.y = this.hipHeight + this.hipsY;
+    const a = this.acro;
+    if (a.flip || a.roll) this.joints.hips.rotation.set(this.rot.hips.x + a.flip, this.rot.hips.y, this.rot.hips.z + a.roll);
+    this.joints.hips.position.y = this.hipHeight + this.hipsY + a.hop;
     this.joints.hips.position.z = this.hipsZ;
+    this.joints.hips.position.x = this.hipsX;
   }
 
   update(dt: number): void {

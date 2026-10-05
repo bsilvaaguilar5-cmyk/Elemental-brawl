@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { RAPIER, GROUP, groups, SOLID_QUERY } from '../world/physics';
 import { GLOBAL as G } from '../config/characters';
 import { BODY_HALF_HEIGHT, type Rig } from '../render/rig';
-import { AnimController, type AnimInput, type AnimName } from '../render/anims';
+import { AnimController, CLIP_DUR, type AnimInput, type AnimName, type ClipName } from '../render/anims';
 import { Trail, ELEMENT_COLORS } from '../render/vfx';
 import { clamp, forwardFromYaw, rand, turnToward, wrapAngle, yawOf, dampAngle } from '../core/math';
 import type { CharacterDef } from '../characters/types';
@@ -12,8 +12,9 @@ import { AWAKEN_MOVE } from './common';
 import { domeDepth, domeNormal } from '../world/dome';
 
 export type FState = 'free' | 'move' | 'dash' | 'stun' | 'ragdoll' | 'getup' | 'dead';
-export type StunKind = 'hit' | 'block' | 'guardbreak' | 'frozen' | 'trapped' | 'counter' | 'shock';
-export type PressAction = 'm1' | 'jump' | 'dash' | 'skill1' | 'skill2' | 'skill3' | 'skill4' | 'special' | 'awaken';
+export type StunKind = 'hit' | 'block' | 'guardbreak' | 'frozen' | 'trapped' | 'counter' | 'shock' | 'grabbed';
+export type DashKind = 'fwd' | 'side' | 'back' | 'air' | 'slide' | 'recover';
+export type PressAction = 'm1' | 'heavy' | 'grab' | 'jump' | 'dash' | 'skill1' | 'skill2' | 'skill3' | 'skill4' | 'special' | 'awaken';
 
 export interface Intent {
   /** Desired world-space horizontal move direction (x, z), length <= 1. */
@@ -42,7 +43,7 @@ export function newIntent(): Intent {
     m1Held: false,
     block: false,
     descend: false,
-    press: { m1: 0, jump: 0, dash: 0, skill1: 0, skill2: 0, skill3: 0, skill4: 0, special: 0, awaken: 0 },
+    press: { m1: 0, heavy: 0, grab: 0, jump: 0, dash: 0, skill1: 0, skill2: 0, skill3: 0, skill4: 0, special: 0, awaken: 0 },
     target: null,
   };
 }
@@ -111,6 +112,17 @@ export class Fighter {
   private wasGrounded = false;
   private airVy = 0;
   airCharges = 0;
+  /** Double jumps and air dashes used since leaving the ground. */
+  airJumps = 0;
+  airDashes = 0;
+  private prevDescend = false;
+  /** Movement clip being played (dash flips, double jump, slide, rolls). */
+  private clip: { name: ClipName; start: number } | null = null;
+  private prevHeading = 0;
+  private turnRate = 0;
+  dashKind: DashKind = 'fwd';
+  /** Time of the last dash, so attacks right out of a dash can lunge further. */
+  lastDashTime = -99;
   hovering = false;
 
   blocking = false;
@@ -128,6 +140,7 @@ export class Fighter {
   armorTimer = 0;
   sprinting = false;
   private dashTime = 0;
+  private dashDur = 0;
   private dashVel = new THREE.Vector3();
   private frozenBody = false;
 
@@ -402,6 +415,13 @@ export class Fighter {
     if (s === 'ragdoll') this.statuses.delete('rooted');
   }
 
+  /** Stop the current move and return to neutral (used by shoves and escapes). */
+  interruptMove(): void {
+    if (this.state !== 'move') return;
+    this.cancelMove();
+    this.setState('free');
+  }
+
   cancelMove(): void {
     if (!this.move) return;
     const m = this.move;
@@ -475,14 +495,20 @@ export class Fighter {
   private getUp(): void {
     this.exitRagdoll();
     this.setState('getup');
+    this.playClip('kipUp');
     this.invuln = Math.max(this.invuln, G.getup.invuln);
     const lv = this.body.linvel();
     this.body.setLinvel({ x: lv.x * 0.3, y: Math.min(lv.y, 0), z: lv.z * 0.3 }, true);
   }
 
-  /** Ragdoll cancel: break the stun and dash, toward the enemy if M1 is held. */
+  playClip(name: ClipName): void {
+    this.clip = { name, start: this.match.time };
+  }
+
+  /** Evasive: break out of hitstun or a ragdoll and dash away (toward the enemy if M1 is held). */
   recover(): void {
-    this.exitRagdoll();
+    if (this.state === 'ragdoll') this.exitRagdoll();
+    this.frozenBody = false;
     let dir: THREE.Vector3;
     const tgt = this.intent.target && this.intent.target.alive ? this.intent.target : this.match.combat.nearestEnemy(this, 30);
     if (this.intent.m1Held && tgt) {
@@ -498,26 +524,51 @@ export class Fighter {
     this.cooldowns.set('recover', G.recover.cooldown);
     this.cooldownMax.set('recover', G.recover.cooldown);
     this.invuln = Math.max(this.invuln, G.recover.invuln);
-    this.startDash(dir, G.recover.speed, G.recover.duration, true);
+    this.startDash(dir, G.recover.speed, G.recover.duration, 'recover');
+    this.playClip('escape');
+    // Shove anyone comboing us out of range.
+    for (const e of this.enemies()) {
+      const d = _v2.subVectors(e.pos, this.pos).setY(0);
+      const dist = d.length();
+      if (dist > G.recover.pushRadius || dist < 1e-3) continue;
+      d.multiplyScalar(G.recover.push / dist);
+      if (e.state === 'move' && !e.hasArmor()) e.interruptMove();
+      if (e.state !== 'ragdoll' && e.state !== 'dead') e.setVel(new THREE.Vector3(d.x, 4, d.z));
+    }
     const ec = ELEMENT_COLORS[this.def.element];
     this.match.vfx.burst(this.pos, { count: 24, color: ec.light, color2: ec.main, speed: [4, 10], life: [0.2, 0.45], size: [0.1, 0.2], shape: 'spark' });
     this.match.vfx.shockwave(this.pos, ec.light, 2.5, 0.3, { normal: dir });
-    this.match.hud.popup('RECOVER', this.pos, ec.light, 'small');
+    this.match.vfx.blastSphere(this.chest(), ec.light, G.recover.pushRadius * 0.7, 0.25);
+    this.match.hud.popup('EVASIVE', this.pos, ec.light, 'small');
     this.match.audio.play('recover', { pos: this.pos });
   }
 
-  startDash(dir: THREE.Vector3, speed: number, duration: number, isRecover = false): void {
+  startDash(dir: THREE.Vector3, speed: number, duration: number, kind: DashKind = 'fwd'): void {
     this.cancelMove();
     this.setState('dash');
+    this.dashKind = kind;
+    this.lastDashTime = this.match.time;
     const chill = this.hasStatus('chilled') ? G.status.chilled.dashMult : 1;
     this.dashVel.copy(dir).setY(0).normalize().multiplyScalar(speed * chill);
     this.dashTime = duration;
-    this.body.setGravityScale(0, true);
-    if (!isRecover) {
+    this.dashDur = duration;
+    this.body.setGravityScale(kind === 'slide' ? 1 : 0, true);
+    if (kind === 'slide') {
+      this.cooldowns.set('slide', G.slide.cooldown);
+      this.playClip('slide');
+      this.match.audio.play('dash', { pos: this.pos, pitch: 0.7 });
+    } else if (kind !== 'recover') {
       const cd = this.def.numbers.stats.dashCooldown;
       this.cooldowns.set('dash', cd);
       this.cooldownMax.set('dash', cd);
       this.match.audio.play('dash', { pos: this.pos });
+      if (kind === 'air') this.playClip('airDash');
+      else if (kind === 'back') this.playClip('dashB');
+      else if (kind === 'side') {
+        // Cartwheel toward the dash side.
+        const right = _v2.set(-Math.cos(this.facing), 0, Math.sin(this.facing));
+        this.playClip(dir.dot(right) > 0 ? 'dashR' : 'dashL');
+      } else this.playClip('dashF');
     }
     this.trails.handL.emitting = this.trails.handR.emitting = true;
     const ec = ELEMENT_COLORS[this.def.element];
@@ -840,9 +891,28 @@ export class Fighter {
     } else if (p.jump > 0 && this.hasStatus('winded') && canJump) {
       this.consume('jump');
       this.match.hud.popup('WINDED', this.pos, 0x8fe8b0, 'small');
+    } else if (p.jump > 0 && !canJump && !flyer && !rooted && this.airJumps < 1 && !this.hasStatus('winded')) {
+      // Double jump with a front flip.
+      this.consume('jump');
+      this.airJumps++;
+      this.vel.y = this.def.numbers.stats.jump * G.doubleJump;
+      this.playClip('doubleJump');
+      const ec = ELEMENT_COLORS[this.def.element];
+      this.match.vfx.shockwave(this.pos.clone().setY(this.pos.y - 0.9), ec.light, 1.6, 0.25, { opacity: 0.7 });
+      this.match.vfx.burst(this.pos.clone().setY(this.pos.y - 0.8), { count: 8, color: ec.light, color2: 0xffffff, speed: [1.5, 3], life: [0.2, 0.35], size: [0.06, 0.1], shape: 'spark', flat: true });
+      this.match.audio.play('jump', { pos: this.pos, pitch: 1.3 });
     }
 
     this.body.setLinvel({ x: this.vel.x, y: this.vel.y, z: this.vel.z }, true);
+
+    // Slide: tap crouch while sprinting on the ground.
+    const crouchPress = I.descend && !this.prevDescend;
+    this.prevDescend = I.descend;
+    if (crouchPress && this.grounded && !flyer && !rooted && this.cooldown('slide') <= 0 && Math.hypot(this.vel.x, this.vel.z) > G.slide.minSpeed) {
+      const dir = _v.set(this.vel.x, 0, this.vel.z);
+      this.startDash(dir, G.slide.speed, G.slide.duration, 'slide');
+      return;
+    }
 
     // Actions
     if (p.dash > 0 && rooted) {
@@ -850,27 +920,50 @@ export class Fighter {
       this.match.hud.popup('ROOTED', this.pos, 0x8fe070, 'small');
     } else if (p.dash > 0 && this.cooldown('dash') <= 0 && !this.blocking) {
       this.consume('dash');
-      const dir = moving ? _v.set(I.move.x, 0, I.move.y) : this.forward(_v);
-      this.startDash(dir, G.dash.speed, G.dash.duration);
+      this.dashToward(moving ? _v.set(I.move.x, 0, I.move.y) : this.forward(_v));
       return;
+    } else if (p.dash > 0 && !this.grounded && this.airDashes >= 1) {
+      this.consume('dash');
     }
     if (this.blocking) return;
+    this.tryActions();
+  }
+
+  /** Directional dash: forward lunge, side cartwheel, back flip, or an air dash. */
+  dashToward(dir: THREE.Vector3): void {
+    const D = G.dashes;
+    if (!this.grounded && !this.hovering) {
+      if (this.airDashes >= 1) return;
+      this.airDashes++;
+      this.startDash(dir, D.air.speed, D.air.duration, 'air');
+      return;
+    }
+    const fwd = this.forward(_v2);
+    const dot = dir.clone().setY(0).normalize().dot(fwd);
+    if (dot > 0.55) this.startDash(dir, D.fwd.speed, D.fwd.duration, 'fwd');
+    else if (dot < -0.55) this.startDash(dir, D.back.speed, D.back.duration, 'back');
+    else this.startDash(dir, D.side.speed, D.side.duration, 'side');
+  }
+
+  /** Attack / ability inputs. Returns true when something started. */
+  private tryActions(): boolean {
+    const p = this.intent.press;
     if (p.awaken > 0) {
       this.consume('awaken');
       if (!this.awakened && this.meter >= 100) {
         this.startMove(AWAKEN_MOVE, null);
-        return;
+        return true;
       }
       if (this.awakened && !this.ultimateUsed) {
         this.ultimateUsed = true;
         this.startMove(this.def.ultimate, null);
-        return;
+        return true;
       }
     }
     if (p.special > 0 && this.cooldown('special') <= 0) {
       this.consume('special');
       this.startMove(this.def.special, 'special');
-      return;
+      return true;
     }
     for (let i = 0; i < 4; i++) {
       const key = `skill${i + 1}` as PressAction;
@@ -881,14 +974,16 @@ export class Fighter {
         if (this.cooldown(slot) <= 0 && airOk && (!def.canUse || def.canUse(this))) {
           this.consume(key);
           this.startMove(def, slot);
-          return;
+          return true;
         }
       }
     }
     if (p.m1 > 0 && this.m1Cooldown <= 0) {
       this.consume('m1');
       this.startM1();
+      return true;
     }
+    return false;
   }
 
   private startM1(): void {
@@ -919,6 +1014,23 @@ export class Fighter {
     if (def.isM1 && this.intent.press.m1 > 0 && (m.def.m1Index ?? 0) < 3) {
       m.queuedM1 = true;
       this.intent.press.m1 = 0;
+    }
+    // Cancel windows: basic hits can be dashed or blocked out of once they land,
+    // abilities during their recovery.
+    const cancelOk = !def.noCancel && (def.isM1 ? m.phase !== 'startup' : m.phase === 'endlag');
+    if (cancelOk && (this.intent.press.dash > 0 || this.intent.block)) {
+      const toDash = this.intent.press.dash > 0 && this.cooldown('dash') <= 0;
+      if (toDash || this.intent.block) {
+        this.endMoveEarly();
+        if (toDash) {
+          this.consume('dash');
+          const I = this.intent;
+          this.dashToward(I.move.lengthSq() > 0.01 ? _v.set(I.move.x, 0, I.move.y) : this.forward(_v));
+        } else {
+          this.blocking = true;
+        }
+        return;
+      }
     }
     // Movement during the move
     if (m.lunge) {
@@ -953,8 +1065,57 @@ export class Fighter {
     }
   }
 
+  /** Finish the current move right now (cancel windows), keeping M1 chain progress. */
+  private endMoveEarly(): void {
+    const m = this.move;
+    if (!m) return;
+    this.cancelMove();
+    this.setState('free');
+    if (m.def.isM1) {
+      const idx = m.def.m1Index ?? 0;
+      if (idx >= 3) {
+        this.m1Index = 0;
+        this.m1Cooldown = G.m1.resetCooldown;
+      } else {
+        this.m1Index = idx + 1;
+        this.m1ChainTimer = G.m1.chainWindow;
+      }
+    }
+  }
+
   private updateDash(dt: number): void {
     this.dashTime -= dt;
+    if (this.dashKind === 'slide') {
+      // Slide: grounded, speed bleeds off; attack out of it for a slide kick.
+      const k = 1 - this.dashTime / this.dashDur;
+      const sp = G.slide.speed + (G.slide.endSpeed - G.slide.speed) * k;
+      const dir = _v.copy(this.dashVel).normalize();
+      const vy = this.body.linvel().y;
+      this.body.setLinvel({ x: dir.x * sp, y: vy, z: dir.z * sp }, true);
+      this.vel.set(dir.x * sp, vy, dir.z * sp);
+      if (Math.random() < dt * 30) this.match.vfx.burst(this.pos.clone().setY(this.groundY + 0.1), { count: 1, color: 0xf0e6dc, speed: [0.5, 2], up: 1, life: [0.3, 0.5], size: [0.2, 0.32], sizeEnd: 0.1, shape: 'puff', additive: false });
+      if (this.def.slideKick && this.intent.press.m1 > 0) {
+        this.consume('m1');
+        this.setState('free');
+        this.startMove(this.def.slideKick, null);
+        return;
+      }
+      if (this.dashTime <= 0 || !this.grounded) this.setState('free');
+      return;
+    }
+    // Dash-cancel into an attack (keeps some momentum for a lunging strike).
+    if (this.dashKind !== 'recover' && this.dashDur - this.dashTime > 0.05) {
+      const p = this.intent.press;
+      if (p.m1 > 0 || p.heavy > 0 || p.grab > 0 || p.skill1 > 0 || p.skill2 > 0 || p.skill3 > 0 || p.skill4 > 0) {
+        this.setState('free');
+        this.trailsOff();
+        this.body.setGravityScale(this.gravityScale(), true);
+        const k = G.dashes.endMomentum * 1.4;
+        this.body.setLinvel({ x: this.dashVel.x * k, y: 0, z: this.dashVel.z * k }, true);
+        this.vel.set(this.dashVel.x * k, 0, this.dashVel.z * k);
+        if (this.tryActions()) return;
+      }
+    }
     this.body.setLinvel({ x: this.dashVel.x, y: 0, z: this.dashVel.z }, true);
     this.vel.set(this.dashVel.x, 0, this.dashVel.z);
     if (Math.random() < dt * 40) {
@@ -964,13 +1125,19 @@ export class Fighter {
       this.setState('free');
       this.trailsOff();
       this.body.setGravityScale(this.gravityScale(), true);
-      const k = G.dash.endMomentum;
+      const k = G.dashes.endMomentum;
       this.body.setLinvel({ x: this.dashVel.x * k, y: 0, z: this.dashVel.z * k }, true);
     }
   }
 
   private updateStun(dt: number): void {
     this.stunTime -= dt;
+    const breakable = this.stunKind === 'hit' || this.stunKind === 'shock' || this.stunKind === 'grabbed';
+    if (breakable && this.stateTime > 0.06 && this.intent.press.dash > 0 && this.cooldown('recover') <= 0) {
+      this.consume('dash');
+      this.recover();
+      return;
+    }
     if (this.frozenBody) {
       this.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
     } else {
@@ -1019,8 +1186,16 @@ export class Fighter {
         this.match.vfx.burst(this.pos.clone().setY(this.groundY + 0.05), { count: 8, color: 0xf0e6dc, speed: [2, 4], life: [0.3, 0.5], size: [0.2, 0.32], sizeEnd: 0.1, shape: 'puff', additive: false, flat: true });
         this.match.audio.play('land', { pos: this.pos, vol: clamp(-this.airVy / 25, 0.2, 1) });
       }
+      if (this.state === 'free' && !this.blocking && this.alive) {
+        if (this.airVy < G.landing.roll && !this.hovering) {
+          this.playClip('landRoll');
+          this.match.vfx.shockwave(this.pos.clone().setY(this.groundY + 0.05), 0xf0e6dc, 2.2, 0.3, { opacity: 0.6 });
+        } else if (this.airVy < G.landing.squash) this.playClip('land');
+      }
       this.airVy = 0;
       this.airCharges = 0;
+      this.airJumps = 0;
+      this.airDashes = 0;
       this.def.onLand?.(this);
     }
     // Energy dome: nobody leaves the arena.
@@ -1095,6 +1270,20 @@ export class Fighter {
     this.rig.motion.vy = this.vel.y;
     this.rig.motion.vz = this.vel.z;
     this.rig.motion.facing = this.facing;
+    // Turn rate of the travel direction, for leaning into turns.
+    const sp = Math.hypot(this.vel.x, this.vel.z);
+    if (sp > 2.5 && dt > 0) {
+      const heading = Math.atan2(this.vel.x, this.vel.z);
+      const rate = wrapAngle(heading - this.prevHeading) / dt;
+      this.turnRate += (rate - this.turnRate) * Math.min(1, dt * 10);
+      this.prevHeading = heading;
+    } else this.turnRate *= Math.max(0, 1 - dt * 8);
+    let clip: AnimInput['clip'] = null;
+    if (this.clip) {
+      const ct = this.match.time - this.clip.start;
+      if (ct < CLIP_DUR[this.clip.name] && this.state !== 'move' && this.state !== 'ragdoll' && this.state !== 'dead' && this.state !== 'stun') clip = { name: this.clip.name, t: ct };
+      else if (ct >= CLIP_DUR[this.clip.name]) this.clip = null;
+    }
     const frozenAnim = this.hitstop > 0 && this.state !== 'dead';
     if (!frozenAnim) {
       const m = this.move;
@@ -1109,7 +1298,10 @@ export class Fighter {
         blocking: this.blocking && this.state === 'free',
         hovering: this.hovering,
         stateTime: this.stateTime,
-        move: m ? { anim: (m.data.anim as AnimName | undefined) ?? m.def.anim, phase: m.phase, progress: this.phaseProgress(m) } : null,
+        move: m ? { anim: (m.data.anim as AnimName | undefined) ?? m.def.anim, phase: m.phase, progress: this.phaseProgress(m), t: m.t, startup: m.startup, active: m.active, endlag: m.endlag } : null,
+        clip,
+        turn: this.turnRate,
+        crouch: this.intent.descend && this.grounded && !this.def.numbers.flight,
         victory: this.victory,
       };
       this.anim.update(dt, ai);

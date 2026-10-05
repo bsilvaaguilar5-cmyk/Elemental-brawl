@@ -49,6 +49,10 @@ async function boot(): Promise<void> {
     await iconSheet();
     return;
   }
+  if (new URLSearchParams(location.search).has('posesheet')) {
+    (await import('./debug/posesheet')).poseSheet();
+    return;
+  }
   const loading = document.getElementById('loading');
   try {
     await Promise.all([initPhysics(), settings.load()]);

@@ -101,6 +101,8 @@ export interface MoveDef {
   isM1?: boolean;
   m1Index?: number;
   isUltimate?: boolean;
+  /** Cannot be cancelled into dash/block (grabs, ultimates). */
+  noCancel?: boolean;
   /** Extra availability check (e.g. limited air charges). */
   canUse?(f: Fighter): boolean;
   onStart?(f: Fighter, m: ActiveMove): void;

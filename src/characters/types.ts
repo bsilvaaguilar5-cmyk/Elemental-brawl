@@ -36,6 +36,8 @@ export interface CharacterDef {
   skills: MoveDef[];
   special: MoveDef;
   ultimate: MoveDef;
+  /** Attack out of a slide (built for everyone in characters/shared). */
+  slideKick?: MoveDef;
   awakening: AwakeningDef;
   /** Called every tick for passive visuals/effects. */
   onUpdate?(f: Fighter, dt: number): void;

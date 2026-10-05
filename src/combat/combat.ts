@@ -271,8 +271,10 @@ export class CombatSystem {
     if (!spec.silent) {
       impactFx(m.vfx, pos, spec.element, heavy, _d);
       m.audio.play(heavy ? 'hitHeavy' : 'hit', { pos: tgt.pos, element: spec.element });
-      this.shake(tgt, att, heavy ? 0.5 : 0.2);
-      if (att.isPlayer && heavy) m.camRig.kickFov(4);
+      // Camera shake scales with the damage dealt.
+      this.shake(tgt, att, clamp(0.12 + dmg * 0.045, 0.15, 0.8));
+      if (att.isPlayer && heavy) m.camRig.kickFov(3 + Math.min(4, dmg * 0.25));
+      if (tgt.isPlayer && heavy) m.hud.flash(0xffffff, Math.min(0.22, 0.06 + dmg * 0.01));
     }
     if (reaction) this.triggerReaction(reaction, att, tgt);
     att.def.onHitDealt?.(att, tgt, spec);
