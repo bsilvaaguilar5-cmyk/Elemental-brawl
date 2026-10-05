@@ -182,8 +182,6 @@ class DuelMode implements ModeRules {
     };
     reset(this.player, m.spawns[0]);
     reset(this.bot, m.spawns[4]);
-    m.projectiles.clear();
-    m.zones.clear();
     m.camRig.snapBehind(this.player.facing);
     m.hud.banner(this.round === 3 ? 'FINAL ROUND' : `ROUND ${this.round}`, 0xffffff, 1.2);
     m.after(1.0, () => countdown(m));
@@ -280,8 +278,6 @@ class CouchMode implements ModeRules {
       f.markSpawned();
       f.kit.spawnedAt = -10;
     });
-    m.projectiles.clear();
-    m.zones.clear();
     for (const L of m.locals) L.rig.snapBehind(L.fighter.facing);
     m.hud.banner(this.round === 3 ? 'FINAL ROUND' : `ROUND ${this.round}`, 0xffffff, 1.2);
     m.after(1.0, () => countdown(m));

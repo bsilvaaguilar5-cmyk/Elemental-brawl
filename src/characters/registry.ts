@@ -10,11 +10,16 @@ import { VESPER } from './vesper';
 import { BRIAR } from './briar';
 import { PARAGON } from './paragon';
 import { makeSlideKick } from '../combat/common';
+import { makeHeavy, makeThrow } from '../combat/melee';
 
 // To add a character: create a folder with model.ts + index.ts that
 // exports a CharacterDef, add its numbers to config/characters.ts, and list it here.
 export const ROSTER: CharacterDef[] = [VESTA, NERISSA, GORRAN, JUNO, TAMSIN, HALVARD, VESPER, BRIAR, PARAGON];
-for (const c of ROSTER) c.slideKick ??= makeSlideKick(c.element);
+for (const c of ROSTER) {
+  c.slideKick ??= makeSlideKick(c.element);
+  c.heavy ??= makeHeavy(c.element);
+  c.grab ??= makeThrow(c.element);
+}
 
 /** Characters bots may pick at random (the deliberately overpowered hero is player-only). */
 export const BOT_POOL: CharacterDef[] = ROSTER.filter((c) => !c.overpowered);

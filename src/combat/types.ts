@@ -2,15 +2,17 @@ import type * as THREE from 'three';
 import type { ElementId } from '../render/vfx';
 import type { AnimName } from '../render/anims';
 import type { Fighter } from './fighter';
-import type { Projectile } from './projectiles';
 
 export type { ElementId };
-export type AttackType = 'STRIKE' | 'PROJECTILE' | 'BLAST' | 'SWARM' | 'ZONE';
+/** Melee attack families. Counters catch everything except grabs; grabs ignore blocks. */
+export type AttackType = 'STRIKE' | 'RUSH' | 'LAUNCHER' | 'GRAB' | 'FLURRY' | 'SLAM' | 'COUNTER' | 'BEAM';
 export type StatusId = 'burn' | 'soaked' | 'cracked' | 'shocked' | 'chilled' | 'winded' | 'hexed' | 'rooted';
 export type CharId = 'vesta' | 'nerissa' | 'gorran' | 'juno' | 'tamsin' | 'halvard' | 'vesper' | 'briar' | 'paragon';
 export type ReactionId = 'conduct' | 'thaw' | 'flare' | 'shatter';
 
-export const ATTACK_TYPES: AttackType[] = ['STRIKE', 'PROJECTILE', 'BLAST', 'SWARM', 'ZONE'];
+export const ATTACK_TYPES: AttackType[] = ['STRIKE', 'RUSH', 'LAUNCHER', 'GRAB', 'FLURRY', 'SLAM', 'COUNTER', 'BEAM'];
+/** What a counter stance catches: every attack except a grab. */
+export const COUNTERABLE: AttackType[] = ['STRIKE', 'RUSH', 'LAUNCHER', 'FLURRY', 'SLAM', 'COUNTER', 'BEAM'];
 
 export interface HitSpec {
   name: string;
@@ -30,14 +32,15 @@ export interface HitSpec {
   /** Explicit knockback direction (horizontal). */
   dir?: THREE.Vector3;
   unblockable?: boolean;
+  /** Shatters a block outright (heavy attacks, slams). */
+  guardBreak?: boolean;
   noCounter?: boolean;
   armorPierce?: boolean;
   heavy?: boolean;
   isM1?: boolean;
   m1Index?: number;
-  projectile?: Projectile;
   /** Extra stun applied on top of normal hitstun (e.g. Conduct, Bubble). */
-  stunKind?: 'hit' | 'frozen' | 'trapped' | 'shock';
+  stunKind?: 'hit' | 'frozen' | 'trapped' | 'shock' | 'grabbed';
   noReaction?: boolean;
   noMeter?: boolean;
   silent?: boolean;
@@ -73,7 +76,7 @@ export interface AiHint {
   min: number;
   max: number;
   /** How the bot should think about this move. */
-  kind: 'melee' | 'ranged' | 'area' | 'mobility' | 'trap' | 'self';
+  kind: 'melee' | 'ranged' | 'area' | 'mobility' | 'self';
   weight?: number;
   needsGround?: boolean;
 }

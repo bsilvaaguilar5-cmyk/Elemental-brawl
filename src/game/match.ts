@@ -7,8 +7,6 @@ import { buildSky, SUN_DIR } from '../render/sky';
 import { VFX, ELEMENT_COLORS } from '../render/vfx';
 import { CameraRig } from '../render/cameraRig';
 import { CombatSystem } from '../combat/combat';
-import { ProjectileSystem } from '../combat/projectiles';
-import { ZoneSystem, type Effect, type StoneWall } from '../combat/zones';
 import { Fighter } from '../combat/fighter';
 import { settings } from '../core/settings';
 import { input } from '../core/input';
@@ -24,6 +22,13 @@ import { GLOBAL, type Difficulty } from '../config/characters';
 import { clamp } from '../core/math';
 import type { Hud } from '../ui/hud';
 import type { Audio } from '../core/audio';
+
+/** A short-lived scripted visual or timer; nothing that can hit anyone lives here. */
+export interface Effect {
+  /** Return false when finished. */
+  update(dt: number): boolean;
+  dispose?(): void;
+}
 
 export type ModeId = 'ffa' | 'duel' | 'training' | 'couch' | 'attract';
 
@@ -80,9 +85,6 @@ export class Match {
   readonly dome: Dome;
   readonly camRig: CameraRig;
   readonly combat: CombatSystem;
-  readonly projectiles: ProjectileSystem;
-  readonly zones: ZoneSystem;
-  readonly walls: StoneWall[] = [];
   readonly effects: Effect[] = [];
   readonly fighters: Fighter[] = [];
   player: Fighter | null = null;
@@ -143,8 +145,6 @@ export class Match {
     this.camRig.shakeScale = settings.get('screenShake');
     this.vfx.camera = this.camRig.camera;
     this.combat = new CombatSystem(this);
-    this.projectiles = new ProjectileSystem(this);
-    this.zones = new ZoneSystem(this);
 
     if (cfg.mode !== 'attract' && cfg.mode !== 'couch' && cfg.playerChar && !app.autotest) {
       this.playerController = new PlayerController(this);
@@ -378,19 +378,12 @@ export class Match {
       if (f.isPlayer && this.playerController && this.locals.length < 2) this.playerController.update(f, dt);
       else f.controller?.update(f, dt);
     }
-    this.zones.update(dt);
     for (const f of this.fighters) f.update(dt);
-    this.projectiles.update(dt);
     for (let i = this.effects.length - 1; i >= 0; i--) {
       if (!this.effects[i].update(dt)) {
         this.effects[i].dispose?.();
         this.effects.splice(i, 1);
       }
-    }
-    for (let i = this.walls.length - 1; i >= 0; i--) {
-      const w = this.walls[i];
-      w.update(dt);
-      if (!w.alive) this.walls.splice(i, 1);
     }
     this.physics.step(dt);
     for (const f of this.fighters) f.postStep(dt);
@@ -512,9 +505,6 @@ export class Match {
   }
 
   dispose(): void {
-    this.projectiles.clear();
-    this.zones.clear();
-    for (const w of this.walls) w.dispose();
     for (const e of this.effects) e.dispose?.();
     for (const f of this.fighters) f.dispose();
     this.props.dispose();

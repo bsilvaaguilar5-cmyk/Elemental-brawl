@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { CHARACTERS } from '../../config/characters';
-import { makeM1Moves, makeCounter } from '../../combat/common';
+import { makeM1Moves } from '../../combat/common';
 import { meleeSweep, radialHit, spec, targetPoint, lineHit } from '../../combat/actions';
 import { beam } from '../../combat/fxmesh';
 import { distPointSegment, rand, randomUnit, TAU, turnToward, yawOf } from '../../core/math';
@@ -8,7 +8,7 @@ import { emitFrom } from '../shared';
 import { buildParagonRig } from './model';
 import type { CharacterDef } from '../types';
 import type { Fighter } from '../../combat/fighter';
-import type { HitSpec, MoveDef } from '../../combat/types';
+import type { ActiveMove, HitSpec, MoveDef } from '../../combat/types';
 
 const C = CHARACTERS.paragon;
 const S = C.skills;
@@ -51,7 +51,7 @@ function megaImpact(f: Fighter, target: Fighter, dir: THREE.Vector3, power: numb
 const rocketPunch: MoveDef = {
   id: 'rocketPunch',
   name: S.rocketPunch.name,
-  type: 'STRIKE',
+  type: 'RUSH',
   desc: S.rocketPunch.desc,
   anim: 'dashPunch',
   startup: S.rocketPunch.startup,
@@ -90,7 +90,7 @@ const rocketPunch: MoveDef = {
       arc: 90,
       height: 2.4,
       max: 1,
-      spec: spec(f, { name: S.rocketPunch.name, type: 'STRIKE', damage: S.rocketPunch.damage, knockback: S.rocketPunch.knockback, lift: S.rocketPunch.lift, ragdoll: true, heavy: true, hitstop: 0.13, dir }),
+      spec: spec(f, { name: S.rocketPunch.name, type: 'RUSH', damage: S.rocketPunch.damage, knockback: S.rocketPunch.knockback, lift: S.rocketPunch.lift, ragdoll: true, heavy: true, hitstop: 0.13, dir }),
     });
     if (hits.length) {
       m.t = m.startup + m.active;
@@ -107,7 +107,7 @@ const rocketPunch: MoveDef = {
 const searingGaze: MoveDef = {
   id: 'searingGaze',
   name: S.searingGaze.name,
-  type: 'PROJECTILE',
+  type: 'BEAM',
   desc: S.searingGaze.desc,
   anim: 'castForward',
   startup: S.searingGaze.startup,
@@ -171,7 +171,7 @@ const searingGaze: MoveDef = {
     m.data.tick = (m.data.tick as number) + dt;
     if (victim && (m.data.tick as number) >= S.searingGaze.tick) {
       m.data.tick = 0;
-      mt.combat.applyHit(f, victim, spec(f, { name: S.searingGaze.name, type: 'PROJECTILE', damage: S.searingGaze.damage, knockback: 2, hitstun: 0.2, hitstop: 0.01, status: 'burn', statusTime: S.searingGaze.burnTime, silent: true, element: 'fire' }), head);
+      mt.combat.applyHit(f, victim, spec(f, { name: S.searingGaze.name, type: 'BEAM', damage: S.searingGaze.damage, knockback: 2, hitstun: 0.2, hitstop: 0.01, status: 'burn', statusTime: S.searingGaze.burnTime, silent: true, element: 'fire' }), head);
       mt.audio.play('zap', { pos: tip, vol: 0.4, pitch: 0.5 });
     }
   },
@@ -192,7 +192,7 @@ function cleanupBeams(f: Fighter, beams: THREE.Mesh[] | undefined): void {
 const pistonBarrage: MoveDef = {
   id: 'pistonBarrage',
   name: S.pistonBarrage.name,
-  type: 'STRIKE',
+  type: 'FLURRY',
   desc: S.pistonBarrage.desc,
   anim: 'jabR',
   startup: S.pistonBarrage.startup,
@@ -227,7 +227,7 @@ const pistonBarrage: MoveDef = {
     f.match.vfx.flash(p, i % 2 ? GOLD : 0xffffff, rand(0.9, 1.4), 0.07);
     f.match.vfx.burst(p, { count: 2, color: 0xffffff, color2: GOLD, speed: [2, 5], dir: fwd, spread: 0.5, life: [0.1, 0.2], size: [0.05, 0.08], shape: 'spark' });
     if (i % 2) f.match.audio.play('swing', { pos: f.pos, vol: 0.5, pitch: 1.3 });
-    meleeSweep(f, m, { range: S.pistonBarrage.range, arc: 95, height: 2.2, spec: spec(f, { name: S.pistonBarrage.name, type: 'STRIKE', damage: S.pistonBarrage.damage, knockback: 2.5, hitstun: 0.32, hitstop: 0.015, silent: true }) });
+    meleeSweep(f, m, { range: S.pistonBarrage.range, arc: 95, height: 2.2, spec: spec(f, { name: S.pistonBarrage.name, type: 'FLURRY', damage: S.pistonBarrage.damage, knockback: 2.5, hitstun: 0.32, hitstop: 0.015, silent: true }) });
     if (m.connected) m.lunge = fwd.multiplyScalar(2);
   },
   onEndlagStart(f, m) {
@@ -238,7 +238,7 @@ const pistonBarrage: MoveDef = {
       range: S.pistonBarrage.range + 0.5,
       arc: 110,
       height: 2.4,
-      spec: spec(f, { name: S.pistonBarrage.name, type: 'STRIKE', damage: S.pistonBarrage.finisherDamage, knockback: S.pistonBarrage.knockback, lift: S.pistonBarrage.lift, ragdoll: true, heavy: true, hitstop: 0.14 }),
+      spec: spec(f, { name: S.pistonBarrage.name, type: 'FLURRY', damage: S.pistonBarrage.finisherDamage, knockback: S.pistonBarrage.knockback, lift: S.pistonBarrage.lift, ragdoll: true, heavy: true, hitstop: 0.14 }),
     });
     if (!hits.length) f.match.vfx.shockwave(f.chest().addScaledVector(f.forward(_v), 1.5), WHITE, 2, 0.25, { normal: f.forward(_v) });
   },
@@ -248,7 +248,7 @@ const PB = S.planetBreaker;
 const planetBreaker: MoveDef = {
   id: 'planetBreaker',
   name: PB.name,
-  type: 'BLAST',
+  type: 'SLAM',
   desc: PB.desc,
   anim: 'slam',
   startup: PB.startup,
@@ -265,7 +265,6 @@ const planetBreaker: MoveDef = {
     m.data.target = tp.pos;
     m.data.tf = tp.target;
     m.data.startY = f.pos.y;
-    f.match.vfx.marker(tp.pos, PB.radius, GOLD, (PB.startup + PB.active) / 60 + 0.1);
     f.match.audio.play('sonicBoom', { pos: f.pos });
   },
   onUpdate(f, m) {
@@ -310,32 +309,15 @@ const planetBreaker: MoveDef = {
     mt.camRig.addTrauma(f.isPlayer ? 0.95 : 0.4);
     if (f.isPlayer) mt.hud.flash(0xffffff, 0.3);
     mt.props.breakInRadius(c, PB.radius * 0.8, 16);
-    radialHit(f, target, PB.radius, spec(f, { name: PB.name, type: 'BLAST', damage: PB.damage, knockback: PB.knockback, lift: PB.lift, ragdoll: true, heavy: true, hitstop: 0.12 }), { height: 3.5 });
+    radialHit(f, target, PB.radius, spec(f, { name: PB.name, type: 'SLAM', guardBreak: true, damage: PB.damage, knockback: PB.knockback, lift: PB.lift, ragdoll: true, heavy: true, hitstop: 0.12 }), { height: 3.5 });
   },
 };
-
-const ironWill = makeCounter(C.special, 'force', (f, att) => {
-  const mt = f.match;
-  if (!att.alive) return;
-  const from = f.pos.clone();
-  const toMe = _v.subVectors(f.pos, att.pos).setY(0);
-  if (toMe.lengthSq() < 1e-4) toMe.set(0, 0, 1);
-  toMe.normalize();
-  const spot = att.pos.clone().addScaledVector(toMe, 1.3);
-  spot.y = Math.max(spot.y, att.pos.y);
-  f.teleport(spot);
-  f.facing = yawOf(-toMe.x, -toMe.z);
-  for (let i = 0; i <= 8; i++) mt.vfx.burst(from.clone().lerp(spot, i / 8), { count: 2, color: 0xffffff, color2: GOLD, speed: [0.5, 2], life: [0.2, 0.4], size: [0.08, 0.14], shape: 'spark' });
-  mt.audio.play('sonicBoom', { pos: spot });
-  const dir = toMe.clone().negate();
-  mt.combat.applyHit(f, att, spec(f, { name: C.special.name, type: 'STRIKE', damage: C.special.damage, knockback: C.special.knockback, lift: C.special.lift, ragdoll: true, heavy: true, noCounter: true, unblockable: true, hitstop: 0.14, dir }), spot);
-});
 
 const U = C.ultimate;
 const worldbreaker: MoveDef = {
   id: 'worldbreaker',
   name: U.name,
-  type: 'BLAST',
+  type: 'RUSH',
   desc: U.desc,
   anim: 'dashPunch',
   startup: U.startup,
@@ -363,39 +345,64 @@ const worldbreaker: MoveDef = {
     if (Math.random() < 0.3) f.match.vfx.flash(hand, GOLD, 1 + k * 2.5, 0.1);
     f.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
   },
-  onActiveStart(f) {
-    const mt = f.match;
-    const fwd = f.forward(new THREE.Vector3());
-    const origin = f.chest();
-    mt.audio.play('megaPunch', { pos: f.pos, vol: 1.6 });
-    mt.audio.play('bigExplosion', { pos: f.pos });
-    mt.vfx.flash(origin.clone().addScaledVector(fwd, 1.2), 0xffffff, 14, 0.4);
-    mt.vfx.light(origin, GOLD, 200, 0.6);
-    mt.camRig.addTrauma(f.isPlayer ? 1 : 0.45);
-    if (f.isPlayer) {
-      mt.hud.flash(0xffffff, 0.55);
-      mt.camRig.kickFov(12);
-    }
-    mt.slowmo(0.3, 0.45);
-    const steps = Math.ceil(U.length / 1.6);
-    for (let i = 0; i <= steps; i++) {
-      const d = (i / steps) * U.length;
-      mt.after(i * 0.012, () => {
-        const p = origin.clone().addScaledVector(fwd, d);
-        mt.vfx.shockwave(p, i % 2 ? GOLD : WHITE, U.width * (0.9 + i * 0.02), 0.35, { normal: fwd, r0: 0.6 });
-        if (i % 2 === 0) {
-          const g = p.clone().setY(0.1);
-          mt.vfx.burst(g, { count: 6, color: 0x9a8a78, color2: 0xf4ead8, speed: [3, 8], up: 6, gravity: 22, life: [0.5, 1], size: [0.15, 0.35], shape: 'tetra', additive: false, radius: 1.2 });
-          mt.vfx.burst(p, { count: 6, color: 0xffffff, color2: GOLD, speed: [4, 12], dir: fwd, spread: 0.4, life: [0.2, 0.4], size: [0.06, 0.12], shape: 'spark', stretch: 3 });
-        }
-        mt.props.breakInRadius(p, U.width * 0.7, 20);
-      });
-    }
+  onActiveStart(f, m) {
+    // Rocket into the target first; the shockwave fires on contact.
+    const t = f.match.combat.aimTarget(f, 18, 0.7);
+    const dir = t ? _v.subVectors(t.pos, f.pos).setY(0).normalize() : f.forward(_v);
+    f.facing = yawOf(dir.x, dir.z);
+    m.lunge = dir.clone().multiplyScalar(U.speed);
+    m.keepVy = true;
+    f.match.audio.play('sonicBoom', { pos: f.pos, vol: 1.3 });
+  },
+  onEndlagStart(f, m) {
+    m.lunge = null;
+    if (!m.data.fired) worldbreakerImpact(f, m);
   },
   onActive(f, m) {
-    lineHit(f, m, U.length, U.width / 2, spec(f, { name: U.name, type: 'BLAST', damage: U.damage, knockback: U.knockback, lift: U.lift, ragdoll: true, ragdollTime: 1.5, heavy: true, unblockable: true, noCounter: true, armorPierce: true, hitstop: 0.14, dir: f.forward(new THREE.Vector3()) }));
+    f.match.vfx.shockwave(f.chest().addScaledVector(f.forward(_v), -0.6), WHITE, 1.6, 0.2, { normal: f.forward(new THREE.Vector3()), r0: 0.5, opacity: 0.8 });
+    if (m.data.fired) return;
+    const hit = f.enemies().some((e) => e.pos.distanceTo(f.pos) < 2.6);
+    if (hit) {
+      m.lunge = null;
+      worldbreakerImpact(f, m);
+      m.t = Math.max(m.t, m.startup + m.active - 0.01);
+    }
   },
+  noCancel: true,
 };
+
+/** The punch lands: one instant shockwave line through everything in front, gone with the animation. */
+function worldbreakerImpact(f: Fighter, m: ActiveMove): void {
+  m.data.fired = true;
+  const mt = f.match;
+  const fwd = f.forward(new THREE.Vector3());
+  const origin = f.chest();
+  mt.audio.play('megaPunch', { pos: f.pos, vol: 1.6 });
+  mt.audio.play('bigExplosion', { pos: f.pos });
+  mt.vfx.flash(origin.clone().addScaledVector(fwd, 1.2), 0xffffff, 14, 0.4);
+  mt.vfx.light(origin, GOLD, 200, 0.6);
+  mt.camRig.addTrauma(f.isPlayer ? 1 : 0.45);
+  if (f.isPlayer) {
+    mt.hud.flash(0xffffff, 0.55);
+    mt.camRig.kickFov(12);
+  }
+  mt.slowmo(0.3, 0.45);
+  const steps = Math.ceil(U.length / 1.6);
+  for (let i = 0; i <= steps; i++) {
+    const d = (i / steps) * U.length;
+    mt.after(i * 0.012, () => {
+      const p = origin.clone().addScaledVector(fwd, d);
+      mt.vfx.shockwave(p, i % 2 ? GOLD : WHITE, U.width * (0.9 + i * 0.02), 0.35, { normal: fwd, r0: 0.6 });
+      if (i % 2 === 0) {
+        const g = p.clone().setY(0.1);
+        mt.vfx.burst(g, { count: 6, color: 0x9a8a78, color2: 0xf4ead8, speed: [3, 8], up: 6, gravity: 22, life: [0.5, 1], size: [0.15, 0.35], shape: 'tetra', additive: false, radius: 1.2 });
+        mt.vfx.burst(p, { count: 6, color: 0xffffff, color2: GOLD, speed: [4, 12], dir: fwd, spread: 0.4, life: [0.2, 0.4], size: [0.06, 0.12], shape: 'spark', stretch: 3 });
+      }
+      mt.props.breakInRadius(p, U.width * 0.7, 20);
+    });
+  }
+  lineHit(f, m, U.length, U.width / 2, spec(f, { name: U.name, type: 'RUSH', damage: U.damage, knockback: U.knockback, lift: U.lift, ragdoll: true, ragdollTime: 1.5, heavy: true, unblockable: true, noCounter: true, armorPierce: true, hitstop: 0.14, dir: f.forward(new THREE.Vector3()) }));
+}
 
 // ---------------------------------------------------------------------------
 export const PARAGON: CharacterDef = {
@@ -411,7 +418,6 @@ export const PARAGON: CharacterDef = {
   buildRig: buildParagonRig,
   m1: makeM1Moves(C, 'force'),
   skills: [rocketPunch, searingGaze, pistonBarrage, planetBreaker],
-  special: ironWill,
   ultimate: worldbreaker,
   awakening: {
     name: C.awakening.name,
@@ -421,14 +427,14 @@ export const PARAGON: CharacterDef = {
     damageTakenMult: C.awakening.damageTakenMult,
   },
   onHitDealt(f, target, s: HitSpec) {
-    if (s.silent || (s.type !== 'STRIKE' && !s.isM1)) return;
+    if (s.silent || !(s.isM1 || s.type === 'STRIKE' || s.type === 'RUSH' || s.type === 'FLURRY' || s.type === 'LAUNCHER' || s.type === 'COUNTER')) return;
     const dir = s.dir ? s.dir.clone() : target.pos.clone().sub(f.pos);
     const power = s.isM1 ? (s.m1Index === 3 ? 1.2 : 0.45) : s.heavy ? 1.3 : 0.6;
     megaImpact(f, target, dir.normalize(), power);
     // Unbound: every punch also sends out a damaging shockwave.
     if (f.awakened) {
       const A = C.awakening;
-      radialHit(f, target.pos, A.shockRadius, spec(f, { name: A.name, type: 'BLAST', damage: A.shockDamage, knockback: 14, lift: 6, silent: true }), { exclude: [target] });
+      radialHit(f, target.pos, A.shockRadius, spec(f, { name: A.name, type: 'STRIKE', damage: A.shockDamage, knockback: 14, lift: 6, silent: true }), { exclude: [target] });
       f.match.vfx.shockwave(target.pos.clone().setY(target.groundY), WHITE, A.shockRadius * 1.4, 0.35);
     }
   },

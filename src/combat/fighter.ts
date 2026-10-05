@@ -14,7 +14,7 @@ import { domeDepth, domeNormal } from '../world/dome';
 export type FState = 'free' | 'move' | 'dash' | 'stun' | 'ragdoll' | 'getup' | 'dead';
 export type StunKind = 'hit' | 'block' | 'guardbreak' | 'frozen' | 'trapped' | 'counter' | 'shock' | 'grabbed';
 export type DashKind = 'fwd' | 'side' | 'back' | 'air' | 'slide' | 'recover';
-export type PressAction = 'm1' | 'heavy' | 'grab' | 'jump' | 'dash' | 'skill1' | 'skill2' | 'skill3' | 'skill4' | 'special' | 'awaken';
+export type PressAction = 'm1' | 'heavy' | 'grab' | 'jump' | 'dash' | 'skill1' | 'skill2' | 'skill3' | 'skill4' | 'awaken' | 'lock';
 
 export interface Intent {
   /** Desired world-space horizontal move direction (x, z), length <= 1. */
@@ -43,7 +43,7 @@ export function newIntent(): Intent {
     m1Held: false,
     block: false,
     descend: false,
-    press: { m1: 0, heavy: 0, grab: 0, jump: 0, dash: 0, skill1: 0, skill2: 0, skill3: 0, skill4: 0, special: 0, awaken: 0 },
+    press: { m1: 0, heavy: 0, grab: 0, jump: 0, dash: 0, skill1: 0, skill2: 0, skill3: 0, skill4: 0, awaken: 0, lock: 0 },
     target: null,
   };
 }
@@ -65,6 +65,10 @@ const _q = new THREE.Quaternion();
 const _dn = new THREE.Vector3();
 const _qy = new THREE.Quaternion();
 const Y = new THREE.Vector3(0, 1, 0);
+/** Move types that snap fully onto a nearby target. */
+const CLOSE_TYPES = new Set<string>(['STRIKE', 'LAUNCHER', 'FLURRY', 'GRAB', 'COUNTER']);
+/** Animations whose trail follows the foot instead of the fists. */
+const FOOT_ANIMS = new Set<AnimName>(['kick', 'knee', 'stomp', 'spinKick', 'tornadoKick', 'axeKick', 'flipKick', 'moonsault', 'dropKick', 'cartwheelKick', 'risingKnee', 'sweep', 'slideKick']);
 
 let NEXT_ID = 1;
 
@@ -145,6 +149,8 @@ export class Fighter {
   private frozenBody = false;
 
   lastAttacker: Fighter | null = null;
+  /** Hard lock-on target (R3 / middle mouse); soft lock is used when null. */
+  lockTarget: Fighter | null = null;
   lastAttackTime = -99;
   alive = true;
   respawnTimer = 0;
@@ -153,11 +159,6 @@ export class Fighter {
   private tiltFrom: THREE.Quaternion | null = null;
   private tiltT = 0;
   private ragdollYaw = 0;
-
-  /** Per-tick zone modifiers (reset every update). */
-  slowMult = 1;
-  onIce = false;
-  iceBoost = 1;
 
   readonly stats = { kos: 0, deaths: 0, damage: 0, taken: 0, reactions: 0, counters: 0, maxCombo: 0 };
   readonly combo = { hits: 0, damage: 0, timer: 0 };
@@ -439,7 +440,7 @@ export class Fighter {
     this.setState('stun');
     this.stunKind = kind;
     this.stunTime = wasStun ? Math.max(this.stunTime, time) : time;
-    const freezeBody = kind === 'frozen' || kind === 'trapped' || kind === 'counter';
+    const freezeBody = kind === 'frozen' || kind === 'trapped' || kind === 'counter' || kind === 'grabbed';
     this.frozenBody = freezeBody;
     if (freezeBody) {
       this.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
@@ -538,7 +539,7 @@ export class Fighter {
     const ec = ELEMENT_COLORS[this.def.element];
     this.match.vfx.burst(this.pos, { count: 24, color: ec.light, color2: ec.main, speed: [4, 10], life: [0.2, 0.45], size: [0.1, 0.2], shape: 'spark' });
     this.match.vfx.shockwave(this.pos, ec.light, 2.5, 0.3, { normal: dir });
-    this.match.vfx.blastSphere(this.chest(), ec.light, G.recover.pushRadius * 0.7, 0.25);
+    this.match.vfx.shockwave(this.pos.clone().setY(this.pos.y - 0.4), ec.light, G.recover.pushRadius, 0.3, { opacity: 0.7 });
     this.match.hud.popup('EVASIVE', this.pos, ec.light, 'small');
     this.match.audio.play('recover', { pos: this.pos });
   }
@@ -601,12 +602,16 @@ export class Fighter {
       queuedM1: false,
       connected: false,
     };
-    // Aim assist: snap toward a nearby enemy in front.
-    const tgt = this.match.combat.aimTarget(this, def.type === 'STRIKE' || def.isM1 ? 6 : 30, def.type === 'STRIKE' || def.isM1 ? 1.2 : 0.35);
+    // Soft lock-on: close-range melee snaps to the nearest enemy in front,
+    // gap closers reach further, beams only lean toward the target.
+    const close = def.isM1 || CLOSE_TYPES.has(def.type);
+    const reach = def.type === 'RUSH' || def.type === 'SLAM';
+    const lock = this.lockTarget && this.lockTarget.alive ? this.lockTarget : null;
+    const tgt = lock ?? this.match.combat.aimTarget(this, close ? 6.5 : reach ? 20 : 30, close ? 1.25 : reach ? 0.7 : 0.35);
     if (tgt) {
       _v.subVectors(tgt.pos, this.pos);
       const yaw = yawOf(_v.x, _v.z);
-      this.facing = def.type === 'STRIKE' || def.isM1 ? yaw : dampAngle(this.facing, yaw, 1, 0.6);
+      this.facing = close || reach ? yaw : dampAngle(this.facing, yaw, 1, 0.6);
     } else {
       this.facing = this.intent.aimYaw;
     }
@@ -619,9 +624,8 @@ export class Fighter {
   private enterActive(): void {
     const m = this.move!;
     m.phase = 'active';
-    if (m.def.isM1 || m.def.type === 'STRIKE') {
-      const anim = m.def.anim;
-      const foot = anim === 'kick' || anim === 'knee' || anim === 'stomp';
+    if (m.def.type !== 'BEAM') {
+      const foot = FOOT_ANIMS.has(m.def.anim);
       if (foot) this.trails.footR.emitting = true;
       else this.trails.handL.emitting = this.trails.handR.emitting = true;
     }
@@ -767,9 +771,6 @@ export class Fighter {
     this.def.onUpdate?.(this, dt);
     this.statusFx(dt);
     this.decayPresses(dt);
-    this.slowMult = 1;
-    this.onIce = false;
-    this.iceBoost = 1;
   }
 
   private decayPresses(dt: number): void {
@@ -792,7 +793,6 @@ export class Fighter {
     let s = this.def.numbers.stats.walkSpeed;
     if (this.sprinting) s *= G.movement.sprintMult;
     if (this.hasStatus('soaked')) s *= G.status.soaked.speedMult;
-    s *= this.slowMult * this.iceBoost;
     const FL = this.def.numbers.flight;
     if (FL && this.hovering) s *= FL.airSpeedMult;
     if (this.awakened && this.def.awakening.speedMult) s *= this.def.awakening.speedMult;
@@ -805,7 +805,6 @@ export class Fighter {
     const tx = I.move.x * speed;
     const tz = I.move.y * speed;
     let accel = this.grounded ? G.movement.groundAccel : G.movement.airAccel * this.def.numbers.stats.airControl;
-    if (this.onIce && this.grounded) accel = G.movement.iceAccel;
     if (accelOverride !== undefined) accel = accelOverride;
     const dx = tx - this.vel.x;
     const dz = tz - this.vel.z;
@@ -960,9 +959,15 @@ export class Fighter {
         return true;
       }
     }
-    if (p.special > 0 && this.cooldown('special') <= 0) {
-      this.consume('special');
-      this.startMove(this.def.special, 'special');
+    // Heavy is the guard-breaking launcher, grab the unblockable throw.
+    if (p.heavy > 0 && this.cooldown('heavy') <= 0 && this.def.heavy) {
+      this.consume('heavy');
+      this.startMove(this.def.heavy, 'heavy');
+      return true;
+    }
+    if (p.grab > 0 && this.cooldown('grab') <= 0 && this.def.grab && this.grounded) {
+      this.consume('grab');
+      this.startMove(this.def.grab, 'grab');
       return true;
     }
     for (let i = 0; i < 4; i++) {
@@ -1298,7 +1303,7 @@ export class Fighter {
         blocking: this.blocking && this.state === 'free',
         hovering: this.hovering,
         stateTime: this.stateTime,
-        move: m ? { anim: (m.data.anim as AnimName | undefined) ?? m.def.anim, phase: m.phase, progress: this.phaseProgress(m), t: m.t, startup: m.startup, active: m.active, endlag: m.endlag } : null,
+        move: m ? this.animMove(m) : null,
         clip,
         turn: this.turnRate,
         crouch: this.intent.descend && this.grounded && !this.def.numbers.flight,
@@ -1308,6 +1313,14 @@ export class Fighter {
     }
     this.visual.updateMatrixWorld(true);
     this.rig.update(frozenAnim ? 0 : dt);
+  }
+
+  /** Animation input for the current move; scripted moves (grabs, ultimates) can override the segment. */
+  private animMove(m: ActiveMove): AnimInput['move'] {
+    const anim = (m.data.anim as AnimName | undefined) ?? m.def.anim;
+    const ph = m.data.animPhase as ActiveMove['phase'] | undefined;
+    if (ph) return { anim, phase: ph, progress: (m.data.animProgress as number | undefined) ?? 0, startup: m.startup, active: m.active, endlag: m.endlag };
+    return { anim, phase: m.phase, progress: this.phaseProgress(m), t: m.t, startup: m.startup, active: m.active, endlag: m.endlag };
   }
 
   private phaseProgress(m: ActiveMove): number {

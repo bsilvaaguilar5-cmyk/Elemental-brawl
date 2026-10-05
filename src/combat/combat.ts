@@ -157,7 +157,8 @@ export class CombatSystem {
         m.vfx.burst(p, { count: 10, color: 0xe8f4ff, speed: [4, 8], life: [0.1, 0.25], size: [0.05, 0.09], shape: 'spark', dir: _v, spread: 0.6 });
         m.vfx.shockwave(p, 0xbfe0ff, 1.4, 0.2, { normal: _v, r0: 0.6 });
         m.audio.play('block', { pos: tgt.pos });
-        if (spec.isM1 || spec.type === 'STRIKE') att.freeze(G.hitstop.light * 0.8);
+        if (spec.type !== 'BEAM' && spec.type !== 'GRAB') att.freeze(G.hitstop.light * 0.8);
+        if (spec.guardBreak) tgt.guard = 0;
         if (lethal) {
           this.kill(tgt, att, spec.name, dir.clone().multiplyScalar(8).setY(6));
           return 'hit';
@@ -265,7 +266,7 @@ export class CombatSystem {
       if (extraStun > 0 && tgt.state !== 'ragdoll') tgt.stun('shock', extraStun);
       tgt.freeze(hs);
     }
-    if (spec.type === 'STRIKE' && !spec.projectile) att.freeze(hs);
+    if (spec.type !== 'BEAM' && spec.type !== 'GRAB') att.freeze(hs);
 
     // ---- Feedback -----------------------------------------------------------
     if (!spec.silent) {

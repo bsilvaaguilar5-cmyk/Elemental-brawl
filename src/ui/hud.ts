@@ -109,10 +109,11 @@ class LocalHud {
     this.refs.statuses = el('div', 'statuses', main);
 
     this.skillBar.innerHTML = '';
-    this.refs.pips = el('div', 'm1pips', this.skillBar, `<i></i><i></i><i></i><i></i><b>M1${keys.m1 !== 'LMB' ? ` · ${keys.m1}` : ''}</b>`);
+    const top = el('div', 'skill-top', this.skillBar);
+    this.refs.pips = el('div', 'm1pips', top, `<i></i><i></i><i></i><i></i><b>M1${keys.m1 !== 'LMB' ? ` · ${keys.m1}` : ''}</b>`);
     const row = el('div', 'slots', this.skillBar);
-    const mk = (slot: string, key: string, name: string, img: string, typeColor: string, wide = false) => {
-      const s = el('div', `slot${wide ? ' wide' : ''}`, row);
+    const mk = (slot: string, key: string, name: string, img: string, typeColor: string, cls = '', parent: HTMLElement = row) => {
+      const s = el('div', `slot${cls ? ` ${cls}` : ''}`, parent);
       s.style.setProperty('--type', typeColor);
       const im = el('img', '', s);
       im.src = img;
@@ -122,10 +123,14 @@ class LocalHud {
       el('span', 'sname', s, name);
       this.slots.push({ root: s, cd, txt, slot, img: im });
     };
-    mk('dash', keys.dash, 'Dash', abilityIcon(d, 'dash'), '#ffffff');
+    // Core moves every character shares, in a compact row above the skills.
+    const core = el('div', 'slot-core', top);
+    mk('dash', keys.dash, 'Dash', abilityIcon(d, 'dash'), '#ffffff', 'mini', core);
+    if (d.heavy) mk('heavy', keys.heavy, 'Heavy', abilityIcon(d, 'heavy'), TYPE_COLORS[d.heavy.type], 'mini', core);
+    if (d.grab) mk('grab', keys.grab, 'Grab', abilityIcon(d, 'grab'), TYPE_COLORS.GRAB, 'mini', core);
+    mk('recover', keys.dash, 'Evasive', abilityIcon(d, 'evasive'), hexToCss(ec.light), 'mini', core);
     d.skills.forEach((s, i) => mk(`skill${i + 1}`, keys[`skill${i + 1}` as 'skill1'], s.name, abilityIcon(d, `skill${i + 1}` as 'skill1'), TYPE_COLORS[s.type]));
-    mk('special', keys.special, d.special.name, abilityIcon(d, 'special'), '#ffe066');
-    mk('awaken', keys.awaken, 'Awaken', abilityIcon(d, 'awaken'), hexToCss(ec.light), true);
+    mk('awaken', keys.awaken, 'Awaken', abilityIcon(d, 'awaken'), hexToCss(ec.light), 'wide');
   }
 
   update(dt: number, m: Match, lock: Fighter | null, project: Projector): void {
@@ -192,7 +197,7 @@ class LocalHud {
     if (p.state === 'ragdoll') {
       const rc = p.cooldown('recover');
       const m1 = keys.m1 === 'LMB' ? 'M1' : keys.m1;
-      this.centerMsg.innerHTML = rc <= 0 ? `<b>${keys.dash}</b> + hold <b>${m1}</b> to RECOVER` : `Recover ready in ${rc.toFixed(1)}s`;
+      this.centerMsg.innerHTML = rc <= 0 ? `<b>${keys.dash}</b> EVASIVE <small>(hold <b>${m1}</b> to dash at them)</small>` : `Evasive ready in ${rc.toFixed(1)}s`;
       this.centerMsg.className = 'hud-center recover';
     } else if (!p.alive) {
       const t = Math.max(0, p.respawnTimer);

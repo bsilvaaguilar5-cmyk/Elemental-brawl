@@ -8,7 +8,8 @@ export type Action =
   | 'skill2'
   | 'skill3'
   | 'skill4'
-  | 'special'
+  | 'heavy'
+  | 'grab'
   | 'awaken'
   | 'lock';
 
@@ -19,7 +20,8 @@ const KEY_ACTIONS: Record<string, Action> = {
   Digit2: 'skill2',
   Digit3: 'skill3',
   Digit4: 'skill4',
-  KeyR: 'special',
+  KeyR: 'heavy',
+  KeyT: 'grab',
   KeyG: 'awaken',
   Tab: 'lock',
   KeyE: 'm1', // trackpad-friendly alternative to left click

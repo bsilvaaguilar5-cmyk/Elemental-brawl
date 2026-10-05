@@ -32,8 +32,8 @@ async function iconSheet(): Promise<void> {
     const row = document.createElement('div');
     row.style.cssText = 'display:flex;gap:12px;align-items:center;font:700 13px sans-serif;color:#fff';
     row.innerHTML = `<div style="width:120px">${c.name}</div>`;
-    const slots = ['skill1', 'skill2', 'skill3', 'skill4', 'special', 'awaken', 'ultimate', 'dash'] as const;
-    const names = [...c.skills.map((s) => s.name), c.special.name, c.awakening.name, c.ultimate.name, 'Dash'];
+    const slots = ['skill1', 'skill2', 'skill3', 'skill4', 'awaken', 'ultimate', 'dash', 'heavy', 'grab', 'evasive'] as const;
+    const names = [...c.skills.map((s) => s.name), c.awakening.name, c.ultimate.name, 'Dash', 'Heavy', 'Grab', 'Evasive'];
     slots.forEach((sl, i) => {
       const cell = document.createElement('div');
       cell.style.cssText = 'display:flex;flex-direction:column;align-items:center;width:96px;text-align:center';

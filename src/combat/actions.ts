@@ -141,8 +141,11 @@ export function isOnArena(p: THREE.Vector3): boolean {
 
 export const TYPE_LABEL: Record<AttackType, string> = {
   STRIKE: 'Strike',
-  PROJECTILE: 'Projectile',
-  BLAST: 'Blast',
-  SWARM: 'Swarm',
-  ZONE: 'Zone',
+  RUSH: 'Rush',
+  LAUNCHER: 'Launcher',
+  GRAB: 'Grab',
+  FLURRY: 'Flurry',
+  SLAM: 'Slam',
+  COUNTER: 'Counter',
+  BEAM: 'Beam',
 };

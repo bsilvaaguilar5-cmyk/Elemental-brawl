@@ -34,8 +34,10 @@ export interface CharacterDef {
   buildRig(alt: boolean): Rig;
   m1: MoveDef[];
   skills: MoveDef[];
-  special: MoveDef;
   ultimate: MoveDef;
+  /** Universal heavy attack and grab (built for everyone in the registry). */
+  heavy?: MoveDef;
+  grab?: MoveDef;
   /** Attack out of a slide (built for everyone in characters/shared). */
   slideKick?: MoveDef;
   awakening: AwakeningDef;
@@ -45,7 +47,7 @@ export interface CharacterDef {
   onHitDealt?(f: Fighter, target: Fighter, spec: HitSpec): void;
   /** Called when a fighter lands from the air. */
   onLand?(f: Fighter): void;
-  ai: { preferredRange: number; style: 'rush' | 'control' | 'tank' | 'speed' | 'aerial' | 'zoner' };
+  ai: { preferredRange: number; style: 'rush' | 'control' | 'tank' | 'speed' | 'aerial' };
   /** Deliberately overpowered: player-only, never picked for bots at random. */
   overpowered?: boolean;
 }

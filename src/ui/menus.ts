@@ -8,7 +8,7 @@ import { hexToCss } from '../core/math';
 import { ELEMENT_COLORS } from '../render/vfx';
 import { MODES, type Difficulty } from '../config/characters';
 import type { App } from '../core/app';
-import type { CharId } from '../combat/types';
+import type { CharId, MoveDef } from '../combat/types';
 import type { MatchConfig, MatchResult, ModeId } from '../game/match';
 import type { CharacterDef } from '../characters/types';
 import { COUCH_INPUTS, connectedPads, type InputKind } from '../core/sources';
@@ -309,12 +309,11 @@ export class Menus {
     const bar = (label: string, v: number) => `<div class="rating"><span>${label}</span><i>${'<b></b>'.repeat(v)}${'<s></s>'.repeat(5 - v)}</i></div>`;
     const skill = (key: string, name: string, type: string, desc: string, icon: string, extra = '') =>
       `<div class="skill"><img src="${icon}"/><div><div class="sk-head"><kbd>${key}</kbd> <b>${name}</b> <span class="tag" style="background:${TYPE_COLORS[type as keyof typeof TYPE_COLORS] ?? '#888'}">${type}</span>${extra}</div><div class="sk-desc">${desc}</div></div></div>`;
-    const beats = c.special.counter?.beats.map((b) => `<span class="tag" style="background:${TYPE_COLORS[b]}">${b}</span>`).join(' ') ?? '';
+    const extra = (d: MoveDef) => (d.counter ? ` <span class="beats">catches everything but grabs</span>` : '');
     return `<div class="blurb">${c.blurb}</div>
       <div class="ratings">${bar('Power', r.power)}${bar('Speed', r.speed)}${bar('Range', r.range)}${bar('Defense', r.defense)}${bar('Difficulty', r.difficulty)}</div>
       <div class="skills">
-        ${c.skills.map((s, i) => skill(String(i + 1), s.name, s.type, s.desc, abilityIcon(c, `skill${i + 1}` as 'skill1', 64))).join('')}
-        ${skill('R', c.special.name, 'COUNTER', c.special.desc, abilityIcon(c, 'special', 64), ` <span class="beats">beats ${beats}</span>`)}
+        ${c.skills.map((s, i) => skill(String(i + 1), s.name, s.type, s.desc, abilityIcon(c, `skill${i + 1}` as 'skill1', 64), extra(s))).join('')}
         <div class="skill awaken"><img src="${abilityIcon(c, 'awaken', 64)}"/><div><div class="sk-head"><kbd>G</kbd> <b>${c.awakening.name}</b> <span class="tag" style="background:#ffe066;color:#222">AWAKENING</span></div>
         <div class="sk-desc">${c.awakening.desc}</div></div></div>
         <div class="skill awaken"><img src="${abilityIcon(c, 'ultimate', 64)}"/><div><div class="sk-head"><kbd>G</kbd> <b>${c.ultimate.name}</b> <span class="tag" style="background:#ff8a3a;color:#222">ULTIMATE</span></div>
@@ -399,12 +398,13 @@ export class Menus {
       ['W + W (or Shift)', 'Sprint'],
       ['Space', 'Jump (hold to fly up as Orion)'],
       ['C or Ctrl', 'Fly down (Orion)'],
-      ['Left Click (or E)', 'M1 — 4-hit combo, 4th hit launches'],
-      ['Q', 'Dash (directional)'],
-      ['Q + hold M1 while ragdolled', 'Recover toward the enemy'],
-      ['F (or Right Click)', 'Block — only from the front'],
-      ['1  2  3  4', 'Skills'],
-      ['R', 'Special — counter stance'],
+      ['Left Click (or E)', 'M1 — 4-hit combo; hold Space for an uppercut finisher, C for a downslam'],
+      ['R', 'Heavy — guard-breaking launcher'],
+      ['T', 'Grab — unblockable throw'],
+      ['Q', 'Dash — forward, side cartwheel, backflip, air dash; Sprint + Q slides'],
+      ['Q while comboed', 'Evasive — break out of a combo or grab (long cooldown)'],
+      ['F (or Right Click)', 'Block — only from the front; heavies and grabs break it'],
+      ['1  2  3  4', 'Skills (one of them may be a counter)'],
       ['G', 'Awaken (meter full) · Ultimate (while awakened)'],
       ['Mouse', 'Camera'],
       ['Middle Click / Tab', 'Lock-on toggle / cycle target'],
@@ -424,9 +424,10 @@ export class Menus {
       ${crow('Jump / fly up', 'Space', 'K', 'A')}
       ${crow('M1', 'E', 'J', 'X')}
       ${crow('Block', 'F', ';', 'LT')}
-      ${crow('Dash / Recover', 'Q', 'L', 'B')}
+      ${crow('Dash / Evasive', 'Q', 'L', 'B')}
       ${crow('Skills 1-4', '1 2 3 4', 'U I O P', 'LB RB RT R3')}
-      ${crow('Special', 'R', 'H', 'Y')}
+      ${crow('Heavy', 'R', 'H', 'Y')}
+      ${crow('Grab', 'T', "'", 'D-pad left')}
       ${crow('Awaken / Ultimate', 'G', 'Y', 'D-pad up')}
       ${crow('Sprint', 'L-Shift', 'M', 'L3')}
       ${crow('Fly down', 'C', 'N', 'D-pad down')}
@@ -436,7 +437,7 @@ export class Menus {
     s.appendChild(crow2);
     const tips = h('div', 'tips');
     tips.innerHTML = `
-      <div class="tip"><b>Attack types</b> — every move is a ${['STRIKE', 'PROJECTILE', 'BLAST', 'SWARM', 'ZONE'].map((x) => `<span class="tag" style="background:${TYPE_COLORS[x as keyof typeof TYPE_COLORS]}">${x}</span>`).join(' ')}. Counters beat specific types; whiffed counters are punishable.</div>
+      <div class="tip"><b>Move types</b> — ${(['RUSH', 'LAUNCHER', 'GRAB', 'FLURRY', 'SLAM', 'COUNTER'] as const).map((x) => `<span class="tag" style="background:${TYPE_COLORS[x]}">${x}</span>`).join(' ')}. Grabs go through blocks and counters; counters catch everything else, but a whiffed counter is punishable.</div>
       <div class="tip"><b>Reactions</b> — Soaked + Lightning = <b>Conduct</b> · Chilled + Fire = <b>Thaw</b> · Burn + Wind = <b>Flare</b> · Cracked + Earth = <b>Shatter</b></div>
       <div class="tip"><b>Trackpad?</b> Set Camera to <b>LOCK-ON</b> in Settings and use <kbd>E</kbd> for M1.</div>`;
     s.appendChild(tips);

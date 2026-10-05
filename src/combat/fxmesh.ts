@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { toonMaterial, outlineMaterial, addOutlineNormals } from '../render/toon';
 
-// Cached geometry/material for projectiles. Meshes are flagged so that the
-// projectile system never disposes the shared resources.
+// Cached geometry/material for short-lived ability meshes. Meshes are flagged
+// so that cleanup never disposes the shared resources.
 const geoCache = new Map<string, THREE.BufferGeometry>();
 const matCache = new Map<string, THREE.Material>();
 
@@ -46,19 +46,6 @@ export function addMat(color: number, opacity = 0.6): THREE.MeshBasicMaterial {
   });
 }
 
-/** Glowing orb with a bright core and an additive halo. */
-export function orb(color: number, core: number, r: number): THREE.Group {
-  const g = new THREE.Group();
-  const ico = geo('ico1', () => new THREE.IcosahedronGeometry(1, 1));
-  const ico0 = geo('ico0', () => new THREE.IcosahedronGeometry(1, 0));
-  const c = shared(new THREE.Mesh(ico0, glowMat(core)));
-  c.scale.setScalar(r * 0.6);
-  const h = shared(new THREE.Mesh(ico, addMat(color, 0.55)));
-  h.scale.setScalar(r);
-  g.add(c, h);
-  return g;
-}
-
 export function spark(color: number, r: number): THREE.Group {
   const g = new THREE.Group();
   const o = shared(new THREE.Mesh(geo('octa', () => new THREE.OctahedronGeometry(1)), glowMat(color)));
@@ -82,19 +69,6 @@ export function boulder(r: number): THREE.Group {
   moss.position.y = 0.8;
   m.add(moss);
   g.add(m);
-  return g;
-}
-
-export function iceShard(len: number, w: number, color = 0xbfe8ff): THREE.Group {
-  const g = new THREE.Group();
-  const og = geo('octaOutline', () => addOutlineNormals(new THREE.OctahedronGeometry(1)));
-  const m = shared(new THREE.Mesh(og, mat(`ice-${color}`, () => toonMaterial(color))));
-  m.scale.set(w, w, len);
-  const o = shared(new THREE.Mesh(og, mat('iceOutline', () => outlineMaterial(0x1a3050, 0.03))));
-  m.add(o);
-  const h = shared(new THREE.Mesh(geo('octa', () => new THREE.OctahedronGeometry(1)), addMat(0x9fd8ff, 0.35)));
-  h.scale.set(w * 1.6, w * 1.6, len * 1.15);
-  g.add(m, h);
   return g;
 }
 

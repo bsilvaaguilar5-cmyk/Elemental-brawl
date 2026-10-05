@@ -7,7 +7,7 @@ import { ELEMENT_COLORS } from '../render/vfx';
 import { hexToCss } from '../core/math';
 import { drawElementGlyph, TYPE_COLORS } from './icons';
 
-export type IconSlot = 'skill1' | 'skill2' | 'skill3' | 'skill4' | 'special' | 'ultimate' | 'awaken' | 'dash';
+export type IconSlot = 'skill1' | 'skill2' | 'skill3' | 'skill4' | 'heavy' | 'grab' | 'evasive' | 'ultimate' | 'awaken' | 'dash';
 
 type Pt = [number, number];
 const W = '#fffaf0';
@@ -395,6 +395,31 @@ const dashIcon: Draw = (P) => {
   P.speedLines(-0.35, 0.05, 0.6, 3, 0.32, Math.PI);
 };
 
+const i0 = (o: number): string => (o === 0 ? W : '#c9a8ff');
+
+/** Heavy Strike: an uppercut smashing through a guard. */
+const heavyIcon: Draw = (P) => {
+  shield(P, -0.35, 0.2, 0.55, '#9a8aa8');
+  P.detail([[-0.55, -0.15], [-0.32, 0.15], [-0.48, 0.4], [-0.25, 0.65]], 0.08);
+  fist(P, 0.25, -0.1, 0.6, -Math.PI / 2 + 0.35, P.accent);
+  P.burst(0.38, -0.72, 0.1, 0.24, 6, W);
+};
+
+/** Grab: an open hand reaching to seize. */
+const grabIcon: Draw = (P) => {
+  P.ink(rrect(T(0, 0.1, 1), -0.42, -0.05, 0.84, 0.72, 0.2), W);
+  for (const x of [-0.3, -0.06, 0.18]) P.stroke([[x, 0.05], [x - 0.04, -0.72]], W, 0.16);
+  P.stroke([[0.36, 0.25], [0.74, -0.2]], W, 0.16);
+  P.ring(0, 0.25, 0.92, P.accent, 0.07, Math.PI * 0.15, Math.PI * 0.85);
+};
+
+/** Evasive: burst out of a combo. */
+const evasiveIcon: Draw = (P) => {
+  P.burst(0, 0, 0.45, 0.92, 10, P.accent);
+  person(P, 0, 0.12, 0.62);
+  arrow(P, [0.15, 0.1], [0.9, -0.55], W, 0.09, 0.2);
+};
+
 const ICONS: Record<CharId, Partial<Record<IconSlot, Draw>>> = {
   vesta: {
     skill1: (P) => {
@@ -402,30 +427,27 @@ const ICONS: Record<CharId, Partial<Record<IconSlot, Draw>>> = {
       fist(P, 0.22, 0, 0.62);
     },
     skill2: (P) => {
-      P.ink([[-0.8, 0.35], [0.95, -0.55], [0.95, 0.95]], P.accent, 0.12);
-      flame(P, 0.35, 0.05, 0.32, Math.PI / 2 + 0.3);
-      flame(P, 0.62, 0.45, 0.26, Math.PI / 2 + 0.1);
-      flame(P, 0.62, -0.28, 0.24, Math.PI / 2 + 0.6);
-      P.circle(-0.72, 0.35, 0.16);
-    },
-    skill3: (P) => {
       flame(P, 0, 0.15, 0.85, 0, P.accent);
       fist(P, 0, 0.0, 0.5, -Math.PI / 2);
       arrow(P, [0.72, 0.6], [0.72, -0.6], W, 0.1, 0.22);
     },
-    skill4: (P) => {
-      const pts: Pt[] = [];
-      for (let i = 0; i <= 20; i++) pts.push([-0.8 + i * 0.08, 0.6 - Math.sin(i / 6) * 0.9]);
-      P.stroke(pts, P.accent, 0.06);
-      flame(P, -0.55, 0.35, 0.2);
-      flame(P, -0.1, -0.15, 0.24);
-      flame(P, 0.35, -0.3, 0.2);
-      flame(P, 0.7, 0.05, 0.24);
-      flame(P, 0.25, 0.45, 0.18);
+    skill3: (P) => {
+      // Blaze Barrage: a volley of burning fists
+      flame(P, -0.55, 0.05, 0.75, Math.PI / 2, P.accent);
+      fist(P, 0.05, -0.5, 0.42, 0);
+      fist(P, 0.32, 0.02, 0.46, 0);
+      fist(P, 0.02, 0.52, 0.42, 0);
+      P.speedLines(-0.55, -0.5, 0.35, 1, 0.3, Math.PI);
+      P.speedLines(-0.55, 0.52, 0.35, 1, 0.3, Math.PI);
     },
-    special: (P) => {
-      shield(P, 0, 0, 0.9);
-      flame(P, 0, 0.05, 0.48, 0, P.accent);
+    skill4: (P) => {
+      // Phoenix Drop: a flaming heel diving to the ground
+      ground(P, 0.82);
+      crack(P, 0.1, 0.82, 0.9);
+      flame(P, -0.2, -0.35, 0.55, Math.PI + 0.35, P.accent);
+      wing(P, -0.05, -0.25, 0.5, -1, P.accent);
+      wing(P, 0.05, -0.25, 0.5, 1, P.accent);
+      arrow(P, [0.15, -0.35], [0.15, 0.62], W, 0.12, 0.26);
     },
     ultimate: (P) => {
       for (let i = 0; i < 3; i++) flame(P, 0.35 + i * 0.18, -0.55 - i * 0.12, 0.34 - i * 0.06, Math.PI * 0.78, P.accent);
@@ -459,32 +481,15 @@ const ICONS: Record<CharId, Partial<Record<IconSlot, Draw>>> = {
       drop(P, 0.8, -0.05, 0.22, Math.PI / 2, P.accent);
     },
     skill3: (P) => {
-      P.circle(0, 0, 0.85, P.accent + '99', 0.12);
-      person(P, 0, 0.1, 0.62);
-      P.circle(-0.38, -0.42, 0.12, W, 0.05);
+      // Undertow Kick: a rising kick in a curl of water
+      ground(P, 0.8);
+      P.stroke(curve(0, 0.15, 0.7, Math.PI * 0.75, Math.PI * 2.1), P.accent, 0.16);
+      const t = T(0.05, 0.05, 0.85, -1.1);
+      P.ink([t(-0.4, -0.8), t(0.15, -0.8), t(0.15, 0.05), t(0.8, 0.2), t(0.85, 0.55), t(-0.45, 0.55)], W);
+      drop(P, -0.62, 0.45, 0.2, 0, P.accent);
+      drop(P, 0.62, 0.4, 0.17, 0, P.accent);
     },
     skill4: (P) => {
-      const p = new Path2D();
-      p.moveTo(-0.95, 0.75);
-      p.quadraticCurveTo(-0.6, -0.95, 0.35, -0.75);
-      p.quadraticCurveTo(0.9, -0.6, 0.75, -0.15);
-      p.quadraticCurveTo(0.4, -0.45, 0.15, -0.15);
-      p.quadraticCurveTo(0.0, 0.25, 0.45, 0.4);
-      p.lineTo(0.95, 0.75);
-      p.closePath();
-      P.ink(p, W);
-      P.detail([
-        [-0.55, 0.45],
-        [-0.3, -0.25],
-        [0.15, -0.55],
-      ]);
-      for (const [x, y] of [
-        [0.75, -0.5],
-        [0.9, -0.25],
-      ] as Pt[])
-        P.circle(x, y, 0.07, P.accent, 0.05);
-    },
-    special: (P) => {
       for (const r of [0.35, 0.6, 0.85]) {
         const pts: Pt[] = [];
         for (let i = 0; i <= 32; i++) {
@@ -515,9 +520,10 @@ const ICONS: Record<CharId, Partial<Record<IconSlot, Draw>>> = {
   },
   gorran: {
     skill1: (P) => {
-      const pts: Pt[] = curve(0.1, 0.9, 0.95, Math.PI * 1.02, Math.PI * 1.55);
-      for (let i = 0; i < pts.length - 1; i += 3) P.stroke([pts[i], pts[i + 1]], W, 0.08);
-      rock(P, 0.38, -0.3, 0.55, 0.3, W);
+      const t = T(0.2, 0, 0.85);
+      P.ink([t(-0.6, -0.7), t(0.55, -0.45), t(0.95, 0.1), t(0.5, 0.6), t(-0.6, 0.65)], W);
+      P.detail([t(-0.2, -0.4), t(0.3, -0.1), t(0.1, 0.35)], 0.06);
+      P.speedLines(-0.6, 0.0, 0.45, 3, 0.35, Math.PI, P.accent);
     },
     skill2: (P) => {
       ground(P, 0.6);
@@ -536,46 +542,26 @@ const ICONS: Record<CharId, Partial<Record<IconSlot, Draw>>> = {
       }
     },
     skill3: (P) => {
-      const rows = 3;
-      for (let r = 0; r < rows; r++) {
-        const y = 0.55 - r * 0.45;
-        const off = r % 2 ? 0.28 : 0;
-        for (let c = -2; c <= 2; c++) {
-          const x = c * 0.56 + off - 0.14;
-          if (x < -1 || x > 0.85) continue;
-          P.ink(rrect(T(0, 0, 1), x - 0.25, y - 0.2, 0.52, 0.4, 0.06), r === 1 ? P.accent : W, 0.1);
-        }
-      }
+      // Rock Bottom: hoist overhead and slam down
       ground(P, 0.82);
+      crack(P, 0, 0.82, 1);
+      person(P, 0.1, -0.35, 0.55);
+      P.ink(rrect(T(0, 0, 1), -0.7, 0.05, 0.4, 0.55, 0.12), P.accent, 0.1);
+      P.ink(rrect(T(0, 0, 1), 0.3, 0.05, 0.4, 0.55, 0.12), P.accent, 0.1);
+      arrow(P, [-0.6, -0.75], [-0.6, -0.15], W, 0.1, 0.2);
+      arrow(P, [0.75, -0.75], [0.75, -0.15], W, 0.1, 0.2);
     },
     skill4: (P) => {
-      const t = T(0.2, 0, 0.85);
-      P.ink([t(-0.6, -0.7), t(0.55, -0.45), t(0.95, 0.1), t(0.5, 0.6), t(-0.6, 0.65)], W);
-      P.detail([t(-0.2, -0.4), t(0.3, -0.1), t(0.1, 0.35)], 0.06);
-      P.speedLines(-0.6, 0.0, 0.45, 3, 0.35, Math.PI, P.accent);
-    },
-    special: (P) => {
       shield(P, 0, 0, 0.9);
       P.ink([[-0.48, 0.42], [-0.12, -0.35], [0.05, -0.05], [0.22, -0.48], [0.5, 0.42]], P.accent, 0.1);
     },
     ultimate: (P) => {
+      // Avalanche: a colossal stone fist crashing down
       ground(P, 0.85);
-      for (const [x, y] of [
-        [-0.55, -0.1],
-        [0.05, -0.35],
-        [0.6, 0.0],
-      ] as Pt[]) {
-        P.ink(rrect(T(x, y, 1), -0.15, -0.5, 0.3, 0.9, 0.04), W, 0.1);
-        P.ink(rrect(T(x, y, 1), -0.22, -0.6, 0.44, 0.14, 0.03), P.accent, 0.08);
-        P.stroke(
-          [
-            [x, y - 0.95],
-            [x, y - 0.72],
-          ],
-          W,
-          0.06,
-        );
-      }
+      rock(P, -0.7, 0.62, 0.22, 0.3);
+      rock(P, 0.72, 0.6, 0.2, -0.4);
+      fist(P, 0, -0.05, 0.85, Math.PI / 2, P.accent);
+      for (const [x, y] of [[-0.6, -0.75], [0.62, -0.7]] as Pt[]) rock(P, x, y, 0.16);
     },
     awaken: (P) => {
       P.ink([[0, 0.85], [-0.85, -0.05], [-0.6, -0.65], [-0.2, -0.75], [0, -0.45], [0.2, -0.75], [0.6, -0.65], [0.85, -0.05]], P.accent);
@@ -592,15 +578,6 @@ const ICONS: Record<CharId, Partial<Record<IconSlot, Draw>>> = {
       bolt(P, -0.02, -0.55, 0.3, Math.PI / 2);
     },
     skill2: (P) => {
-      P.ink([[-0.95, 0.1], [-0.2, -0.25], [-0.15, 0.0], [0.5, -0.2], [0.45, -0.38], [0.95, 0], [0.4, 0.38], [0.44, 0.18], [-0.25, 0.32], [-0.3, 0.12]], W);
-      for (const [x, y] of [
-        [-0.6, -0.5],
-        [0.1, 0.6],
-        [-0.75, 0.55],
-      ] as Pt[])
-        P.burst(x, y, 0.06, 0.16, 4, P.accent);
-    },
-    skill3: (P) => {
       const link = (x: number, y: number, rot: number) => {
         const t = T(x, y, 0.55, rot);
         const pts = rrect(t, -0.6, -0.32, 1.2, 0.64, 0.3);
@@ -610,27 +587,29 @@ const ICONS: Record<CharId, Partial<Record<IconSlot, Draw>>> = {
       link(0.35, -0.2, -0.5);
       bolt(P, 0.0, 0.0, 0.42, 0.4, P.accent);
     },
-    skill4: (P) => {
-      const pts: Pt[] = [];
-      for (let i = 0; i <= 36; i++) {
-        const a = (i / 36) * Math.PI * 2;
-        pts.push([Math.cos(a) * 0.9, 0.3 + Math.sin(a) * 0.45]);
-      }
-      P.ink(pts, P.accent + '88', 0.1);
-      P.stroke([[-0.6, 0.3], [-0.35, 0.05], [-0.15, 0.45], [0.1, 0.1], [0.3, 0.5], [0.55, 0.2]], W, 0.09);
-      bolt(P, 0.0, -0.45, 0.42);
+    skill3: (P) => {
+      // Thunder Knee: a rising knee wrapped in lightning
+      const t = T(0.05, 0.15, 0.9, -0.5);
+      P.ink(rrect(t, -0.25, -0.85, 0.42, 0.95, 0.16), W);
+      P.ink(rrect(t, -0.2, 0.0, 0.85, 0.42, 0.16), W);
+      bolt(P, -0.55, -0.15, 0.42, 0.2, P.accent);
+      bolt(P, 0.62, -0.45, 0.32, -0.3, P.accent);
+      arrow(P, [0.6, 0.85], [0.6, 0.1], W, 0.08, 0.18);
     },
-    special: (P) => {
-      P.stroke([[0, -0.15], [0, 0.35]], W, 0.12);
-      P.stroke([[-0.7, 0.35], [0.7, 0.35]], W, 0.12);
-      P.stroke([[-0.45, 0.6], [0.45, 0.6]], W, 0.12);
-      P.stroke([[-0.2, 0.85], [0.2, 0.85]], W, 0.12);
-      bolt(P, 0, -0.55, 0.42, 0, P.accent);
+    skill4: (P) => {
+      // Volt Flurry: blurred jabs crackling with current
+      for (const [x, y, s] of [[-0.35, -0.5, 0.38], [0.2, -0.1, 0.44], [-0.3, 0.45, 0.38]] as [number, number, number][]) fist(P, x, y, s, 0);
+      bolt(P, 0.62, -0.55, 0.28, 0.4, P.accent);
+      bolt(P, 0.68, 0.48, 0.26, -0.4, P.accent);
+      P.speedLines(-0.72, -0.1, 0.3, 3, 0.45, Math.PI);
     },
     ultimate: (P) => {
-      cloud(P, 0, -0.55, 0.75);
-      bolt(P, 0.05, 0.25, 0.65, 0.1, P.accent);
-      P.burst(-0.05, 0.85, 0.08, 0.2, 6, W);
+      // Thousand Volts: strikes from every side at once
+      person(P, 0, 0.1, 0.6);
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2 + 0.3;
+        bolt(P, Math.cos(a) * 0.7, Math.sin(a) * 0.7, 0.24, a + Math.PI / 2, i % 2 ? W : P.accent);
+      }
     },
     awaken: (P) => {
       P.ink(rrect(T(0, 0.05, 1), -0.42, -0.7, 0.84, 1.45, 0.1), W);
@@ -640,34 +619,6 @@ const ICONS: Record<CharId, Partial<Record<IconSlot, Draw>>> = {
   },
   tamsin: {
     skill1: (P) => {
-      for (const x of [-0.5, 0, 0.5]) {
-        const pts: Pt[] = [];
-        for (let i = 0; i <= 16; i++) {
-          const k = i / 16;
-          pts.push([x + Math.sin(k * Math.PI * 1.5) * 0.18, 0.8 - k * 1.3]);
-        }
-        P.stroke(pts, x === 0 ? P.accent : W, 0.1);
-        arrow(P, pts[pts.length - 2], [x + Math.sin(Math.PI * 1.5) * 0.18, -0.65], x === 0 ? P.accent : W, 0.1, 0.22);
-      }
-    },
-    skill2: (P) => {
-      const p = new Path2D();
-      p.moveTo(-0.2, -0.95);
-      p.quadraticCurveTo(1.0, 0, -0.2, 0.95);
-      p.quadraticCurveTo(0.45, 0, -0.2, -0.95);
-      P.ink(p, W);
-      P.speedLines(-0.4, 0, 0.5, 3, 0.35, Math.PI, P.accent);
-    },
-    skill3: (P) => {
-      funnel(P, 0, 0, 0.9, W);
-      for (const [x, y] of [
-        [-0.8, -0.4],
-        [0.78, 0.0],
-        [-0.65, 0.5],
-      ] as Pt[])
-        P.circle(x, y, 0.07, P.accent, 0.05);
-    },
-    skill4: (P) => {
       const chev = (x: number, c: string) =>
         P.stroke(
           [
@@ -682,11 +633,34 @@ const ICONS: Record<CharId, Partial<Record<IconSlot, Draw>>> = {
       chev(0.4, P.accent);
       P.speedLines(-0.55, 0, 0.35, 3, 0.3, Math.PI);
     },
-    special: (P) => {
-      P.circle(0.05, 0.1, 0.22, P.accent, 0.1);
-      const pts = curve(0.05, 0.1, 0.62, Math.PI * 0.9, Math.PI * 2.55);
-      P.stroke(pts, W, 0.12);
-      arrow(P, pts[pts.length - 3], pts[pts.length - 1], W, 0.12, 0.26);
+    skill2: (P) => {
+      for (const x of [-0.5, 0, 0.5]) {
+        const pts: Pt[] = [];
+        for (let i = 0; i <= 16; i++) {
+          const k = i / 16;
+          pts.push([x + Math.sin(k * Math.PI * 1.5) * 0.18, 0.8 - k * 1.3]);
+        }
+        P.stroke(pts, x === 0 ? P.accent : W, 0.1);
+        arrow(P, pts[pts.length - 2], [x + Math.sin(Math.PI * 1.5) * 0.18, -0.65], x === 0 ? P.accent : W, 0.1, 0.22);
+      }
+    },
+    skill3: (P) => {
+      funnel(P, 0, 0, 0.9, W);
+      for (const [x, y] of [
+        [-0.8, -0.4],
+        [0.78, 0.0],
+        [-0.65, 0.5],
+      ] as Pt[])
+        P.circle(x, y, 0.07, P.accent, 0.05);
+    },
+    skill4: (P) => {
+      // Skyfall: a diving kick from the clouds
+      cloud(P, -0.45, -0.62, 0.42);
+      ground(P, 0.85);
+      const t = T(0.2, 0.1, 0.8, 0.9);
+      P.ink([t(-0.4, -0.8), t(0.15, -0.8), t(0.15, 0.05), t(0.8, 0.2), t(0.85, 0.55), t(-0.45, 0.55)], W);
+      P.speedLines(-0.25, -0.15, 0.55, 3, 0.22, -Math.PI * 0.72, P.accent);
+      P.burst(0.45, 0.78, 0.12, 0.3, 6, P.accent);
     },
     ultimate: (P) => {
       funnel(P, 0, 0.05, 1.0, W);
@@ -701,40 +675,29 @@ const ICONS: Record<CharId, Partial<Record<IconSlot, Draw>>> = {
   },
   halvard: {
     skill1: (P) => {
-      P.stroke(
-        [
-          [-0.8, 0.8],
-          [0.25, -0.25],
-        ],
-        W,
-        0.12,
-      );
-      shard(P, 0.5, -0.5, 0.5, -Math.PI / 4, P.accent);
-      P.speedLines(-0.35, 0.35, 0.3, 2, 0.3, Math.PI * 0.75);
+      // Frost Rush: an ice-armored shoulder charge
+      shard(P, -0.45, -0.45, 0.4, 0, P.accent);
+      shard(P, -0.55, 0.0, 0.48, 0, P.accent);
+      shard(P, -0.45, 0.45, 0.4, 0, P.accent);
+      shield(P, 0.35, 0, 0.6);
+      snowflake(P, 0.35, 0, 0.28, P.accent);
     },
     skill2: (P) => {
-      P.ink([[-0.95, 0.45], [0, 0.05], [0.95, 0.45], [0, 0.85]], P.accent + 'aa', 0.12);
-      snowflake(P, 0, -0.35, 0.45);
-      P.stroke([[-0.6, 0.45], [-0.2, 0.5]], W, 0.06);
-      P.stroke([[0.15, 0.6], [0.5, 0.55]], W, 0.06);
-    },
-    skill3: (P) => {
       ground(P, 0.75);
       P.ink([[-0.25, 0.75], [0.0, -0.9], [0.28, 0.75]], W);
       P.ink([[-0.75, 0.75], [-0.48, -0.25], [-0.25, 0.75]], P.accent);
       P.ink([[0.28, 0.75], [0.55, -0.15], [0.8, 0.75]], P.accent);
     },
-    skill4: (P) => {
-      cloud(P, 0, -0.5, 0.75);
-      for (const [x, y] of [
-        [-0.5, 0.35],
-        [0.05, 0.6],
-        [0.55, 0.3],
-        [-0.2, 0.85],
-      ] as Pt[])
-        shard(P, x, y, 0.2, Math.PI / 2, P.accent);
+    skill3: (P) => {
+      // Frost Grip: a freezing hand clamps down
+      P.ink(rrect(T(0, 0, 1), -0.42, -0.05, 0.84, 0.72, 0.2), P.accent);
+      for (const x of [-0.3, -0.06, 0.18]) P.stroke([[x, 0.05], [x - 0.02, -0.7]], P.accent, 0.16);
+      P.stroke([[0.36, 0.2], [0.72, -0.25]], P.accent, 0.16);
+      snowflake(P, 0, 0.3, 0.26);
+      shard(P, -0.72, -0.65, 0.22, 0.6);
+      shard(P, 0.7, 0.68, 0.2, -0.6);
     },
-    special: (P) => {
+    skill4: (P) => {
       const pts: Pt[] = [];
       for (let i = 0; i < 6; i++) {
         const a = (i / 6) * Math.PI * 2 + Math.PI / 6;
@@ -765,10 +728,15 @@ const ICONS: Record<CharId, Partial<Record<IconSlot, Draw>>> = {
       P.speedLines(-0.15, -0.45, 0.4, 2, 0.24, Math.PI * 1.1, P.accent);
     },
     skill2: (P) => {
-      for (const [y, c] of [[-0.55, -0.35], [0, 0], [0.55, 0.35]] as Pt[]) {
-        P.stroke([[-0.85, y * 1.1], [-0.3, y * 0.7], [0.15, c]], P.accent + '99', 0.1);
-        P.circle(0.2 + Math.abs(y) * 0.25, c, 0.24, '#2a1650', 0.1);
-        P.circle(0.2 + Math.abs(y) * 0.25, c, 0.1, P.accent, 0.04);
+      // Night Rend: three shadow claws tearing past
+      crescentMoon(P, 0.45, -0.5, 0.32, P.accent, Math.PI);
+      for (const o of [-0.38, 0, 0.38]) {
+        const pts: Pt[] = [];
+        for (let i = 0; i <= 12; i++) {
+          const k = i / 12;
+          pts.push([-0.75 + k * 1.45 + o * 0.3, 0.7 - k * 1.25 + o]);
+        }
+        P.stroke(pts, i0(o), 0.14 - Math.abs(o) * 0.08);
       }
     },
     skill3: (P) => {
@@ -782,12 +750,6 @@ const ICONS: Record<CharId, Partial<Record<IconSlot, Draw>>> = {
       }
     },
     skill4: (P) => {
-      cloud(P, -0.15, 0.35, 0.72, '#3a2a5a');
-      cloud(P, 0.35, 0.1, 0.45, '#4a3a6a');
-      P.stroke(curve(0, -0.35, 0.45, 0.15, Math.PI - 0.15), W, 0.1);
-      for (const x of [-0.3, 0, 0.3]) P.stroke([[x, -0.12], [x * 1.2, 0.05]], W, 0.06);
-    },
-    special: (P) => {
       crescentMoon(P, -0.1, 0, 0.8, P.accent, 0);
       arrow(P, [0.75, -0.55], [0.5, 0.55], W, 0.1, 0.22);
     },
@@ -813,11 +775,11 @@ const ICONS: Record<CharId, Partial<Record<IconSlot, Draw>>> = {
   },
   briar: {
     skill1: (P) => {
-      P.stroke(curve(-0.1, 0.55, 0.75, Math.PI, Math.PI * 1.6), W + 'aa', 0.06);
-      for (const x of [0.35, 0.55, 0.75]) thorn(P, x, 0.8, 0.1, 0.3 + (x === 0.55 ? 0.12 : 0));
-      P.circle(-0.35, -0.2, 0.38, '#8a6236', 0.12);
-      leaf(P, -0.12, -0.62, 0.28, -0.6, P.accent);
-      P.circle(-0.4, -0.05, 0.1, '#ff9ad0', 0.06);
+      // Briar Rush: a thorny shoulder charge
+      for (let i = 0; i < 3; i++) thorn(P, -0.75 + i * 0.32, 0.55 - i * 0.12, 0.14, 0.36);
+      shield(P, 0.3, -0.05, 0.62, '#8a5a32');
+      leaf(P, 0.3, -0.05, 0.32, -0.7, P.accent);
+      P.speedLines(-0.4, -0.35, 0.5, 2, 0.3, Math.PI);
     },
     skill2: (P) => {
       ground(P, 0.75);
@@ -833,12 +795,6 @@ const ICONS: Record<CharId, Partial<Record<IconSlot, Draw>>> = {
       leaf(P, 0.62, 0.32, 0.18, 0.5, P.accent);
     },
     skill4: (P) => {
-      flower(P, -0.1, 0.05, 0.62);
-      for (const [x, y, r] of [[0.65, -0.65, 0.09], [0.75, 0.3, 0.07], [-0.75, -0.6, 0.07]] as [number, number, number][]) P.burst(x, y, r * 0.5, r * 1.6, 4, '#fff6b0');
-      P.stroke([[0.55, 0.65], [0.85, 0.65]], P.accent, 0.08);
-      P.stroke([[0.7, 0.5], [0.7, 0.8]], P.accent, 0.08);
-    },
-    special: (P) => {
       for (let i = 0; i < 8; i++) {
         const a = (i / 8) * Math.PI * 2;
         const t = T(0, 0, 1, a);
@@ -893,11 +849,6 @@ const ICONS: Record<CharId, Partial<Record<IconSlot, Draw>>> = {
       fist(P, 0, -0.2, 0.55, Math.PI / 2);
       P.speedLines(0, -0.9, 0.3, 3, 0.3, -Math.PI / 2);
     },
-    special: (P) => {
-      P.circle(0, 0, 0.85, P.accent + 'aa');
-      P.ring(0, 0, 0.62, W, 0.06);
-      fist(P, 0.05, 0, 0.45, -Math.PI / 2);
-    },
     ultimate: (P) => {
       for (const r of [0.6, 0.85, 1.1]) P.ring(-0.35, 0, r, P.accent, 0.07, -0.8, 0.8);
       fist(P, -0.35, 0, 0.62);
@@ -914,7 +865,8 @@ const cache = new Map<string, string>();
 
 function typeOf(def: CharacterDef, slot: IconSlot): AttackType | null {
   if (slot.startsWith('skill')) return def.skills[Number(slot.slice(5)) - 1]?.type ?? null;
-  if (slot === 'special') return def.special.type;
+  if (slot === 'heavy') return def.heavy?.type ?? null;
+  if (slot === 'grab') return 'GRAB';
   if (slot === 'ultimate') return def.ultimate.type;
   return null;
 }
@@ -962,7 +914,7 @@ export function abilityIcon(def: CharacterDef, slot: IconSlot, size = 96): strin
   }
   g.restore();
   // Glyph
-  const draw = slot === 'dash' ? dashIcon : ICONS[def.id]?.[slot];
+  const draw = slot === 'dash' ? dashIcon : slot === 'heavy' ? heavyIcon : slot === 'grab' ? grabIcon : slot === 'evasive' ? evasiveIcon : ICONS[def.id]?.[slot];
   g.save();
   g.translate(size / 2, size / 2);
   g.scale(size * 0.36, size * 0.36);
@@ -976,7 +928,7 @@ export function abilityIcon(def: CharacterDef, slot: IconSlot, size = 96): strin
   // Attack-type stripe
   const type = typeOf(def, slot);
   if (type && !round) {
-    g.fillStyle = slot === 'special' ? '#ffe066' : TYPE_COLORS[type];
+    g.fillStyle = TYPE_COLORS[type];
     g.beginPath();
     g.roundRect(size * 0.12, size - size * 0.13, size * 0.76, size * 0.07, size * 0.03);
     g.fill();

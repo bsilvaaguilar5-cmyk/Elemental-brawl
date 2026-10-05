@@ -4,7 +4,6 @@ import { ARENA_RADIUS } from '../world/arena';
 import { chance, clamp, rand, yawOf, wrapAngle } from '../core/math';
 import type { Controller, Fighter } from '../combat/fighter';
 import type { ActiveMove, MoveDef } from '../combat/types';
-import type { Projectile } from '../combat/projectiles';
 
 type Params = (typeof AI_DIFFICULTY)[Difficulty];
 
@@ -30,7 +29,7 @@ export class BotController implements Controller {
   private blockT = 0;
   private plans: Planned[] = [];
   private seenMoves = new WeakSet<ActiveMove>();
-  private seenProj = new WeakSet<Projectile>();
+  private stunEscapeAt: number | null = null;
   private recoverAt: number | null = null;
   private comboing = false;
   private comboDropped = false;
@@ -72,6 +71,20 @@ export class BotController implements Controller {
     this.recoverAt = null;
     if (!f.alive) return;
 
+    // ---- Caught in a combo or grab: maybe burn the Evasive ----------------
+    if (f.state === 'stun' && (f.stunKind === 'hit' || f.stunKind === 'grabbed' || f.stunKind === 'shock')) {
+      if (this.stunEscapeAt === null) {
+        const pressure = f.stunKind === 'grabbed' ? 1.4 : f.juggle >= 2 ? 1 : 0.25;
+        this.stunEscapeAt = chance(this.p.recoverChance * pressure * 0.6) ? this.time + this.p.reaction * rand(0.6, 1.2) : -1;
+      }
+      if (this.stunEscapeAt > 0 && this.time >= this.stunEscapeAt && f.cooldown('recover') <= 0) {
+        I.press.dash = 0.2;
+        this.stunEscapeAt = -1;
+      }
+      return;
+    }
+    this.stunEscapeAt = null;
+
     // ---- Target selection -------------------------------------------------
     this.retargetT -= dt;
     if (this.retargetT <= 0 || !this.target || !this.target.alive || (this.target.hidden && this.target.pos.distanceTo(f.pos) > SENSE_HIDDEN)) {
@@ -103,7 +116,10 @@ export class BotController implements Controller {
       this.plans.splice(i, 1);
       if (f.state !== 'free') continue;
       if (pl.act === 'block') this.blockT = pl.dur;
-      else if (pl.act === 'counter' && f.cooldown('special') <= 0) I.press.special = 0.15;
+      else if (pl.act === 'counter') {
+        const slot = counterSlot(f);
+        if (slot >= 0 && f.cooldown(`skill${slot + 1}`) <= 0) I.press[`skill${slot + 1}` as 'skill1'] = 0.15;
+      }
       else if (pl.act === 'dodge' && f.cooldown('dash') <= 0) {
         const side = chance(0.5) ? 1 : -1;
         const dir = _w.set(_v.z * side, 0, -_v.x * side).normalize();
@@ -128,6 +144,13 @@ export class BotController implements Controller {
     if (canAct && this.decideT <= 0) {
       this.decideT = rand(0.18, 0.45) / (0.5 + this.p.aggression);
       this.decide(f, t, dist);
+    }
+
+    // Blockers get grabbed or guard-broken; a finished string gets a heavy launcher.
+    if (canAct && dist < 2.4 && Math.abs(_v.y) < 1.5 && t.invuln <= 0) {
+      if (t.blocking && f.grounded && f.cooldown('grab') <= 0 && chance(dt * 5 * this.p.aggression)) I.press.grab = 0.15;
+      else if (t.blocking && f.cooldown('heavy') <= 0 && chance(dt * 3 * this.p.aggression)) I.press.heavy = 0.15;
+      else if (t.state === 'stun' && f.m1Index % 4 === 3 && f.cooldown('heavy') <= 0 && chance(this.p.aggression * 0.5)) I.press.heavy = 0.15;
     }
 
     // M1 pressure when in range
@@ -232,8 +255,10 @@ export class BotController implements Controller {
         else if (f.health < 35 && dist < 4) w *= 1.2;
         else return;
       } else if (dist < ai.min || dist > ai.max) return;
-      if (t.state === 'ragdoll' && ai.kind === 'trap') w *= 0.3;
+      if (s.counter) return;
       if (t.state === 'ragdoll' && ai.kind === 'melee') w *= 1.5;
+      if (t.blocking && s.type === 'GRAB') w *= 2.5;
+      if (t.state === 'stun' && (s.type === 'LAUNCHER' || s.type === 'FLURRY')) w *= 1.8;
       if (t.invuln > 0) return;
       options.push({ i, w });
     });
@@ -258,7 +283,6 @@ export class BotController implements Controller {
   /** Look for incoming attacks and plan a reaction after a human-like delay. */
   private scanThreats(f: Fighter): void {
     if (f.state !== 'free' && f.state !== 'move') return;
-    const counterBeats = f.def.special.counter?.beats ?? [];
     for (const e of f.enemies()) {
       const m = e.move;
       if (!m || m.phase === 'endlag' || this.seenMoves.has(m)) continue;
@@ -269,33 +293,25 @@ export class BotController implements Controller {
       // Is it aimed at us?
       _w.subVectors(f.pos, e.pos).setY(0).normalize();
       const fwd = e.forward(new THREE.Vector3());
-      if (fwd.dot(_w) < 0.5 && m.def.type !== 'ZONE' && m.def.type !== 'BLAST') continue;
+      if (fwd.dot(_w) < 0.5) continue;
       this.seenMoves.add(m);
       this.respond(f, m.def.type, m.startup - m.t);
-      void counterBeats;
-    }
-    for (const pr of f.match.projectiles.list) {
-      if (pr.owner === f || !pr.alive || this.seenProj.has(pr)) continue;
-      _w.subVectors(f.pos, pr.pos);
-      const d = _w.length();
-      if (d > 14) continue;
-      if (pr.vel.dot(_w) <= 0) continue;
-      this.seenProj.add(pr);
-      this.respond(f, pr.spec.type, d / Math.max(1, pr.vel.length()));
     }
   }
 
   private respond(f: Fighter, type: MoveDef['type'], timeToHit: number): void {
     const reaction = this.p.reaction * rand(0.8, 1.3);
     const at = this.time + reaction;
-    const beats = f.def.special.counter?.beats ?? [];
-    if (beats.includes(type) && f.cooldown('special') <= 0 && chance(this.p.counterChance)) {
+    const slot = counterSlot(f);
+    const beats = slot >= 0 ? f.def.skills[slot].counter!.beats : [];
+    if (beats.includes(type) && f.cooldown(`skill${slot + 1}`) <= 0 && chance(this.p.counterChance)) {
       // Time the stance so its active window covers the hit.
       const ideal = this.time + Math.max(0, timeToHit - 0.12);
       this.plans.push({ at: Math.max(at, ideal), act: 'counter', dur: 0 });
       return;
     }
-    if (type !== 'ZONE' && chance(this.p.blockChance)) {
+    // Grabs go through blocks, so step out of them instead.
+    if (type !== 'GRAB' && chance(this.p.blockChance)) {
       this.plans.push({ at, act: 'block', dur: rand(0.35, 0.7) });
       return;
     }
@@ -339,6 +355,11 @@ export class BotController implements Controller {
     f.intent.move.set(d.x, d.z);
     f.intent.aimYaw = yawOf(d.x, d.z);
   }
+}
+
+/** Index of the character's counter skill, or -1. */
+function counterSlot(f: Fighter): number {
+  return f.def.skills.findIndex((s) => !!s.counter);
 }
 
 export type DummyMode = 'idle' | 'block' | 'attack';

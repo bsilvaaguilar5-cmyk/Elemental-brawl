@@ -4,7 +4,7 @@ import { input, type Action } from './input';
 
 export type InputKind = 'kbm' | 'kbLeft' | 'kbRight' | 'pad0' | 'pad1';
 
-export type KeyLabels = Record<'move' | 'jump' | 'm1' | 'block' | 'dash' | 'skill1' | 'skill2' | 'skill3' | 'skill4' | 'special' | 'awaken' | 'descend' | 'sprint', string>;
+export type KeyLabels = Record<'move' | 'jump' | 'm1' | 'block' | 'dash' | 'skill1' | 'skill2' | 'skill3' | 'skill4' | 'heavy' | 'grab' | 'awaken' | 'descend' | 'sprint', string>;
 
 export interface InputSource {
   readonly kind: InputKind;
@@ -32,7 +32,7 @@ export interface InputSource {
 export const kbmSource: InputSource = {
   kind: 'kbm',
   label: 'Keyboard + Mouse',
-  keys: { move: 'WASD', jump: 'Space', m1: 'LMB', block: 'F', dash: 'Q', skill1: '1', skill2: '2', skill3: '3', skill4: '4', special: 'R', awaken: 'G', descend: 'C', sprint: 'Shift' },
+  keys: { move: 'WASD', jump: 'Space', m1: 'LMB', block: 'F', dash: 'Q', skill1: '1', skill2: '2', skill3: '3', skill4: '4', heavy: 'R', grab: 'T', awaken: 'G', descend: 'C', sprint: 'Shift' },
   poll() {},
   moveAxes: () => input.moveAxes(),
   get sprint() {
@@ -77,8 +77,8 @@ const LEFT: KeyLayout = {
   sprint: ['ShiftLeft'],
   descend: ['KeyC', 'ControlLeft'],
   hold: { jump: ['Space'], m1: ['KeyE'], block: ['KeyF'] },
-  press: { jump: ['Space'], m1: ['KeyE'], dash: ['KeyQ'], skill1: ['Digit1'], skill2: ['Digit2'], skill3: ['Digit3'], skill4: ['Digit4'], special: ['KeyR'], awaken: ['KeyG'] },
-  keys: { move: 'WASD', jump: 'Space', m1: 'E', block: 'F', dash: 'Q', skill1: '1', skill2: '2', skill3: '3', skill4: '4', special: 'R', awaken: 'G', descend: 'C', sprint: 'L-Shift' },
+  press: { jump: ['Space'], m1: ['KeyE'], dash: ['KeyQ'], skill1: ['Digit1'], skill2: ['Digit2'], skill3: ['Digit3'], skill4: ['Digit4'], heavy: ['KeyR'], grab: ['KeyT'], awaken: ['KeyG'] },
+  keys: { move: 'WASD', jump: 'Space', m1: 'E', block: 'F', dash: 'Q', skill1: '1', skill2: '2', skill3: '3', skill4: '4', heavy: 'R', grab: 'T', awaken: 'G', descend: 'C', sprint: 'L-Shift' },
 };
 
 const RIGHT: KeyLayout = {
@@ -89,8 +89,8 @@ const RIGHT: KeyLayout = {
   sprint: ['ShiftRight', 'KeyM'],
   descend: ['KeyN'],
   hold: { jump: ['KeyK'], m1: ['KeyJ'], block: ['Semicolon'] },
-  press: { jump: ['KeyK'], m1: ['KeyJ'], dash: ['KeyL'], skill1: ['KeyU'], skill2: ['KeyI'], skill3: ['KeyO'], skill4: ['KeyP'], special: ['KeyH'], awaken: ['KeyY'] },
-  keys: { move: 'Arrows', jump: 'K', m1: 'J', block: ';', dash: 'L', skill1: 'U', skill2: 'I', skill3: 'O', skill4: 'P', special: 'H', awaken: 'Y', descend: 'N', sprint: 'M' },
+  press: { jump: ['KeyK'], m1: ['KeyJ'], dash: ['KeyL'], skill1: ['KeyU'], skill2: ['KeyI'], skill3: ['KeyO'], skill4: ['KeyP'], heavy: ['KeyH'], grab: ['Quote'], awaken: ['KeyY'] },
+  keys: { move: 'Arrows', jump: 'K', m1: 'J', block: ';', dash: 'L', skill1: 'U', skill2: 'I', skill3: 'O', skill4: 'P', heavy: 'H', grab: "'", awaken: 'Y', descend: 'N', sprint: 'M' },
 };
 
 class KeyboardSource implements InputSource {
@@ -170,7 +170,8 @@ const PAD_PRESS: [number, Action][] = [
   [0, 'jump'], // A [Cross]
   [2, 'm1'], // X [Square]
   [1, 'dash'], // B [Circle]
-  [3, 'special'], // Y [Triangle]
+  [3, 'heavy'], // Y [Triangle]
+  [14, 'grab'], // D-pad left
   [4, 'skill1'], // LB [L1]
   [5, 'skill2'], // RB [R1]
   [7, 'skill3'], // RT [R2]
@@ -195,7 +196,7 @@ export function connectedPads(): Gamepad[] {
 
 class GamepadSource implements InputSource {
   readonly label: string;
-  readonly keys: KeyLabels = { move: 'L-Stick', jump: 'A', m1: 'X', block: 'LT', dash: 'B', skill1: 'LB', skill2: 'RB', skill3: 'RT', skill4: 'R3', special: 'Y', awaken: 'D↑', descend: 'D↓', sprint: 'L3' };
+  readonly keys: KeyLabels = { move: 'L-Stick', jump: 'A', m1: 'X', block: 'LT', dash: 'B', skill1: 'LB', skill2: 'RB', skill3: 'RT', skill4: 'R3', heavy: 'Y', grab: 'D←', awaken: 'D↑', descend: 'D↓', sprint: 'L3' };
   private pad: Gamepad | null = null;
   private prev: boolean[] = [];
   private presses = new Map<Action, number>();

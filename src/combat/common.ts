@@ -1,10 +1,10 @@
 import * as THREE from 'three';
-import { GLOBAL as G, type CharacterNumbers, type CounterNumbers } from '../config/characters';
+import { GLOBAL as G, type CharacterNumbers, type MoveNumbers } from '../config/characters';
 import { ELEMENT_COLORS } from '../render/vfx';
 import { clamp } from '../core/math';
 import { meleeSweep, spec, radialHit } from './actions';
 import type { Fighter } from './fighter';
-import type { ActiveMove, ElementId, HitSpec, MoveDef } from './types';
+import { COUNTERABLE, type ActiveMove, type ElementId, type HitSpec, type MoveDef } from './types';
 import type { AnimName } from '../render/anims';
 
 const _v = new THREE.Vector3();
@@ -101,7 +101,7 @@ export function makeSlideKick(element: ElementId): MoveDef {
 export const AWAKEN_MOVE: MoveDef = {
   id: 'awaken',
   name: 'Awakening',
-  type: 'BLAST',
+  type: 'STRIKE',
   desc: 'Unleash your element.',
   anim: 'awaken',
   startup: 22,
@@ -135,17 +135,17 @@ export const AWAKEN_MOVE: MoveDef = {
       m.camRig.addTrauma(0.6);
       m.slowmo(0.35, 0.5);
     }
-    radialHit(f, f.pos, G.awakening.burstRadius, spec(f, { name: 'Awakening', type: 'BLAST', damage: 0, knockback: G.awakening.burstKnockback, lift: G.awakening.burstLift, ragdoll: true, noCounter: true, unblockable: true, noMeter: true, noReaction: true, silent: true }));
+    radialHit(f, f.pos, G.awakening.burstRadius, spec(f, { name: 'Awakening', type: 'STRIKE', damage: 0, knockback: G.awakening.burstKnockback, lift: G.awakening.burstLift, ragdoll: true, noCounter: true, unblockable: true, noMeter: true, noReaction: true, silent: true }));
   },
 };
 
-/** Counter stance shared by every character's special. */
-export function makeCounter(n: CounterNumbers, element: ElementId, onCounter: (f: Fighter, att: Fighter, s: HitSpec) => void, anim: AnimName = 'counter'): MoveDef {
+/** Counter stance used by the characters whose kit includes a counter skill. */
+export function makeCounter(n: MoveNumbers, element: ElementId, onCounter: (f: Fighter, att: Fighter, s: HitSpec) => void, anim: AnimName = 'counter'): MoveDef {
   const ec = ELEMENT_COLORS[element];
   return {
-    id: 'special',
+    id: 'counter',
     name: n.name,
-    type: n.type,
+    type: 'COUNTER',
     desc: n.desc,
     anim,
     startup: n.startup,
@@ -153,7 +153,7 @@ export function makeCounter(n: CounterNumbers, element: ElementId, onCounter: (f
     endlag: n.endlag,
     cooldown: n.cooldown,
     damage: n.damage,
-    counter: { beats: n.beats },
+    counter: { beats: COUNTERABLE },
     moveMult: 0,
     canAir: true,
     ai: { min: 0, max: 6, kind: 'self' },

@@ -965,6 +965,40 @@ input[type='range'] {
   background: #2a1820;
   overflow: visible;
 }
+.skill-top {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 22px;
+  margin-bottom: 18px;
+}
+.slot-core {
+  display: flex;
+  gap: 14px;
+}
+.slot.mini {
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+}
+.slot.mini img,
+.slot.mini .cd {
+  border-radius: 7px;
+}
+.slot.mini .cdtext {
+  font-size: 16px;
+}
+.slot.mini .key {
+  top: -9px;
+  left: -7px;
+  font-size: 11px;
+  padding: 0 4px;
+}
+.slot.mini .sname {
+  bottom: -14px;
+  font-size: 9px;
+  max-width: 58px;
+}
 .slot.wide {
   width: 70px;
   height: 70px;

@@ -220,10 +220,13 @@ export function elementIcon(el: ElementId, size = 128): string {
 
 export const TYPE_COLORS: Record<AttackType, string> = {
   STRIKE: '#ff7a5a',
-  PROJECTILE: '#5ec8ff',
-  BLAST: '#ffb030',
-  SWARM: '#c890ff',
-  ZONE: '#6ee0a0',
+  RUSH: '#ffb030',
+  LAUNCHER: '#5ec8ff',
+  GRAB: '#c890ff',
+  FLURRY: '#ff5a8c',
+  SLAM: '#d8a060',
+  COUNTER: '#6ee0a0',
+  BEAM: '#ffe066',
 };
 
 function typeGlyph(g: CanvasRenderingContext2D, type: AttackType): void {
@@ -248,53 +251,116 @@ function typeGlyph(g: CanvasRenderingContext2D, type: AttackType): void {
       g.lineTo(0.72, 0.68);
       g.stroke();
       return;
-    case 'PROJECTILE':
-      g.arc(0.35, 0, 0.32, 0, Math.PI * 2);
+    case 'RUSH':
+      // Arrow with speed lines
+      g.moveTo(0.85, 0);
+      g.lineTo(0.2, -0.5);
+      g.lineTo(0.2, 0.5);
+      g.closePath();
       g.fill();
       g.beginPath();
-      g.moveTo(-0.85, -0.25);
-      g.lineTo(-0.1, -0.25);
-      g.moveTo(-0.7, 0);
-      g.lineTo(-0.05, 0);
-      g.moveTo(-0.85, 0.25);
-      g.lineTo(-0.1, 0.25);
+      g.moveTo(-0.85, -0.3);
+      g.lineTo(0.05, -0.3);
+      g.moveTo(-0.6, 0);
+      g.lineTo(0.1, 0);
+      g.moveTo(-0.85, 0.3);
+      g.lineTo(0.05, 0.3);
       g.stroke();
       return;
-    case 'BLAST':
-      for (let i = 0; i < 16; i++) {
-        const a = (i / 16) * Math.PI * 2;
-        const rr = i % 2 ? 0.38 : 0.85;
-        const x = Math.cos(a) * rr;
-        const y = Math.sin(a) * rr;
-        if (i === 0) g.moveTo(x, y);
-        else g.lineTo(x, y);
+    case 'LAUNCHER':
+      // Up arrow off a ground line
+      g.moveTo(0, -0.88);
+      g.lineTo(0.5, -0.25);
+      g.lineTo(-0.5, -0.25);
+      g.closePath();
+      g.fill();
+      g.beginPath();
+      g.moveTo(0, -0.3);
+      g.lineTo(0, 0.5);
+      g.moveTo(-0.75, 0.75);
+      g.lineTo(0.75, 0.75);
+      g.stroke();
+      return;
+    case 'GRAB':
+      // Open claw
+      g.roundRect(-0.42, -0.05, 0.84, 0.7, 0.18);
+      g.fill();
+      g.beginPath();
+      for (const x of [-0.32, -0.08, 0.16]) {
+        g.moveTo(x, 0);
+        g.lineTo(x - 0.05, -0.72);
       }
+      g.moveTo(0.38, 0.15);
+      g.lineTo(0.75, -0.3);
+      g.stroke();
+      return;
+    case 'FLURRY':
+      // Several fists in a row
+      for (const [x, y] of [
+        [-0.5, -0.45],
+        [0.1, -0.1],
+        [-0.45, 0.4],
+      ]) {
+        g.moveTo(x + 0.26, y);
+        g.roundRect(x - 0.22, y - 0.2, 0.44, 0.4, 0.1);
+      }
+      g.fill();
+      g.beginPath();
+      g.moveTo(0.45, -0.45);
+      g.lineTo(0.85, -0.45);
+      g.moveTo(0.5, -0.1);
+      g.lineTo(0.85, -0.1);
+      g.moveTo(0.05, 0.4);
+      g.lineTo(0.85, 0.4);
+      g.stroke();
+      return;
+    case 'SLAM':
+      // Down arrow into a cracked ground
+      g.moveTo(0, 0.35);
+      g.lineTo(0.48, -0.25);
+      g.lineTo(-0.48, -0.25);
+      g.closePath();
+      g.fill();
+      g.beginPath();
+      g.moveTo(0, -0.2);
+      g.lineTo(0, -0.88);
+      g.moveTo(-0.85, 0.65);
+      g.lineTo(-0.3, 0.65);
+      g.lineTo(-0.15, 0.85);
+      g.moveTo(0.85, 0.65);
+      g.lineTo(0.3, 0.65);
+      g.lineTo(0.15, 0.85);
+      g.stroke();
+      return;
+    case 'COUNTER':
+      // Shield with a return arrow
+      g.moveTo(0, -0.85);
+      g.lineTo(0.7, -0.55);
+      g.quadraticCurveTo(0.65, 0.45, 0, 0.88);
+      g.quadraticCurveTo(-0.65, 0.45, -0.7, -0.55);
+      g.closePath();
+      g.stroke();
+      g.beginPath();
+      g.moveTo(0.3, -0.15);
+      g.lineTo(-0.25, -0.15);
+      g.lineTo(-0.25, 0.35);
+      g.stroke();
+      g.beginPath();
+      g.moveTo(0.42, -0.15);
+      g.lineTo(0.18, -0.38);
+      g.lineTo(0.18, 0.08);
       g.closePath();
       g.fill();
       return;
-    case 'SWARM':
-      for (const [x, y, r] of [
-        [-0.45, -0.4, 0.18],
-        [0.3, -0.5, 0.15],
-        [0.55, 0.1, 0.2],
-        [-0.1, 0.05, 0.22],
-        [-0.55, 0.45, 0.15],
-        [0.15, 0.55, 0.16],
-      ]) {
-        g.moveTo(x + r, y);
-        g.arc(x, y, r, 0, Math.PI * 2);
-      }
+    case 'BEAM':
+      g.arc(-0.45, 0, 0.3, 0, Math.PI * 2);
       g.fill();
-      return;
-    case 'ZONE':
-      g.lineWidth = 0.12;
-      g.arc(0, 0, 0.8, 0, Math.PI * 2);
-      g.stroke();
       g.beginPath();
-      g.arc(0, 0, 0.48, 0, Math.PI * 2);
-      g.stroke();
-      g.beginPath();
-      g.arc(0, 0, 0.18, 0, Math.PI * 2);
+      g.moveTo(-0.15, -0.16);
+      g.lineTo(0.88, -0.28);
+      g.lineTo(0.88, 0.28);
+      g.lineTo(-0.15, 0.16);
+      g.closePath();
       g.fill();
       return;
   }

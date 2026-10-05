@@ -13,7 +13,8 @@ const MAP: [Action, PressAction][] = [
   ['skill2', 'skill2'],
   ['skill3', 'skill3'],
   ['skill4', 'skill4'],
-  ['special', 'special'],
+  ['heavy', 'heavy'],
+  ['grab', 'grab'],
   ['awaken', 'awaken'],
 ];
 
@@ -59,6 +60,7 @@ export class PlayerController implements Controller {
     I.m1Held = src.m1Held;
     I.block = src.blockHeld;
     const lock = this.local ? this.local.lock : this.match.lockTarget;
+    f.lockTarget = lock && lock.alive ? lock : null;
     if (lock && lock.alive) {
       const dx = lock.pos.x - f.pos.x;
       const dz = lock.pos.z - f.pos.z;
