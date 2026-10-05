@@ -348,6 +348,40 @@ function wing(P: Pen, x: number, y: number, s: number, dir: 1 | -1, fill = W): v
   P.detail([t(dir * 0.3, 0.05), t(dir * 0.75, -0.1)], 0.05);
 }
 
+function crescentMoon(P: Pen, x: number, y: number, r: number, fill = W, rot = 0): void {
+  const p = new Path2D();
+  p.arc(x, y, r, rot + Math.PI * 0.3, rot + Math.PI * 1.7, false);
+  p.arc(x + Math.cos(rot) * r * 0.45, y + Math.sin(rot) * r * 0.45, r * 0.8, rot + Math.PI * 1.5, rot + Math.PI * 0.5, true);
+  p.closePath();
+  P.ink(p, fill);
+}
+
+function leaf(P: Pen, x: number, y: number, s: number, rot = 0, fill = W): void {
+  const t = T(x, y, s, rot);
+  const p = new Path2D();
+  const a = t(-1, 0);
+  const b = t(1, 0);
+  const c1 = t(-0.2, -0.75);
+  const c2 = t(-0.2, 0.75);
+  p.moveTo(a[0], a[1]);
+  p.quadraticCurveTo(c1[0], c1[1], b[0], b[1]);
+  p.quadraticCurveTo(c2[0], c2[1], a[0], a[1]);
+  P.ink(p, fill, 0.1);
+  P.detail([t(-0.85, 0), t(0.8, 0)], 0.05);
+}
+
+function thorn(P: Pen, x: number, y: number, w: number, h: number, fill = '#8a5a32'): void {
+  P.ink([[x - w, y], [x + w * 0.15, y - h], [x + w, y]], fill, 0.1);
+}
+
+function flower(P: Pen, x: number, y: number, s: number, petal = '#ff9ad0', core = '#ffe27a'): void {
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * Math.PI * 2 - Math.PI / 2;
+    P.circle(x + Math.cos(a) * s * 0.55, y + Math.sin(a) * s * 0.55, s * 0.42, petal, 0.1);
+  }
+  P.circle(x, y, s * 0.32, core, 0.1);
+}
+
 // ---------------------------------------------------------------------------
 // Icon recipes, per character & slot
 // ---------------------------------------------------------------------------
@@ -721,6 +755,108 @@ const ICONS: Record<CharId, Partial<Record<IconSlot, Draw>>> = {
     awaken: (P) => {
       P.ring(0, 0, 0.88, P.accent, 0.08);
       snowflake(P, 0, 0, 0.66);
+    },
+  },
+  vesper: {
+    skill1: (P) => {
+      cloud(P, -0.5, 0.25, 0.5, '#3a2a5a');
+      person(P, 0.25, 0.12, 0.85, '#2e2244');
+      P.stroke(curve(0.25, 0.05, 0.72, -1.1, 1.0), P.accent, 0.12);
+      P.speedLines(-0.15, -0.45, 0.4, 2, 0.24, Math.PI * 1.1, P.accent);
+    },
+    skill2: (P) => {
+      for (const [y, c] of [[-0.55, -0.35], [0, 0], [0.55, 0.35]] as Pt[]) {
+        P.stroke([[-0.85, y * 1.1], [-0.3, y * 0.7], [0.15, c]], P.accent + '99', 0.1);
+        P.circle(0.2 + Math.abs(y) * 0.25, c, 0.24, '#2a1650', 0.1);
+        P.circle(0.2 + Math.abs(y) * 0.25, c, 0.1, P.accent, 0.04);
+      }
+    },
+    skill3: (P) => {
+      const pool = new Path2D();
+      pool.ellipse(0, 0.6, 0.9, 0.26, 0, 0, Math.PI * 2);
+      P.ink(pool, '#2a1650');
+      for (const [x, h, r] of [[-0.55, 0.85, -0.3], [-0.15, 1.2, -0.1], [0.25, 1.05, 0.15], [0.6, 0.75, 0.35]] as [number, number, number][]) {
+        const t = T(x, 0.6, 1, r);
+        P.ink([t(-0.1, 0), t(-0.04, -h), t(0.02, -h * 0.82), t(0.1, 0)], '#3a2a5a', 0.1);
+        P.ink([t(-0.04, -h), t(0.02, -h * 0.82), t(0.06, -h * 0.98)], P.accent, 0.06);
+      }
+    },
+    skill4: (P) => {
+      cloud(P, -0.15, 0.35, 0.72, '#3a2a5a');
+      cloud(P, 0.35, 0.1, 0.45, '#4a3a6a');
+      P.stroke(curve(0, -0.35, 0.45, 0.15, Math.PI - 0.15), W, 0.1);
+      for (const x of [-0.3, 0, 0.3]) P.stroke([[x, -0.12], [x * 1.2, 0.05]], W, 0.06);
+    },
+    special: (P) => {
+      crescentMoon(P, -0.1, 0, 0.8, P.accent, 0);
+      arrow(P, [0.75, -0.55], [0.5, 0.55], W, 0.1, 0.22);
+    },
+    ultimate: (P) => {
+      const glow = new Path2D();
+      glow.arc(0, 0, 0.78, 0, Math.PI * 2);
+      P.ink(glow, P.accent, 0.12);
+      P.circle(0, 0, 0.6, '#0a0612', 0.1);
+      const ring = new Path2D();
+      ring.ellipse(0, 0, 0.98, 0.26, -0.35, 0, Math.PI * 2);
+      P.g.lineWidth = 0.1;
+      P.g.strokeStyle = INK;
+      P.g.stroke(ring);
+      P.g.lineWidth = 0.05;
+      P.g.strokeStyle = W;
+      P.g.stroke(ring);
+    },
+    awaken: (P) => {
+      P.ring(0, 0, 0.88, P.accent, 0.08);
+      P.burst(0, 0, 0.45, 0.72, 12, P.accent);
+      P.circle(0.06, -0.04, 0.42, '#0a0612', 0.1);
+    },
+  },
+  briar: {
+    skill1: (P) => {
+      P.stroke(curve(-0.1, 0.55, 0.75, Math.PI, Math.PI * 1.6), W + 'aa', 0.06);
+      for (const x of [0.35, 0.55, 0.75]) thorn(P, x, 0.8, 0.1, 0.3 + (x === 0.55 ? 0.12 : 0));
+      P.circle(-0.35, -0.2, 0.38, '#8a6236', 0.12);
+      leaf(P, -0.12, -0.62, 0.28, -0.6, P.accent);
+      P.circle(-0.4, -0.05, 0.1, '#ff9ad0', 0.06);
+    },
+    skill2: (P) => {
+      ground(P, 0.75);
+      [0.25, 0.35, 0.48, 0.62, 0.78].forEach((h, i) => thorn(P, -0.75 + i * 0.36, 0.75, 0.16, h * 1.25));
+      arrow(P, [-0.85, -0.65], [0.6, -0.65], P.accent, 0.1, 0.22);
+    },
+    skill3: (P) => {
+      person(P, 0, -0.05, 0.75, W);
+      for (const s of [-1, 1]) {
+        P.stroke([[s * 0.7, 0.85], [s * 0.55, 0.3], [s * 0.15, 0.05], [s * -0.1, 0.25]], '#8a5a32', 0.13);
+        P.stroke([[s * 0.45, 0.85], [s * 0.35, 0.5], [s * 0.05, 0.42]], '#6e4a26', 0.1);
+      }
+      leaf(P, 0.62, 0.32, 0.18, 0.5, P.accent);
+    },
+    skill4: (P) => {
+      flower(P, -0.1, 0.05, 0.62);
+      for (const [x, y, r] of [[0.65, -0.65, 0.09], [0.75, 0.3, 0.07], [-0.75, -0.6, 0.07]] as [number, number, number][]) P.burst(x, y, r * 0.5, r * 1.6, 4, '#fff6b0');
+      P.stroke([[0.55, 0.65], [0.85, 0.65]], P.accent, 0.08);
+      P.stroke([[0.7, 0.5], [0.7, 0.8]], P.accent, 0.08);
+    },
+    special: (P) => {
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        const t = T(0, 0, 1, a);
+        P.ink([t(0.62, -0.13), t(1.0, 0), t(0.62, 0.13)], '#8a5a32', 0.08);
+      }
+      shield(P, 0, 0, 0.72, '#7a5636');
+      leaf(P, 0, 0, 0.35, -0.8, P.accent);
+    },
+    ultimate: (P) => {
+      P.ink([[-0.2, 0.85], [-0.12, 0.0], [0.12, 0.0], [0.2, 0.85]], '#6e4a2a', 0.1);
+      P.stroke([[-0.2, 0.85], [-0.6, 0.95]], '#6e4a2a', 0.1);
+      P.stroke([[0.2, 0.85], [0.62, 0.95]], '#6e4a2a', 0.1);
+      cloud(P, 0, -0.3, 0.85, '#5ab842');
+      for (const [x, y] of [[-0.4, -0.35], [0.35, -0.5], [0.1, -0.05]] as Pt[]) P.circle(x, y, 0.1, '#ff9ad0', 0.06);
+    },
+    awaken: (P) => {
+      P.ring(0, 0, 0.88, P.accent, 0.08);
+      flower(P, 0, 0, 0.55);
     },
   },
   paragon: {

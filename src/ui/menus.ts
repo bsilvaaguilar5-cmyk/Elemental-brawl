@@ -9,8 +9,9 @@ import { ELEMENT_COLORS } from '../render/vfx';
 import { MODES, type Difficulty } from '../config/characters';
 import type { App } from '../core/app';
 import type { CharId } from '../combat/types';
-import type { MatchResult, ModeId } from '../game/match';
+import type { MatchConfig, MatchResult, ModeId } from '../game/match';
 import type { CharacterDef } from '../characters/types';
+import { COUCH_INPUTS, connectedPads, type InputKind } from '../core/sources';
 
 type ScreenId = 'title' | 'modes' | 'chars' | 'settings' | 'controls' | 'pause' | 'results';
 
@@ -21,7 +22,7 @@ function h<K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', html = ''): 
   return e;
 }
 
-const ELEMENTS = ['fire', 'water', 'earth', 'lightning', 'wind', 'frost'] as const;
+const ELEMENTS = ['fire', 'water', 'earth', 'lightning', 'wind', 'frost', 'shadow', 'nature'] as const;
 
 export class Menus {
   readonly root: HTMLDivElement;
@@ -36,6 +37,13 @@ export class Menus {
   private detailEl!: HTMLDivElement;
   private nameEl!: HTMLDivElement;
   private cardEls = new Map<CharId, HTMLDivElement>();
+  /** Couch setup: which player is picking, their picks and input devices. */
+  private couchStep = 0;
+  private couchChars: [CharId, CharId] = ['vesta', 'nerissa'];
+  private couchInputs: [InputKind, InputKind] = ['kbLeft', 'kbRight'];
+  private charTitleEl!: HTMLDivElement;
+  private fightBtn!: HTMLButtonElement;
+  private padStatusEl: HTMLDivElement | null = null;
 
   constructor(
     private app: App,
@@ -79,8 +87,10 @@ export class Menus {
     this.root.classList.toggle('dim', id !== 'title');
     if (id === 'chars') {
       this.preview.start();
+      this.refreshCharHeader();
       this.selectChar(this.selectedChar);
     } else this.preview.stop();
+    if (id === 'modes') this.refreshPads();
     if (id === 'settings') this.refreshSettings();
   }
 
@@ -120,7 +130,7 @@ export class Menus {
       }, 'back'),
     );
     s.appendChild(col);
-    s.appendChild(h('div', 'title-foot', 'v1.0 · Click to enable sound · F11 / ⌃⌘F fullscreen'));
+    s.appendChild(h('div', 'title-foot', 'v1.2 · Click to enable sound · F11 / ⌃⌘F fullscreen'));
   }
 
   private buildModes(): void {
@@ -146,6 +156,10 @@ export class Menus {
       if (extra) c.appendChild(extra);
       const go = this.button('SELECT', () => {
         this.mode = id;
+        if (id === 'couch') {
+          this.couchStep = 0;
+          this.selectedChar = this.couchChars[0];
+        }
         this.show('chars');
       }, 'primary small');
       c.appendChild(go);
@@ -164,18 +178,64 @@ export class Menus {
       botLabel.innerHTML = `BOTS: <b>${this.bots}</b>`;
     });
     botRow.append(botLabel, slider);
-    card('ffa', 'FREE-FOR-ALL', `You vs up to 7 bots. First to <b>${MODES.ffa.koTarget} KOs</b> wins. Ring-outs count!`, botRow);
+    card('ffa', 'FREE-FOR-ALL', `You vs up to 7 bots. First to <b>${MODES.ffa.koTarget} KOs</b> wins. Slam rivals into the dome!`, botRow);
     card('duel', '1v1 DUEL', 'Face a single bot. <b>Best of 3</b> rounds, one life per round.');
     card('training', 'TRAINING ROOM', 'Infinite-health dummy with idle / block / attack behaviors, combo damage and frame data.');
+    card('couch', 'LOCAL 1v1', 'Two players, one screen split in half. <b>Best of 3</b>. Share the keyboard or plug in gamepads.', this.couchSetup());
     s.appendChild(cards);
     const foot = h('div', 'screen-foot');
     foot.appendChild(this.button('BACK', () => this.show('title'), 'back'));
     s.appendChild(foot);
   }
 
+  private couchSetup(): HTMLDivElement {
+    const box = h('div', 'couch-setup');
+    ([0, 1] as const).forEach((i) => {
+      const row = h('label', `couch-row p${i + 1}`);
+      row.appendChild(h('span', 'ptag', `P${i + 1}`));
+      const sel = h('select') as HTMLSelectElement;
+      for (const o of COUCH_INPUTS) {
+        const opt = h('option') as HTMLOptionElement;
+        opt.value = o.kind;
+        opt.textContent = o.label;
+        sel.appendChild(opt);
+      }
+      sel.value = this.couchInputs[i];
+      sel.addEventListener('change', () => {
+        this.couchInputs[i] = sel.value as InputKind;
+        this.sfx('uiClick');
+      });
+      sel.addEventListener('click', (e) => e.stopPropagation());
+      row.appendChild(sel);
+      box.appendChild(row);
+    });
+    this.padStatusEl = h('div', 'pad-status');
+    box.appendChild(this.padStatusEl);
+    window.addEventListener('gamepadconnected', () => this.refreshPads());
+    window.addEventListener('gamepaddisconnected', () => this.refreshPads());
+    return box;
+  }
+
+  private refreshPads(): void {
+    if (!this.padStatusEl) return;
+    const n = connectedPads().length;
+    this.padStatusEl.textContent = n ? `${n} gamepad${n > 1 ? 's' : ''} connected` : 'No gamepads detected (press a button on one)';
+    this.padStatusEl.classList.toggle('on', n > 0);
+  }
+
+  private refreshCharHeader(): void {
+    if (!this.charTitleEl) return;
+    const couch = this.mode === 'couch';
+    this.charTitleEl.textContent = couch ? `PLAYER ${this.couchStep + 1}: CHOOSE YOUR FIGHTER` : 'CHOOSE YOUR FIGHTER';
+    this.charTitleEl.classList.toggle('p1', couch && this.couchStep === 0);
+    this.charTitleEl.classList.toggle('p2', couch && this.couchStep === 1);
+    this.fightBtn.textContent = couch && this.couchStep === 0 ? 'NEXT: P2 ▸' : 'FIGHT!';
+  }
+
   private buildChars(): void {
     const s = this.screens.chars;
-    s.appendChild(h('div', 'screen-title', 'CHOOSE YOUR FIGHTER'));
+    this.charTitleEl = h('div', 'screen-title', 'CHOOSE YOUR FIGHTER');
+    s.appendChild(this.charTitleEl);
     const layout = h('div', 'char-layout');
     const grid = h('div', 'char-grid');
     for (const c of ROSTER) {
@@ -200,12 +260,37 @@ export class Menus {
     layout.append(grid, mid, this.detailEl);
     s.appendChild(layout);
     const foot = h('div', 'screen-foot');
-    foot.appendChild(this.button('BACK', () => this.show(this.mode === 'training' ? 'title' : 'modes'), 'back'));
-    foot.appendChild(this.button('FIGHT!', () => this.app.startMatch(this.matchConfig()), 'primary big'));
+    foot.appendChild(
+      this.button('BACK', () => {
+        if (this.mode === 'couch' && this.couchStep === 1) {
+          this.couchChars[1] = this.selectedChar;
+          this.couchStep = 0;
+          this.selectedChar = this.couchChars[0];
+          this.show('chars');
+          return;
+        }
+        this.show(this.mode === 'training' ? 'title' : 'modes');
+      }, 'back'),
+    );
+    this.fightBtn = this.button('FIGHT!', () => {
+      if (this.mode === 'couch' && this.couchStep === 0) {
+        this.couchChars[0] = this.selectedChar;
+        this.couchStep = 1;
+        this.selectedChar = this.couchChars[1];
+        this.show('chars');
+        return;
+      }
+      if (this.mode === 'couch') this.couchChars[1] = this.selectedChar;
+      this.app.startMatch(this.matchConfig());
+    }, 'primary big');
+    foot.appendChild(this.fightBtn);
     s.appendChild(foot);
   }
 
-  matchConfig() {
+  matchConfig(): MatchConfig {
+    if (this.mode === 'couch') {
+      return { mode: 'couch', playerChar: this.couchChars[0], opponentChar: this.couchChars[1], botCount: 0, difficulty: this.difficulty, koTarget: MODES.ffa.koTarget, inputs: [...this.couchInputs] };
+    }
     return { mode: this.mode, playerChar: this.selectedChar, botCount: this.mode === 'ffa' ? this.bots : 1, difficulty: this.difficulty, koTarget: MODES.ffa.koTarget };
   }
 
@@ -331,7 +416,24 @@ export class Menus {
       .split('  ')
       .map((x) => `<kbd>${x}</kbd>`)
       .join(' ')}</div><div class="cv">${v}</div>`).join('');
-    s.appendChild(t);
+    const couch = h('div', 'couch-controls');
+    const crow = (label: string, p1: string, p2: string, pad: string) => `<tr><td>${label}</td><td><kbd>${p1}</kbd></td><td><kbd>${p2}</kbd></td><td><kbd>${pad}</kbd></td></tr>`;
+    couch.innerHTML = `<div class="cc-title">LOCAL 1v1 (split-screen, cameras auto-lock on your rival)</div>
+      <table><tr><th></th><th>P1 keyboard (left)</th><th>P2 keyboard (right)</th><th>Gamepad</th></tr>
+      ${crow('Move', 'W A S D', 'Arrows', 'Left stick')}
+      ${crow('Jump / fly up', 'Space', 'K', 'A')}
+      ${crow('M1', 'E', 'J', 'X')}
+      ${crow('Block', 'F', ';', 'LT')}
+      ${crow('Dash / Recover', 'Q', 'L', 'B')}
+      ${crow('Skills 1-4', '1 2 3 4', 'U I O P', 'LB RB RT R3')}
+      ${crow('Special', 'R', 'H', 'Y')}
+      ${crow('Awaken / Ultimate', 'G', 'Y', 'D-pad up')}
+      ${crow('Sprint', 'L-Shift', 'M', 'L3')}
+      ${crow('Fly down', 'C', 'N', 'D-pad down')}
+      ${crow('Pause', 'Esc', 'Esc', 'Start')}</table>`;
+    const crow2 = h('div', 'controls-row');
+    crow2.append(t, couch);
+    s.appendChild(crow2);
     const tips = h('div', 'tips');
     tips.innerHTML = `
       <div class="tip"><b>Attack types</b> — every move is a ${['STRIKE', 'PROJECTILE', 'BLAST', 'SWARM', 'ZONE'].map((x) => `<span class="tag" style="background:${TYPE_COLORS[x as keyof typeof TYPE_COLORS]}">${x}</span>`).join(' ')}. Counters beat specific types; whiffed counters are punishable.</div>
@@ -389,6 +491,8 @@ export class Menus {
       this.button('MAIN MENU', () => this.app.quitToMenu(), 'back'),
       this.button('CHARACTER SELECT', () => {
         this.app.quitToMenu();
+        this.couchStep = 0;
+        if (this.mode === 'couch') this.selectedChar = this.couchChars[0];
         this.show('chars');
       }),
       this.button('REMATCH', () => this.app.restart(), 'primary'),

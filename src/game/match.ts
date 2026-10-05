@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { Physics, SOLID_QUERY } from '../world/physics';
 import { buildArena, spawnPoints } from '../world/arena';
 import { PropManager } from '../world/props';
+import { Dome, domeNormal } from '../world/dome';
 import { buildSky, SUN_DIR } from '../render/sky';
 import { VFX, ELEMENT_COLORS } from '../render/vfx';
 import { CameraRig } from '../render/cameraRig';
@@ -12,16 +13,19 @@ import { Fighter } from '../combat/fighter';
 import { settings } from '../core/settings';
 import { input } from '../core/input';
 import { disposeObject } from '../render/toon';
-import { PlayerController } from './player';
+import { PlayerController, type LocalPlayer } from './player';
+import { BotController } from '../ai/bot';
+import { getSource, kbmSource, type InputKind, type KeyLabels } from '../core/sources';
 import { createMode, type ModeRules } from './modes';
 import type { App } from '../core/app';
 import type { CharacterDef } from '../characters/types';
 import type { MoveDef, CharId } from '../combat/types';
-import type { Difficulty } from '../config/characters';
+import { GLOBAL, type Difficulty } from '../config/characters';
+import { clamp } from '../core/math';
 import type { Hud } from '../ui/hud';
 import type { Audio } from '../core/audio';
 
-export type ModeId = 'ffa' | 'duel' | 'training' | 'attract';
+export type ModeId = 'ffa' | 'duel' | 'training' | 'couch' | 'attract';
 
 export interface MatchConfig {
   mode: ModeId;
@@ -29,8 +33,20 @@ export interface MatchConfig {
   botCount: number;
   difficulty: Difficulty;
   koTarget: number;
-  /** Duel: fixed opponent character (random if omitted). */
+  /** Duel: fixed opponent character (random if omitted). Couch: player 2's character. */
   opponentChar?: CharId;
+  /** Couch: input device for each player. */
+  inputs?: [InputKind, InputKind];
+}
+
+/** What the HUD needs to draw one player's slice of the screen. */
+export interface HudView {
+  camera: THREE.Camera;
+  x0: number;
+  w: number;
+  fighter: Fighter | null;
+  keys: KeyLabels | null;
+  lock: Fighter | null;
 }
 
 export interface FighterResult {
@@ -61,6 +77,7 @@ export class Match {
   readonly physics: Physics;
   readonly vfx: VFX;
   readonly props: PropManager;
+  readonly dome: Dome;
   readonly camRig: CameraRig;
   readonly combat: CombatSystem;
   readonly projectiles: ProjectileSystem;
@@ -86,6 +103,9 @@ export class Match {
   private skyUpdate: (dt: number) => void;
   private lastFocus = new THREE.Vector3();
   readonly playerController: PlayerController | null = null;
+  /** Humans on this machine (two in couch mode, each with a camera and a screen half). */
+  readonly locals: LocalPlayer[] = [];
+  private localFocus: THREE.Vector3[] = [];
 
   constructor(
     readonly app: App,
@@ -110,6 +130,7 @@ export class Match {
 
     this.skyUpdate = buildSky(this.scene, q.clouds).update;
     buildArena(this.scene, this.physics);
+    this.dome = new Dome(this.scene, this.physics);
     this.vfx = new VFX(this.scene, q);
     this.props = new PropManager(this.scene, this.physics, this.vfx, q.chunksPerProp);
     this.props.onBreak = (_p, at) => {
@@ -125,7 +146,7 @@ export class Match {
     this.projectiles = new ProjectileSystem(this);
     this.zones = new ZoneSystem(this);
 
-    if (cfg.mode !== 'attract' && cfg.playerChar && !app.autotest) {
+    if (cfg.mode !== 'attract' && cfg.mode !== 'couch' && cfg.playerChar && !app.autotest) {
       this.playerController = new PlayerController(this);
     }
     this.hud.attach(this);
@@ -133,6 +154,8 @@ export class Match {
     this.mode.start();
     if (cfg.mode === 'attract') {
       this.camRig.mode = 'orbit';
+    } else if (this.locals.length > 1) {
+      for (const L of this.locals) L.rig.snapBehind(L.fighter.facing);
     } else if (this.player) {
       this.camRig.snapBehind(this.player.facing);
       if (settings.get('cameraMode') === 'lockon') this.lockTarget = this.combat.nearestEnemy(this.player, 60);
@@ -167,6 +190,35 @@ export class Match {
     this.fighters.push(f);
     f.markSpawned();
     return f;
+  }
+
+  /** Couch: register a human player with their own camera, input and screen half. */
+  addLocal(f: Fighter, kind: InputKind): LocalPlayer {
+    const index = this.locals.length;
+    let rig = this.camRig;
+    if (index > 0) {
+      rig = new CameraRig(this.app.aspect / 2);
+      rig.shakeScale = settings.get('screenShake');
+      this.camRig.linked.push(rig);
+    }
+    const L: LocalPlayer = { index, fighter: f, rig, source: getSource(kind), lock: null, view: { x0: 0, w: 1 } };
+    this.locals.push(L);
+    this.localFocus.push(f.pos.clone());
+    const n = this.locals.length;
+    this.locals.forEach((l, i) => (l.view = { x0: i / n, w: 1 / n }));
+    f.isPlayer = true;
+    if (index === 0) this.player = f;
+    f.controller = this.app.autotest ? new BotController('hard') : new PlayerController(this, L);
+    this.resize(this.app.aspect);
+    return L;
+  }
+
+  /** Camera + HUD layout for each player view. */
+  hudViews(): HudView[] {
+    if (this.locals.length > 1) {
+      return this.locals.map((L) => ({ camera: L.rig.camera, x0: L.view.x0, w: L.view.w, fighter: L.fighter, keys: L.source.keys, lock: L.lock }));
+    }
+    return [{ camera: this.camRig.camera, x0: 0, w: 1, fighter: this.player, keys: kbmSource.keys, lock: this.lockTarget }];
   }
 
   removeFighter(f: Fighter): void {
@@ -258,6 +310,25 @@ export class Match {
     if (f.isPlayer) this.hud.popup('WHIFF', f.pos, 0x999999, 'small');
   }
 
+  /** A fighter hit the dome: ripple, and a wall slam if they were launched into it. */
+  onDomeHit(f: Fighter, speed: number, launched: boolean): void {
+    const D = GLOBAL.dome;
+    const n = domeNormal(f.pos);
+    const at = f.pos.clone().addScaledVector(n, D.pad);
+    const slam = launched && speed > D.slamSpeed;
+    this.dome.ripple(at, slam ? 0xffffff : ELEMENT_COLORS[f.def.element].light, clamp(speed / 18, 0.35, slam ? 1.6 : 0.8));
+    this.audio.play('domeHit', { pos: at, vol: clamp(speed / 20, 0.25, 1.1), pitch: slam ? 0.8 : 1 });
+    if (!slam) return;
+    this.vfx.flash(at, 0xbff4ff, 2 + speed * 0.05, 0.12);
+    this.vfx.burst(at, { count: 16, color: 0xffffff, color2: 0x6fd8ff, speed: [4, 12], dir: n.clone().negate(), spread: 0.7, life: [0.15, 0.4], size: [0.06, 0.12], shape: 'spark', stretch: 3 });
+    if (f.isPlayer || f.lastAttacker?.isPlayer) this.camRig.addTrauma(clamp(speed / 60, 0.2, 0.6));
+    if (f.alive) {
+      const dmg = Math.min(D.slamDamageMax, D.slamDamage + (speed - D.slamSpeed) * D.slamDamagePerSpeed);
+      this.combat.dot(f, dmg, f.lastAttacker, 'Wall Slam', true);
+      if (speed > D.slamSpeed * 1.8) this.hud.popup('WALL SLAM!', f.pos, 0xbff4ff, 'small');
+    }
+  }
+
   onPropCrash(f: Fighter, at: THREE.Vector3): void {
     if (f.isPlayer || f.lastAttacker?.isPlayer) this.camRig.addTrauma(0.35);
     void at;
@@ -278,15 +349,20 @@ export class Match {
     if (dt <= 0) return;
     this.time += dt;
 
+    // Couch: each player is always locked onto the other.
+    for (const L of this.locals) {
+      const other = this.locals.find((o) => o !== L)?.fighter ?? null;
+      L.lock = other && other.alive ? other : null;
+    }
     // Lock-on toggle
-    if (this.player && input.buffered('lock')) {
+    if (this.player && this.locals.length < 2 && input.buffered('lock')) {
       input.consume('lock');
       this.toggleLock();
     }
-    if (this.lockTarget && (!this.lockTarget.alive || this.lockTarget.pos.distanceTo(this.player?.pos ?? _v) > 45)) {
+    if (this.lockTarget && (!this.lockTarget.alive || this.lockTarget.hidden || this.lockTarget.pos.distanceTo(this.player?.pos ?? _v) > 45)) {
       this.lockTarget = settings.get('cameraMode') === 'lockon' && this.player ? this.combat.nearestEnemy(this.player, 45) : null;
     }
-    if (!this.lockTarget && this.player && this.player.alive && settings.get('cameraMode') === 'lockon') {
+    if (!this.lockTarget && this.player && this.locals.length < 2 && this.player.alive && settings.get('cameraMode') === 'lockon') {
       this.lockTarget = this.combat.nearestEnemy(this.player, 45);
     }
 
@@ -299,7 +375,7 @@ export class Match {
         f.intent.m1Held = false;
         continue;
       }
-      if (f.isPlayer && this.playerController) this.playerController.update(f, dt);
+      if (f.isPlayer && this.playerController && this.locals.length < 2) this.playerController.update(f, dt);
       else f.controller?.update(f, dt);
     }
     this.zones.update(dt);
@@ -344,7 +420,12 @@ export class Match {
     for (const f of this.fighters) f.syncVisual(dt);
     if (!draw) return;
     this.vfx.update(dt);
+    this.dome.update(dt, this.fighters);
     this.skyUpdate(rawDt);
+    if (this.locals.length > 1) {
+      this.renderSplit(rawDt);
+      return;
+    }
     // Camera
     let focus: THREE.Vector3 | null = null;
     if (this.player) {
@@ -372,7 +453,38 @@ export class Match {
     this.app.renderScene(this.scene, this.camRig.camera);
   }
 
+  private renderSplit(rawDt: number): void {
+    const raycast = (o: THREE.Vector3, d: THREE.Vector3, max: number) => {
+      const h = this.physics.castRay(o, d, max, SOLID_QUERY);
+      return h ? h.dist : null;
+    };
+    const mid = _v.set(0, 0, 0);
+    this.locals.forEach((L, i) => {
+      const f = L.fighter;
+      const last = this.localFocus[i];
+      let focus = last;
+      if (f.body.isEnabled() && f.pos.y >= -6) {
+        last.copy(f.pos);
+        focus = f.pos;
+      }
+      mid.addScaledVector(focus, 1 / this.locals.length);
+      if (!this.paused && !L.lock) {
+        const d = L.source.look(rawDt);
+        if (d.dx || d.dy) L.rig.look(d.dx, d.dy, settings.get('sensitivity'), settings.get('invertY'));
+      }
+      L.rig.update(rawDt, focus, L.lock && f.alive ? L.lock.pos : null, raycast);
+    });
+    this.sun.target.position.set(mid.x * 0.5, 0, mid.z * 0.5);
+    this.sun.position.set(this.sun.target.position.x + SUN_DIR.x * 50, 40, this.sun.target.position.z + SUN_DIR.z * 50);
+    this.hud.update(rawDt);
+    this.app.renderViews(this.scene, this.locals.map((L) => L.rig.camera));
+  }
+
   resize(aspect: number): void {
+    if (this.locals.length > 1) {
+      for (const L of this.locals) L.rig.resize(aspect * L.view.w);
+      return;
+    }
     this.camRig.resize(aspect);
   }
 

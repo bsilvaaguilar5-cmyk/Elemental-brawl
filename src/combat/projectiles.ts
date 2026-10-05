@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { distPointSegment, rand } from '../core/math';
 import { ARENA_RADIUS } from '../world/arena';
 import { ELEMENT_COLORS } from '../render/vfx';
+import { domeDepth } from '../world/dome';
 import type { Fighter } from './fighter';
 import type { HitResult, HitSpec } from './types';
 import type { Match } from '../game/match';
@@ -160,6 +161,12 @@ export class Projectile {
         this.expire('prop');
         return;
       }
+    }
+    // Energy dome
+    if (domeDepth(this.pos, this.radius) > 0) {
+      m.dome.ripple(this.pos, ELEMENT_COLORS[this.spec.element].light, 0.7);
+      this.expire('wall');
+      return;
     }
     // Ground
     if (Math.hypot(this.pos.x, this.pos.z) <= ARENA_RADIUS && this.pos.y < this.radius * 0.6 && prev.y >= -0.5) {

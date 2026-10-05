@@ -9,6 +9,7 @@ import type { CharacterDef } from '../characters/types';
 import type { ActiveMove, MoveDef, StatusId } from './types';
 import type { Match } from '../game/match';
 import { AWAKEN_MOVE } from './common';
+import { domeDepth, domeNormal } from '../world/dome';
 
 export type FState = 'free' | 'move' | 'dash' | 'stun' | 'ragdoll' | 'getup' | 'dead';
 export type StunKind = 'hit' | 'block' | 'guardbreak' | 'frozen' | 'trapped' | 'counter' | 'shock';
@@ -60,6 +61,7 @@ const DOWN = new THREE.Vector3(0, -1, 0);
 const _v = new THREE.Vector3();
 const _v2 = new THREE.Vector3();
 const _q = new THREE.Quaternion();
+const _dn = new THREE.Vector3();
 const _qy = new THREE.Quaternion();
 const Y = new THREE.Vector3(0, 1, 0);
 
@@ -121,6 +123,8 @@ export class Fighter {
   private savedAng: THREE.Vector3 | null = null;
   private pendingVel: THREE.Vector3 | null = null;
   invuln = 0;
+  /** Vanished (Veil): invisible and ignored by auto-targeting. */
+  cloak = 0;
   armorTimer = 0;
   sprinting = false;
   private dashTime = 0;
@@ -192,6 +196,9 @@ export class Fighter {
   // ------------------------------------------------------------------------
   get awakened(): boolean {
     return this.awakenTime > 0;
+  }
+  get hidden(): boolean {
+    return this.cloak > 0;
   }
   get weight(): number {
     return this.def.numbers.stats.weight;
@@ -291,6 +298,12 @@ export class Fighter {
         case 'winded':
           vfx.burst(_v, { count: 1, color: 0xc8ffd8, speed: [1.5, 2.5], life: [0.3, 0.5], size: [0.05, 0.08], shape: 'spark', stretch: 3 });
           break;
+        case 'hexed':
+          vfx.burst(_v, { count: 1, color: 0xb88cff, color2: 0x5a2aa0, speed: [0.3, 1], up: 1.5, life: [0.4, 0.7], size: [0.06, 0.11], shape: 'spark' });
+          break;
+        case 'rooted':
+          vfx.burst(_v.set(this.pos.x + rand(-0.4, 0.4), this.groundY + 0.1, this.pos.z + rand(-0.4, 0.4)), { count: 1, color: 0x6cc24a, color2: 0x3a7a2a, speed: [0.5, 1.5], up: 2, gravity: 3, life: [0.4, 0.7], size: [0.08, 0.14], shape: 'tetra', additive: false });
+          break;
       }
     }
     const chilled = this.hasStatus('chilled') || (this.state === 'stun' && this.stunKind === 'frozen');
@@ -302,6 +315,7 @@ export class Fighter {
   // ------------------------------------------------------------------------
   gainMeter(amount: number): void {
     if (this.awakened || this.isDummy) return;
+    if (this.hasStatus('hexed')) amount *= G.status.hexed.meterGainMult;
     this.meter = clamp(this.meter + amount, 0, 100);
   }
 
@@ -385,6 +399,7 @@ export class Fighter {
     this.state = s;
     this.stateTime = 0;
     if (s !== 'free') this.blocking = false;
+    if (s === 'ragdoll') this.statuses.delete('rooted');
   }
 
   cancelMove(): void {
@@ -652,6 +667,7 @@ export class Fighter {
     this.m1ChainTimer -= dt;
     if (this.m1ChainTimer <= 0 && this.state !== 'move') this.m1Index = 0;
     if (this.invuln > 0) this.invuln -= dt;
+    if (this.cloak > 0) this.cloak -= dt;
     if (this.armorTimer > 0) this.armorTimer -= dt;
     if (this.combo.timer > 0) {
       this.combo.timer -= dt;
@@ -774,6 +790,12 @@ export class Fighter {
     this.facing = turnToward(this.facing, I.aimYaw, G.movement.turnRate * dt);
 
     this.steer(dt, this.blocking ? G.movement.blockSpeedMult : 1);
+    const rooted = this.hasStatus('rooted');
+    if (rooted) {
+      this.vel.x = 0;
+      this.vel.z = 0;
+      this.sprinting = false;
+    }
 
     // Flight (Paragon) and hover (Stormborne)
     const FL = this.def.numbers.flight;
@@ -805,7 +827,10 @@ export class Fighter {
 
     // Jump
     const canJump = this.grounded || this.match.time - this.lastGroundTime < G.movement.coyoteTime;
-    if (p.jump > 0 && canJump && !this.hasStatus('winded')) {
+    if (p.jump > 0 && canJump && rooted) {
+      this.consume('jump');
+      this.match.hud.popup('ROOTED', this.pos, 0x8fe070, 'small');
+    } else if (p.jump > 0 && canJump && !this.hasStatus('winded')) {
       this.consume('jump');
       this.vel.y = this.def.numbers.stats.jump;
       this.grounded = false;
@@ -820,7 +845,10 @@ export class Fighter {
     this.body.setLinvel({ x: this.vel.x, y: this.vel.y, z: this.vel.z }, true);
 
     // Actions
-    if (p.dash > 0 && this.cooldown('dash') <= 0 && !this.blocking) {
+    if (p.dash > 0 && rooted) {
+      this.consume('dash');
+      this.match.hud.popup('ROOTED', this.pos, 0x8fe070, 'small');
+    } else if (p.dash > 0 && this.cooldown('dash') <= 0 && !this.blocking) {
       this.consume('dash');
       const dir = moving ? _v.set(I.move.x, 0, I.move.y) : this.forward(_v);
       this.startDash(dir, G.dash.speed, G.dash.duration);
@@ -899,6 +927,10 @@ export class Fighter {
       if (!m.keepVy) this.vel.y = m.lunge.y;
     } else {
       this.steer(dt, def.moveMult ?? G.movement.moveSpeedDuringAttack, this.grounded ? 40 : 12);
+    }
+    if (this.hasStatus('rooted')) {
+      this.vel.x = 0;
+      this.vel.z = 0;
     }
     this.body.setLinvel({ x: this.vel.x, y: this.vel.y, z: this.vel.z }, true);
 
@@ -991,7 +1023,9 @@ export class Fighter {
       this.airCharges = 0;
       this.def.onLand?.(this);
     }
-    // Ring-out
+    // Energy dome: nobody leaves the arena.
+    this.keepInsideDome();
+    // Ring-out (only reachable if something slips under the dome)
     if (this.pos.y < G.ko.ringOutY && this.alive) {
       this.match.combat.ringOut(this);
       return;
@@ -1012,6 +1046,21 @@ export class Fighter {
         this.match.onPropCrash(this, prop.worldCenter);
       }
     }
+  }
+
+  private keepInsideDome(): void {
+    const D = G.dome;
+    const depth = domeDepth(this.pos, D.pad);
+    if (depth <= 0) return;
+    const n = domeNormal(this.pos, _dn);
+    this.pos.addScaledVector(n, -depth);
+    this.body.setTranslation({ x: this.pos.x, y: this.pos.y, z: this.pos.z }, true);
+    const vn = this.vel.dot(n);
+    if (vn <= 0) return;
+    const launched = this.state === 'ragdoll' || this.state === 'dead' || (this.state === 'stun' && this.stunKind === 'hit');
+    this.vel.addScaledVector(n, -vn * (1 + (launched ? D.restitution : 0)));
+    this.body.setLinvel({ x: this.vel.x, y: this.vel.y, z: this.vel.z }, true);
+    if (vn > D.rippleSpeed) this.match.onDomeHit(this, vn, launched);
   }
 
   // ------------------------------------------------------------------------
@@ -1035,7 +1084,9 @@ export class Fighter {
       if (!this.tiltFrom) this.visual.quaternion.copy(_qy);
     }
     // Invulnerability blink after respawn
-    if (this.alive && this.invuln > 0 && this.state === 'free' && this.match.time < (this.kit.spawnedAt as number ?? -1) + 2) {
+    if (this.hidden) {
+      this.rig.root.visible = false;
+    } else if (this.alive && this.invuln > 0 && this.state === 'free' && this.match.time < (this.kit.spawnedAt as number ?? -1) + 2) {
       this.rig.root.visible = Math.floor(this.match.time * 16) % 2 === 0;
     } else {
       this.rig.root.visible = true;

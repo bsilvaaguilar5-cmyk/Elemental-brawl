@@ -24,7 +24,7 @@ export class CombatSystem {
     let best: Fighter | null = null;
     let bd = maxDist;
     for (const e of this.match.fighters) {
-      if (e === f || !e.alive) continue;
+      if (e === f || !e.alive || e.hidden) continue;
       const d = e.pos.distanceTo(f.pos);
       if (d < bd) {
         bd = d;
@@ -37,12 +37,12 @@ export class CombatSystem {
   /** Enemy best lined up with the fighter's aim, for soft aim assist. */
   aimTarget(f: Fighter, range: number, maxAngle: number): Fighter | null {
     const lock = f.intent.target;
-    if (lock && lock.alive && lock.pos.distanceTo(f.pos) <= range) return lock;
+    if (lock && lock.alive && !lock.hidden && lock.pos.distanceTo(f.pos) <= range) return lock;
     forwardFromYaw(f.intent.aimYaw, _f);
     let best: Fighter | null = null;
     let bestScore = Infinity;
     for (const e of this.match.fighters) {
-      if (e === f || !e.alive) continue;
+      if (e === f || !e.alive || e.hidden) continue;
       _d.subVectors(e.pos, f.pos);
       const dist = _d.length();
       if (dist > range) continue;
@@ -180,6 +180,7 @@ export class CombatSystem {
     // ---- Damage --------------------------------------------------------------
     let dmg = spec.damage * att.damageMult();
     if (tgt.hasStatus('cracked')) dmg *= G.status.cracked.damageTakenMult;
+    if (tgt.hasStatus('hexed') && spec.element === 'shadow') dmg *= G.status.hexed.shadowBonus;
     if (tgt.awakened && tgt.def.awakening.damageTakenMult) dmg *= tgt.def.awakening.damageTakenMult;
     let kbMult = 1;
     let forceRagdoll = !!spec.ragdoll;

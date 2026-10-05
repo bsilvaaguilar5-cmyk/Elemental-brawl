@@ -1,6 +1,8 @@
-import { input, type Action } from '../core/input';
+import { type Action } from '../core/input';
+import { kbmSource, type InputSource } from '../core/sources';
 import { clamp, yawOf } from '../core/math';
 import type { Controller, Fighter, PressAction } from '../combat/fighter';
+import type { CameraRig } from '../render/cameraRig';
 import type { Match } from './match';
 
 const MAP: [Action, PressAction][] = [
@@ -15,14 +17,29 @@ const MAP: [Action, PressAction][] = [
   ['awaken', 'awaken'],
 ];
 
-/** Turns keyboard/mouse input into a fighter intent, relative to the camera. */
+/** A human player on this machine: their fighter, camera, input and lock-on. */
+export interface LocalPlayer {
+  index: number;
+  fighter: Fighter;
+  rig: CameraRig;
+  source: InputSource;
+  lock: Fighter | null;
+  /** Horizontal slice of the screen this player's view uses (0..1). */
+  view: { x0: number; w: number };
+}
+
+/** Turns keyboard/mouse (or a couch input source) into a fighter intent, relative to the camera. */
 export class PlayerController implements Controller {
-  constructor(private match: Match) {}
+  constructor(
+    private match: Match,
+    private local: LocalPlayer | null = null,
+  ) {}
 
   update(f: Fighter, _dt: number): void {
     const I = f.intent;
-    const cam = this.match.camRig;
-    const ax = input.moveAxes();
+    const src = this.local?.source ?? kbmSource;
+    const cam = this.local?.rig ?? this.match.camRig;
+    const ax = src.moveAxes();
     const yaw = cam.yaw;
     const fx = Math.sin(yaw);
     const fz = Math.cos(yaw);
@@ -36,12 +53,12 @@ export class PlayerController implements Controller {
       mz /= l;
     }
     I.move.set(mx, mz);
-    I.sprint = input.sprint && ax.y > 0;
-    I.jumpHeld = input.jumpHeld;
-    I.descend = input.descendHeld;
-    I.m1Held = input.m1Held;
-    I.block = input.blockHeld;
-    const lock = this.match.lockTarget;
+    I.sprint = src.sprint && ax.y > 0;
+    I.jumpHeld = src.jumpHeld;
+    I.descend = src.descendHeld;
+    I.m1Held = src.m1Held;
+    I.block = src.blockHeld;
+    const lock = this.local ? this.local.lock : this.match.lockTarget;
     if (lock && lock.alive) {
       const dx = lock.pos.x - f.pos.x;
       const dz = lock.pos.z - f.pos.z;
@@ -54,9 +71,9 @@ export class PlayerController implements Controller {
       I.target = null;
     }
     for (const [a, p] of MAP) {
-      if (input.buffered(a)) {
+      if (src.buffered(a)) {
         I.press[p] = 0.22;
-        input.consume(a);
+        src.consume(a);
       }
     }
   }

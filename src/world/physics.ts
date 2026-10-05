@@ -9,6 +9,7 @@ export const GROUP = {
   CHUNK: 4,
   PROP: 8,
   WALL: 16,
+  DOME: 32,
 } as const;
 
 export function groups(member: number, filter: number): number {

@@ -11,7 +11,7 @@ import type { CharId } from '../combat/types';
 import type { Difficulty } from '../config/characters';
 
 export interface AutoTest {
-  mode: 'ffa' | 'duel' | 'training';
+  mode: 'ffa' | 'duel' | 'training' | 'couch';
   char: CharId;
   bots: number;
   ko: number;
@@ -39,6 +39,8 @@ export class App {
   frames = 0;
   private post: PostFX | null = null;
   private postSamples = -1;
+  /** Number of side-by-side views being drawn (2 in couch split-screen). */
+  private viewCount = 1;
 
   constructor(root: HTMLElement, autotest: AutoTest | null) {
     this.autotest = autotest;
@@ -67,7 +69,7 @@ export class App {
     this.resize();
 
     input.onLockChange((locked) => {
-      if (this.autotest) return;
+      if (this.autotest || this.couch) return;
       if (!locked && this.state === 'match' && this.match && !this.match.over) this.pause();
       this.updateOverlay();
     });
@@ -85,6 +87,11 @@ export class App {
     window.addEventListener('keydown', () => this.audio.unlock(), { capture: true });
   }
 
+  /** Couch split-screen match in progress (no mouse capture). */
+  get couch(): boolean {
+    return this.match?.cfg.mode === 'couch';
+  }
+
   get aspect(): number {
     return window.innerWidth / Math.max(1, window.innerHeight);
   }
@@ -92,7 +99,7 @@ export class App {
   start(): void {
     if (this.autotest) {
       const a = this.autotest;
-      this.startMatch({ mode: a.mode, playerChar: a.char, botCount: a.bots, difficulty: a.difficulty, koTarget: a.ko, opponentChar: a.opponent ?? undefined });
+      this.startMatch({ mode: a.mode, playerChar: a.char, botCount: a.bots, difficulty: a.difficulty, koTarget: a.ko, opponentChar: a.opponent ?? undefined, inputs: a.mode === 'couch' ? ['kbLeft', 'kbRight'] : undefined });
     } else {
       this.startAttract();
       this.menus.show('title');
@@ -113,6 +120,14 @@ export class App {
     const m = this.match;
     if (!m) return;
     this.frames++;
+    // Couch inputs: poll pads, Start toggles pause.
+    for (const L of m.locals) {
+      L.source.poll();
+      if (L.source.pausePressed()) {
+        if (this.state === 'match') this.pause();
+        else if (this.state === 'paused') this.resume();
+      }
+    }
     if (this.state === 'match' || this.state === 'menu' || this.state === 'results') {
       // Sub-step large frames for stable physics.
       const steps = dt > 1 / 30 ? Math.ceil(dt / (1 / 30)) : 1;
@@ -124,6 +139,7 @@ export class App {
 
   private startAttract(): void {
     this.disposeMatch();
+    this.setViewCount(1);
     this.match = new Match(this, { mode: 'attract', playerChar: null, botCount: 6, difficulty: 'medium', koTarget: 999 });
     this.hud.show(false);
     input.gameplay = false;
@@ -140,12 +156,13 @@ export class App {
     this.lastCfg = cfg;
     this.disposeMatch();
     this.menus.hideAll();
+    this.setViewCount(cfg.mode === 'couch' ? 2 : 1);
     this.match = new Match(this, cfg);
     this.state = 'match';
     this.hud.show(true);
     input.gameplay = true;
     input.releaseAll();
-    if (!this.autotest) input.requestLock();
+    if (!this.autotest && !this.couch) input.requestLock();
     this.audio.setMusic('battle');
     this.updateOverlay();
   }
@@ -173,7 +190,7 @@ export class App {
     this.match.paused = false;
     input.gameplay = true;
     input.releaseAll();
-    input.requestLock();
+    if (!this.couch) input.requestLock();
     this.updateOverlay();
   }
 
@@ -219,7 +236,7 @@ export class App {
   }
 
   private updateOverlay(): void {
-    const show = !this.autotest && this.state === 'match' && !!this.match && !this.match.paused && !input.locked;
+    const show = !this.autotest && !this.couch && this.state === 'match' && !!this.match && !this.match.paused && !input.locked;
     this.overlay.classList.toggle('hidden', !show);
   }
 
@@ -263,11 +280,41 @@ export class App {
     else this.renderer.render(scene, camera);
   }
 
+  /** Draws several side-by-side views (couch split-screen), each through bloom when enabled. */
+  renderViews(scene: THREE.Scene, cameras: THREE.Camera[]): void {
+    if (cameras.length <= 1) {
+      if (cameras[0]) this.renderScene(scene, cameras[0]);
+      return;
+    }
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    const vw = w / cameras.length;
+    const r = this.renderer;
+    // The sun's shadow map doesn't depend on the view, so draw it once per frame.
+    const autoShadow = r.shadowMap.autoUpdate;
+    r.setScissorTest(true);
+    cameras.forEach((cam, i) => {
+      if (i > 0) r.shadowMap.autoUpdate = false;
+      r.setViewport(i * vw, 0, vw, h);
+      r.setScissor(i * vw, 0, vw, h);
+      this.renderScene(scene, cam);
+    });
+    r.shadowMap.autoUpdate = autoShadow;
+    r.setScissorTest(false);
+    r.setViewport(0, 0, w, h);
+  }
+
+  private setViewCount(n: number): void {
+    if (this.viewCount === n) return;
+    this.viewCount = n;
+    this.resize();
+  }
+
   private resize(): void {
     const w = window.innerWidth;
     const h = window.innerHeight;
     this.renderer.setSize(w, h, false);
-    this.post?.setSize(w, h, this.renderer.getPixelRatio());
+    this.post?.setSize(w / this.viewCount, h, this.renderer.getPixelRatio());
     this.canvas.style.width = `${w}px`;
     this.canvas.style.height = `${h}px`;
     this.match?.resize(w / Math.max(1, h));

@@ -16,6 +16,8 @@ interface Planned {
 
 const _v = new THREE.Vector3();
 const _w = new THREE.Vector3();
+/** Bots can still sense a vanished (Veil) enemy this close. */
+const SENSE_HIDDEN = 4.5;
 
 /** AI opponent. Thinks in neutral (spacing), offense (M1 + skills) and defense (block/counter/dodge). */
 export class BotController implements Controller {
@@ -72,7 +74,7 @@ export class BotController implements Controller {
 
     // ---- Target selection -------------------------------------------------
     this.retargetT -= dt;
-    if (this.retargetT <= 0 || !this.target || !this.target.alive) {
+    if (this.retargetT <= 0 || !this.target || !this.target.alive || (this.target.hidden && this.target.pos.distanceTo(f.pos) > SENSE_HIDDEN)) {
       this.retargetT = rand(1, 2);
       this.target = this.pickTarget(f);
     }
@@ -188,6 +190,7 @@ export class BotController implements Controller {
     let best: Fighter | null = null;
     let bestScore = Infinity;
     for (const e of f.enemies()) {
+      if (e.hidden && e.pos.distanceTo(f.pos) > SENSE_HIDDEN) continue;
       const d = e.pos.distanceTo(f.pos);
       let score = d + e.health * 0.06;
       if (e === this.target) score -= 3;

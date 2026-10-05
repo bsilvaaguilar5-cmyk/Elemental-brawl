@@ -5,9 +5,10 @@ import { hexToCss, clamp } from '../core/math';
 import { settings } from '../core/settings';
 import { GLOBAL as G } from '../config/characters';
 import { ELEMENT_COLORS } from '../render/vfx';
-import type { Match } from '../game/match';
+import type { Match, HudView } from '../game/match';
 import type { Fighter } from '../combat/fighter';
 import type { StatusId } from '../combat/types';
+import type { KeyLabels } from '../core/sources';
 import { TrainingMode } from '../game/modes';
 
 interface Floater {
@@ -17,6 +18,7 @@ interface Floater {
   life: number;
   max: number;
   active: boolean;
+  view: number;
 }
 
 interface Plate {
@@ -26,9 +28,11 @@ interface Plate {
   st: HTMLDivElement;
   lastStatus: string;
   lag01: number;
+  fighter: number;
 }
 
 const _v = new THREE.Vector3();
+const FLOATERS_PER_VIEW = 48;
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, parent?: HTMLElement, html?: string): HTMLElementTagNameMap[K] {
   const e = document.createElement(tag);
@@ -38,85 +42,51 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, parent?:
   return e;
 }
 
-export class Hud {
+type Projector = (p: THREE.Vector3) => { x: number; y: number; visible: boolean };
+
+/** One local player's panel, ability bar, reticle and messages (one per split-screen view). */
+class LocalHud {
   readonly root: HTMLDivElement;
-  private match: Match | null = null;
-  private floaters: Floater[] = [];
-  private floatLayer: HTMLDivElement;
-  private plateLayer: HTMLDivElement;
-  private plates = new Map<number, Plate>();
+  private vignette: HTMLDivElement;
+  private crosshair: HTMLDivElement;
+  private reticle: HTMLDivElement;
   private playerPanel: HTMLDivElement;
   private skillBar: HTMLDivElement;
-  private feed: HTMLDivElement;
-  private board: HTMLDivElement;
-  private bannerEl: HTMLDivElement;
-  private ultEl: HTMLDivElement;
-  private flashEl: HTMLDivElement;
   private comboEl: HTMLDivElement;
-  private reticle: HTMLDivElement;
-  private crosshair: HTMLDivElement;
   private centerMsg: HTMLDivElement;
-  private trainingEl: HTMLDivElement;
-  private fpsEl: HTMLDivElement;
-  private vignette: HTMLDivElement;
   private refs: Record<string, HTMLElement> = {};
   private slots: { root: HTMLDivElement; cd: HTMLDivElement; txt: HTMLSpanElement; slot: string; img: HTMLImageElement }[] = [];
   private hpLag = 1;
-  private boardT = 0;
-  private bannerT = 0;
-  private fpsAcc = 0;
-  private fpsN = 0;
   private lastStatusKey = '';
+  fighter: Fighter | null = null;
+  keys: KeyLabels | null = null;
 
-  constructor(parent: HTMLElement) {
-    this.root = el('div', 'hud hidden', parent);
+  constructor(parent: HTMLElement, readonly index: number) {
+    this.root = el('div', `hud-local v${index}`, parent);
     this.vignette = el('div', 'hud-vignette', this.root);
-    this.plateLayer = el('div', 'hud-plates', this.root);
-    this.floatLayer = el('div', 'hud-floats', this.root);
     this.crosshair = el('div', 'hud-crosshair', this.root);
     this.reticle = el('div', 'hud-reticle hidden', this.root);
     this.playerPanel = el('div', 'hud-player', this.root);
     this.skillBar = el('div', 'hud-skills', this.root);
-    this.feed = el('div', 'hud-feed', this.root);
-    this.board = el('div', 'hud-board', this.root);
-    this.bannerEl = el('div', 'hud-banner', this.root);
-    this.ultEl = el('div', 'hud-ult', this.root);
-    this.flashEl = el('div', 'hud-flash', this.root);
     this.comboEl = el('div', 'hud-combo', this.root);
     this.centerMsg = el('div', 'hud-center', this.root);
-    this.trainingEl = el('div', 'hud-training hidden', this.root);
-    this.fpsEl = el('div', 'hud-fps hidden', this.root);
-    for (let i = 0; i < 48; i++) {
-      const d = el('div', 'floater', this.floatLayer);
-      d.style.display = 'none';
-      this.floaters.push({ el: d, pos: new THREE.Vector3(), vy: 0, life: 0, max: 1, active: false });
-    }
   }
 
-  // ------------------------------------------------------------------------
-  attach(m: Match): void {
-    this.match = m;
-    this.feed.innerHTML = '';
-    this.plateLayer.innerHTML = '';
-    this.plates.clear();
-    this.comboEl.innerHTML = '';
-    this.bannerEl.className = 'hud-banner';
-    this.centerMsg.textContent = '';
-    for (const f of this.floaters) {
-      f.active = false;
-      f.el.style.display = 'none';
-    }
-    const attract = m.cfg.mode === 'attract';
-    this.root.classList.toggle('attract', attract);
-    this.trainingEl.classList.toggle('hidden', m.cfg.mode !== 'training');
+  reset(): void {
+    this.fighter = null;
+    this.keys = null;
     this.playerPanel.innerHTML = '';
     this.skillBar.innerHTML = '';
+    this.comboEl.innerHTML = '';
+    this.centerMsg.textContent = '';
     this.slots = [];
     this.hpLag = 1;
+    this.lastStatusKey = '';
   }
 
-  /** Builds the player panel once the player fighter exists. */
-  private buildPlayer(p: Fighter): void {
+  build(p: Fighter, keys: KeyLabels, tag: string | null): void {
+    this.fighter = p;
+    this.keys = keys;
     const d = p.def;
     const ec = ELEMENT_COLORS[d.element];
     this.playerPanel.innerHTML = '';
@@ -124,6 +94,7 @@ export class Hud {
     this.playerPanel.style.setProperty('--el-light', hexToCss(ec.light));
     const port = el('div', 'hp-portrait', this.playerPanel);
     el('img', '', port).src = elementIcon(d.element, 128);
+    if (tag) el('div', `hp-tag p${this.index + 1}`, port, tag);
     const main = el('div', 'hp-main', this.playerPanel);
     el('div', 'hp-name', main, `${d.name.toUpperCase()} <span>${d.title.toUpperCase()}</span>`);
     const hp = el('div', 'bar health', main);
@@ -138,7 +109,7 @@ export class Hud {
     this.refs.statuses = el('div', 'statuses', main);
 
     this.skillBar.innerHTML = '';
-    this.refs.pips = el('div', 'm1pips', this.skillBar, '<i></i><i></i><i></i><i></i><b>M1</b>');
+    this.refs.pips = el('div', 'm1pips', this.skillBar, `<i></i><i></i><i></i><i></i><b>M1${keys.m1 !== 'LMB' ? ` · ${keys.m1}` : ''}</b>`);
     const row = el('div', 'slots', this.skillBar);
     const mk = (slot: string, key: string, name: string, img: string, typeColor: string, wide = false) => {
       const s = el('div', `slot${wide ? ' wide' : ''}`, row);
@@ -146,173 +117,21 @@ export class Hud {
       const im = el('img', '', s);
       im.src = img;
       const cd = el('div', 'cd', s);
-      el('span', 'key', s, key);
+      el('span', `key${key.length > 1 ? ' long' : ''}`, s, key);
       const txt = el('span', 'cdtext', s);
       el('span', 'sname', s, name);
       this.slots.push({ root: s, cd, txt, slot, img: im });
     };
-    mk('dash', 'Q', 'Dash', abilityIcon(d, 'dash'), '#ffffff');
-    d.skills.forEach((s, i) => mk(`skill${i + 1}`, String(i + 1), s.name, abilityIcon(d, `skill${i + 1}` as 'skill1'), TYPE_COLORS[s.type]));
-    mk('special', 'R', d.special.name, abilityIcon(d, 'special'), '#ffe066');
-    mk('awaken', 'G', 'Awaken', abilityIcon(d, 'awaken'), hexToCss(ec.light), true);
+    mk('dash', keys.dash, 'Dash', abilityIcon(d, 'dash'), '#ffffff');
+    d.skills.forEach((s, i) => mk(`skill${i + 1}`, keys[`skill${i + 1}` as 'skill1'], s.name, abilityIcon(d, `skill${i + 1}` as 'skill1'), TYPE_COLORS[s.type]));
+    mk('special', keys.special, d.special.name, abilityIcon(d, 'special'), '#ffe066');
+    mk('awaken', keys.awaken, 'Awaken', abilityIcon(d, 'awaken'), hexToCss(ec.light), true);
   }
 
-  detach(): void {
-    this.match = null;
-    this.root.classList.add('hidden');
-  }
-
-  show(on: boolean): void {
-    this.root.classList.toggle('hidden', !on);
-  }
-
-  // ------------------------------------------------------------------------
-  private project(p: THREE.Vector3): { x: number; y: number; visible: boolean } {
-    const m = this.match!;
-    _v.copy(p).project(m.camRig.camera);
-    const w = this.root.clientWidth || window.innerWidth;
-    const h = this.root.clientHeight || window.innerHeight;
-    return { x: (_v.x * 0.5 + 0.5) * w, y: (-_v.y * 0.5 + 0.5) * h, visible: _v.z < 1 && _v.z > -1 };
-  }
-
-  private spawnFloat(html: string, cls: string, pos: THREE.Vector3, life: number, vy: number, color?: string): void {
-    let f = this.floaters.find((x) => !x.active);
-    if (!f) f = this.floaters.reduce((a, b) => (a.life < b.life ? a : b));
-    f.active = true;
-    f.pos.copy(pos);
-    f.vy = vy;
-    f.life = life;
-    f.max = life;
-    f.el.className = `floater ${cls}`;
-    f.el.innerHTML = html;
-    f.el.style.color = color ?? '';
-    f.el.style.display = 'block';
-    // restart CSS animation
-    void f.el.offsetWidth;
-    f.el.classList.add('pop');
-  }
-
-  damageNumber(target: Fighter, amount: number, color: number, heavy: boolean): void {
-    if (!this.match || amount <= 0) return;
-    const p = target.pos.clone();
-    p.y += 1.3 + Math.random() * 0.3;
-    p.x += (Math.random() - 0.5) * 0.6;
-    p.z += (Math.random() - 0.5) * 0.6;
-    const txt = amount < 10 ? amount.toFixed(1).replace(/\.0$/, '') : Math.round(amount).toString();
-    this.spawnFloat(txt, heavy ? 'dmg heavy' : 'dmg', p, heavy ? 0.9 : 0.7, 1.6, hexToCss(color));
-  }
-
-  popup(text: string, pos: THREE.Vector3, color: number, size: 'small' | 'big' | 'huge'): void {
-    if (!this.match) return;
-    const p = pos.clone();
-    p.y += size === 'small' ? 1.6 : 2.0;
-    this.spawnFloat(text, `pop-${size}`, p, size === 'huge' ? 1.1 : size === 'big' ? 1.0 : 0.8, 0.9, hexToCss(color));
-  }
-
-  reaction(label: string, target: Fighter, color: number): void {
-    const p = target.pos.clone();
-    p.y += 2.3;
-    this.spawnFloat(label, 'reaction', p, 1.3, 0.6, hexToCss(color));
-  }
-
-  statusPopup(f: Fighter, id: StatusId): void {
-    if (!this.match) return;
-    const info = STATUS_INFO[id];
-    this.spawnFloat(`<img src="${statusIcon(id, 32)}"/>${info.label.toUpperCase()}`, 'status', f.pos.clone().setY(f.pos.y + 1.0), 0.8, 1.0, hexToCss(info.color));
-  }
-
-  killFeed(killer: Fighter | null, victim: Fighter, cause: string): void {
-    const row = el('div', 'feed-row', this.feed);
-    const name = (f: Fighter) => `<b style="color:${hexToCss(f.color)}">${f.isPlayer ? 'You' : f.name}</b>`;
-    const icon = `<img src="${elementIcon((killer ?? victim).def.element, 32)}"/>`;
-    row.innerHTML = killer && killer !== victim ? `${name(killer)} ${icon} ${name(victim)} <small>${cause}</small>` : `${name(victim)} <small>${cause === 'Ring Out' ? 'fell off' : cause}</small>`;
-    if (killer?.isPlayer || victim.isPlayer) row.classList.add('me');
-    while (this.feed.children.length > 5) this.feed.removeChild(this.feed.firstChild!);
-    setTimeout(() => row.classList.add('fade'), 6000);
-    setTimeout(() => row.remove(), 7000);
-  }
-
-  banner(text: string, color: number, duration: number): void {
-    this.bannerEl.textContent = text;
-    this.bannerEl.style.color = hexToCss(color);
-    this.bannerEl.className = 'hud-banner';
-    void this.bannerEl.offsetWidth;
-    this.bannerEl.className = 'hud-banner show';
-    this.bannerT = duration;
-  }
-
-  flash(color: number, intensity: number): void {
-    this.flashEl.style.background = hexToCss(color);
-    this.flashEl.style.transition = 'none';
-    this.flashEl.style.opacity = String(intensity);
-    void this.flashEl.offsetWidth;
-    this.flashEl.style.transition = 'opacity 0.45s ease-out';
-    this.flashEl.style.opacity = '0';
-  }
-
-  awakenBanner(f: Fighter): void {
-    const ec = ELEMENT_COLORS[f.def.element];
-    this.sideBanner(f, `${f.isPlayer ? 'YOU' : f.name.toUpperCase()} AWAKENED`, f.def.awakening.name.toUpperCase(), ec.light);
-  }
-
-  ultimateBanner(f: Fighter, name: string): void {
-    const ec = ELEMENT_COLORS[f.def.element];
-    this.sideBanner(f, f.isPlayer ? 'ULTIMATE' : `${f.name.toUpperCase()} · ULTIMATE`, name.toUpperCase(), ec.main);
-  }
-
-  private sideBanner(f: Fighter, small: string, big: string, color: number): void {
-    if (!f.isPlayer && f.pos.distanceTo(this.match?.cameraFocus() ?? f.pos) > 22) return;
-    this.ultEl.innerHTML = `<img src="${elementIcon(f.def.element, 96)}"/><div><small>${small}</small><b>${big}</b></div>`;
-    this.ultEl.style.setProperty('--c', hexToCss(color));
-    this.ultEl.className = 'hud-ult';
-    void this.ultEl.offsetWidth;
-    this.ultEl.className = 'hud-ult show';
-  }
-
-  // ------------------------------------------------------------------------
-  update(dt: number): void {
-    const m = this.match;
-    if (!m) return;
-    const attract = m.cfg.mode === 'attract';
-    // FPS
-    this.fpsEl.classList.toggle('hidden', !settings.get('showFps'));
-    this.fpsAcc += dt;
-    this.fpsN++;
-    if (this.fpsAcc >= 0.5) {
-      this.fpsEl.textContent = `${Math.round(this.fpsN / this.fpsAcc)} FPS`;
-      this.fpsAcc = 0;
-      this.fpsN = 0;
-    }
-    // Floaters
-    for (const f of this.floaters) {
-      if (!f.active) continue;
-      f.life -= dt;
-      if (f.life <= 0) {
-        f.active = false;
-        f.el.style.display = 'none';
-        continue;
-      }
-      f.pos.y += f.vy * dt;
-      f.vy *= Math.exp(-dt * 2);
-      const s = this.project(f.pos);
-      if (!s.visible) {
-        f.el.style.visibility = 'hidden';
-        continue;
-      }
-      f.el.style.visibility = 'visible';
-      f.el.style.transform = `translate(${s.x}px, ${s.y}px) translate(-50%, -50%)`;
-      f.el.style.opacity = String(clamp(f.life / (f.max * 0.35), 0, 1));
-    }
-    if (this.bannerT > 0) {
-      this.bannerT -= dt;
-      if (this.bannerT <= 0) this.bannerEl.className = 'hud-banner hide';
-    }
-    this.updatePlates();
-    if (attract) return;
-
-    const p = m.player;
-    if (!p) return;
-    if (!this.slots.length) this.buildPlayer(p);
+  update(dt: number, m: Match, lock: Fighter | null, project: Projector): void {
+    const p = this.fighter;
+    const keys = this.keys;
+    if (!p || !keys) return;
     // Health
     const hp = clamp(p.health / p.maxHealth, 0, 1);
     this.hpLag = Math.max(hp, this.hpLag - dt * 0.35);
@@ -326,12 +145,12 @@ export class Hud {
     const ml = this.refs.meterLabel;
     if (p.awakened) {
       mf.style.width = `${(p.awakenTime / G.awakening.duration) * 100}%`;
-      ml.textContent = `${p.def.awakening.name.toUpperCase()} ${Math.ceil(p.awakenTime)}s${p.ultimateUsed ? '' : ' · G: ULTIMATE'}`;
+      ml.textContent = `${p.def.awakening.name.toUpperCase()} ${Math.ceil(p.awakenTime)}s${p.ultimateUsed ? '' : ` · ${keys.awaken}: ULTIMATE`}`;
       this.playerPanel.classList.add('awakened');
       this.playerPanel.classList.remove('ready');
     } else {
       mf.style.width = `${p.meter}%`;
-      ml.textContent = p.meter >= 100 ? 'PRESS G TO AWAKEN' : `AWAKENING ${Math.floor(p.meter)}%`;
+      ml.textContent = p.meter >= 100 ? `PRESS ${keys.awaken} TO AWAKEN` : `AWAKENING ${Math.floor(p.meter)}%`;
       this.playerPanel.classList.toggle('ready', p.meter >= 100);
       this.playerPanel.classList.remove('awakened');
     }
@@ -372,11 +191,12 @@ export class Hud {
     // Recover availability
     if (p.state === 'ragdoll') {
       const rc = p.cooldown('recover');
-      this.centerMsg.innerHTML = rc <= 0 ? '<b>Q</b> + hold <b>M1</b> to RECOVER' : `Recover ready in ${rc.toFixed(1)}s`;
+      const m1 = keys.m1 === 'LMB' ? 'M1' : keys.m1;
+      this.centerMsg.innerHTML = rc <= 0 ? `<b>${keys.dash}</b> + hold <b>${m1}</b> to RECOVER` : `Recover ready in ${rc.toFixed(1)}s`;
       this.centerMsg.className = 'hud-center recover';
     } else if (!p.alive) {
       const t = Math.max(0, p.respawnTimer);
-      this.centerMsg.textContent = m.cfg.mode === 'duel' ? '' : `Respawning in ${Math.ceil(t)}`;
+      this.centerMsg.textContent = m.cfg.mode === 'duel' || m.cfg.mode === 'couch' ? '' : `Respawning in ${Math.ceil(t)}`;
       this.centerMsg.className = 'hud-center dead';
     } else {
       this.centerMsg.textContent = '';
@@ -387,9 +207,8 @@ export class Hud {
       this.comboEl.classList.add('show');
     } else this.comboEl.classList.remove('show');
     // Lock reticle
-    const lt = m.lockTarget;
-    if (lt && lt.alive) {
-      const s = this.project(lt.chest());
+    if (lock && lock.alive && !lock.hidden) {
+      const s = project(lock.chest());
       this.reticle.classList.toggle('hidden', !s.visible);
       this.reticle.style.transform = `translate(${s.x}px, ${s.y}px) translate(-50%, -50%)`;
       this.crosshair.classList.add('hidden');
@@ -399,13 +218,258 @@ export class Hud {
     }
     // Low health vignette
     this.vignette.style.opacity = String(hp < 0.3 && p.alive ? 0.55 + Math.sin(m.time * 6) * 0.15 : 0);
+  }
+}
+
+export class Hud {
+  readonly root: HTMLDivElement;
+  private match: Match | null = null;
+  private floaters: Floater[] = [];
+  private floatLayer: HTMLDivElement;
+  private plateLayer: HTMLDivElement;
+  private plates = new Map<string, Plate>();
+  private locals: LocalHud[] = [];
+  private views: HudView[] = [];
+  private divider: HTMLDivElement;
+  private feed: HTMLDivElement;
+  private board: HTMLDivElement;
+  private bannerEl: HTMLDivElement;
+  private ultEl: HTMLDivElement;
+  private flashEl: HTMLDivElement;
+  private trainingEl: HTMLDivElement;
+  private fpsEl: HTMLDivElement;
+  private boardT = 0;
+  private bannerT = 0;
+  private fpsAcc = 0;
+  private fpsN = 0;
+
+  constructor(parent: HTMLElement) {
+    this.root = el('div', 'hud hidden', parent);
+    this.plateLayer = el('div', 'hud-plates', this.root);
+    this.floatLayer = el('div', 'hud-floats', this.root);
+    this.locals = [new LocalHud(this.root, 0), new LocalHud(this.root, 1)];
+    this.divider = el('div', 'hud-divider', this.root);
+    this.feed = el('div', 'hud-feed', this.root);
+    this.board = el('div', 'hud-board', this.root);
+    this.bannerEl = el('div', 'hud-banner', this.root);
+    this.ultEl = el('div', 'hud-ult', this.root);
+    this.flashEl = el('div', 'hud-flash', this.root);
+    this.trainingEl = el('div', 'hud-training hidden', this.root);
+    this.fpsEl = el('div', 'hud-fps hidden', this.root);
+    for (let i = 0; i < FLOATERS_PER_VIEW * 2; i++) {
+      const d = el('div', 'floater', this.floatLayer);
+      d.style.display = 'none';
+      this.floaters.push({ el: d, pos: new THREE.Vector3(), vy: 0, life: 0, max: 1, active: false, view: 0 });
+    }
+  }
+
+  // ------------------------------------------------------------------------
+  attach(m: Match): void {
+    this.match = m;
+    this.feed.innerHTML = '';
+    this.plateLayer.innerHTML = '';
+    this.plates.clear();
+    this.bannerEl.className = 'hud-banner';
+    for (const f of this.floaters) {
+      f.active = false;
+      f.el.style.display = 'none';
+    }
+    const attract = m.cfg.mode === 'attract';
+    this.root.classList.toggle('attract', attract);
+    this.root.classList.remove('split');
+    this.trainingEl.classList.toggle('hidden', m.cfg.mode !== 'training');
+    for (const l of this.locals) l.reset();
+    this.views = [];
+  }
+
+  detach(): void {
+    this.match = null;
+    this.root.classList.add('hidden');
+  }
+
+  show(on: boolean): void {
+    this.root.classList.toggle('hidden', !on);
+  }
+
+  // ------------------------------------------------------------------------
+  private size(): { w: number; h: number } {
+    return { w: this.root.clientWidth || window.innerWidth, h: this.root.clientHeight || window.innerHeight };
+  }
+
+  private project(p: THREE.Vector3, vi = 0): { x: number; y: number; visible: boolean } {
+    const view = this.views[vi] ?? this.views[0];
+    const { w, h } = this.size();
+    if (!view) return { x: 0, y: 0, visible: false };
+    _v.copy(p).project(view.camera);
+    const inside = view.w >= 1 || Math.abs(_v.x) <= 1.02;
+    return { x: (view.x0 + (_v.x * 0.5 + 0.5) * view.w) * w, y: (-_v.y * 0.5 + 0.5) * h, visible: _v.z < 1 && _v.z > -1 && inside };
+  }
+
+  private spawnFloat(html: string, cls: string, pos: THREE.Vector3, life: number, vy: number, color?: string): void {
+    const n = Math.max(1, this.views.length);
+    for (let vi = 0; vi < n; vi++) {
+      let f = this.floaters.find((x) => !x.active);
+      if (!f) f = this.floaters.reduce((a, b) => (a.life < b.life ? a : b));
+      f.active = true;
+      f.view = vi;
+      f.pos.copy(pos);
+      f.vy = vy;
+      f.life = life;
+      f.max = life;
+      f.el.className = `floater ${cls}`;
+      f.el.innerHTML = html;
+      f.el.style.color = color ?? '';
+      f.el.style.display = 'block';
+      // restart CSS animation
+      void f.el.offsetWidth;
+      f.el.classList.add('pop');
+    }
+  }
+
+  damageNumber(target: Fighter, amount: number, color: number, heavy: boolean): void {
+    if (!this.match || amount <= 0) return;
+    const p = target.pos.clone();
+    p.y += 1.3 + Math.random() * 0.3;
+    p.x += (Math.random() - 0.5) * 0.6;
+    p.z += (Math.random() - 0.5) * 0.6;
+    const txt = amount < 10 ? amount.toFixed(1).replace(/\.0$/, '') : Math.round(amount).toString();
+    this.spawnFloat(txt, heavy ? 'dmg heavy' : 'dmg', p, heavy ? 0.9 : 0.7, 1.6, hexToCss(color));
+  }
+
+  popup(text: string, pos: THREE.Vector3, color: number, size: 'small' | 'big' | 'huge'): void {
+    if (!this.match) return;
+    const p = pos.clone();
+    p.y += size === 'small' ? 1.6 : 2.0;
+    this.spawnFloat(text, `pop-${size}`, p, size === 'huge' ? 1.1 : size === 'big' ? 1.0 : 0.8, 0.9, hexToCss(color));
+  }
+
+  reaction(label: string, target: Fighter, color: number): void {
+    const p = target.pos.clone();
+    p.y += 2.3;
+    this.spawnFloat(label, 'reaction', p, 1.3, 0.6, hexToCss(color));
+  }
+
+  statusPopup(f: Fighter, id: StatusId): void {
+    if (!this.match) return;
+    const info = STATUS_INFO[id];
+    this.spawnFloat(`<img src="${statusIcon(id, 32)}"/>${info.label.toUpperCase()}`, 'status', f.pos.clone().setY(f.pos.y + 1.0), 0.8, 1.0, hexToCss(info.color));
+  }
+
+  private nameOf(f: Fighter): string {
+    const couch = this.match?.cfg.mode === 'couch';
+    return f.isPlayer && !couch ? 'You' : f.name;
+  }
+
+  killFeed(killer: Fighter | null, victim: Fighter, cause: string): void {
+    const row = el('div', 'feed-row', this.feed);
+    const name = (f: Fighter) => `<b style="color:${hexToCss(f.color)}">${this.nameOf(f)}</b>`;
+    const icon = `<img src="${elementIcon((killer ?? victim).def.element, 32)}"/>`;
+    row.innerHTML = killer && killer !== victim ? `${name(killer)} ${icon} ${name(victim)} <small>${cause}</small>` : `${name(victim)} <small>${cause === 'Ring Out' ? 'fell off' : cause}</small>`;
+    if (killer?.isPlayer || victim.isPlayer) row.classList.add('me');
+    while (this.feed.children.length > 5) this.feed.removeChild(this.feed.firstChild!);
+    setTimeout(() => row.classList.add('fade'), 6000);
+    setTimeout(() => row.remove(), 7000);
+  }
+
+  banner(text: string, color: number, duration: number): void {
+    this.bannerEl.textContent = text;
+    this.bannerEl.style.color = hexToCss(color);
+    this.bannerEl.className = 'hud-banner';
+    void this.bannerEl.offsetWidth;
+    this.bannerEl.className = 'hud-banner show';
+    this.bannerT = duration;
+  }
+
+  flash(color: number, intensity: number): void {
+    if (this.views.length > 1) intensity *= 0.6;
+    this.flashEl.style.background = hexToCss(color);
+    this.flashEl.style.transition = 'none';
+    this.flashEl.style.opacity = String(intensity);
+    void this.flashEl.offsetWidth;
+    this.flashEl.style.transition = 'opacity 0.45s ease-out';
+    this.flashEl.style.opacity = '0';
+  }
+
+  awakenBanner(f: Fighter): void {
+    const ec = ELEMENT_COLORS[f.def.element];
+    const couch = this.match?.cfg.mode === 'couch';
+    this.sideBanner(f, `${f.isPlayer && !couch ? 'YOU' : f.name.toUpperCase()} AWAKENED`, f.def.awakening.name.toUpperCase(), ec.light);
+  }
+
+  ultimateBanner(f: Fighter, name: string): void {
+    const ec = ELEMENT_COLORS[f.def.element];
+    const couch = this.match?.cfg.mode === 'couch';
+    this.sideBanner(f, f.isPlayer && !couch ? 'ULTIMATE' : `${f.name.toUpperCase()} · ULTIMATE`, name.toUpperCase(), ec.main);
+  }
+
+  private sideBanner(f: Fighter, small: string, big: string, color: number): void {
+    if (!f.isPlayer && f.pos.distanceTo(this.match?.cameraFocus() ?? f.pos) > 22) return;
+    this.ultEl.innerHTML = `<img src="${elementIcon(f.def.element, 96)}"/><div><small>${small}</small><b>${big}</b></div>`;
+    this.ultEl.style.setProperty('--c', hexToCss(color));
+    this.ultEl.className = 'hud-ult';
+    void this.ultEl.offsetWidth;
+    this.ultEl.className = 'hud-ult show';
+  }
+
+  // ------------------------------------------------------------------------
+  update(dt: number): void {
+    const m = this.match;
+    if (!m) return;
+    this.views = m.hudViews();
+    const split = this.views.length > 1;
+    this.root.classList.toggle('split', split);
+    const attract = m.cfg.mode === 'attract';
+    // FPS
+    this.fpsEl.classList.toggle('hidden', !settings.get('showFps'));
+    this.fpsAcc += dt;
+    this.fpsN++;
+    if (this.fpsAcc >= 0.5) {
+      this.fpsEl.textContent = `${Math.round(this.fpsN / this.fpsAcc)} FPS`;
+      this.fpsAcc = 0;
+      this.fpsN = 0;
+    }
+    // Floaters
+    for (const f of this.floaters) {
+      if (!f.active) continue;
+      f.life -= dt;
+      if (f.life <= 0) {
+        f.active = false;
+        f.el.style.display = 'none';
+        continue;
+      }
+      f.pos.y += f.vy * dt;
+      f.vy *= Math.exp(-dt * 2);
+      const s = this.project(f.pos, f.view);
+      if (!s.visible) {
+        f.el.style.visibility = 'hidden';
+        continue;
+      }
+      f.el.style.visibility = 'visible';
+      f.el.style.transform = `translate(${s.x}px, ${s.y}px) translate(-50%, -50%)`;
+      f.el.style.opacity = String(clamp(f.life / (f.max * 0.35), 0, 1));
+    }
+    if (this.bannerT > 0) {
+      this.bannerT -= dt;
+      if (this.bannerT <= 0) this.bannerEl.className = 'hud-banner hide';
+    }
+    this.updatePlates();
+    if (attract) return;
+
+    // Per-player panels
+    this.views.forEach((v, i) => {
+      const L = this.locals[i];
+      if (!v.fighter || !v.keys) return;
+      if (L.fighter !== v.fighter) L.build(v.fighter, v.keys, split ? `P${i + 1}` : null);
+      L.update(dt, m, v.lock, (p) => this.project(p, i));
+    });
+    for (let i = this.views.length; i < this.locals.length; i++) if (this.locals[i].fighter) this.locals[i].reset();
     // Scoreboard
     this.boardT -= dt;
     if (this.boardT <= 0) {
       this.boardT = 0.25;
       const info = m.mode.hud();
       this.board.innerHTML = info.title ? `<div class="title">${info.title}</div>` + info.lines.map((l) => `<div class="line${l.highlight ? ' me' : ''}" style="color:${l.color !== undefined ? hexToCss(l.color) : '#fff'}">${l.text}</div>`).join('') : '';
-      if (m.mode instanceof TrainingMode) this.updateTraining(m.mode, p);
+      if (m.mode instanceof TrainingMode && m.player) this.updateTraining(m.mode, m.player);
     }
   }
 
@@ -428,48 +492,54 @@ export class Hud {
 
   private updatePlates(): void {
     const m = this.match!;
-    const focus = m.cameraFocus();
-    for (const f of m.fighters) {
-      if (f.isPlayer) continue;
-      let pl = this.plates.get(f.id);
-      if (!pl) {
-        const root = el('div', 'plate', this.plateLayer);
-        el('div', 'pname', root, f.name).style.color = hexToCss(f.color);
-        const bar = el('div', 'pbar', root);
-        const lag = el('div', 'lag', bar);
-        const fill = el('div', 'fill', bar);
-        const st = el('div', 'pst', root);
-        pl = { el: root, fill, lag, st, lastStatus: '', lag01: 1 };
-        this.plates.set(f.id, pl);
+    const views = this.views.length ? this.views : [{ camera: m.camRig.camera, x0: 0, w: 1, fighter: m.player, keys: null, lock: m.lockTarget }];
+    const seen = new Set<string>();
+    views.forEach((view, vi) => {
+      const focus = view.fighter?.pos ?? m.cameraFocus();
+      for (const f of m.fighters) {
+        if (f === view.fighter || (views.length === 1 && f.isPlayer)) continue;
+        const id = `${vi}:${f.id}`;
+        seen.add(id);
+        let pl = this.plates.get(id);
+        if (!pl) {
+          const root = el('div', 'plate', this.plateLayer);
+          el('div', 'pname', root, f.name).style.color = hexToCss(f.color);
+          const bar = el('div', 'pbar', root);
+          const lag = el('div', 'lag', bar);
+          const fill = el('div', 'fill', bar);
+          const st = el('div', 'pst', root);
+          pl = { el: root, fill, lag, st, lastStatus: '', lag01: 1, fighter: f.id };
+          this.plates.set(id, pl);
+        }
+        const visible = f.alive && f.visual.visible && !f.hidden;
+        if (!visible) {
+          pl.el.style.display = 'none';
+          continue;
+        }
+        const s = this.project(_v.copy(f.pos).setY(f.pos.y + 1.55), vi);
+        const d = f.pos.distanceTo(focus);
+        if (!s.visible || d > 45) {
+          pl.el.style.display = 'none';
+          continue;
+        }
+        pl.el.style.display = 'block';
+        const sc = clamp(1.25 - d / 40, 0.55, 1) * (views.length > 1 ? 0.85 : 1);
+        pl.el.style.transform = `translate(${s.x}px, ${s.y}px) translate(-50%, -100%) scale(${sc})`;
+        const hp = clamp(f.health / f.maxHealth, 0, 1);
+        pl.lag01 = Math.max(hp, pl.lag01 - 0.006);
+        pl.fill.style.width = `${hp * 100}%`;
+        pl.lag.style.width = `${pl.lag01 * 100}%`;
+        pl.el.classList.toggle('awakened', f.awakened);
+        pl.el.classList.toggle('locked', view.lock === f);
+        const key = [...f.statuses.keys()].join(',');
+        if (key !== pl.lastStatus) {
+          pl.lastStatus = key;
+          pl.st.innerHTML = [...f.statuses.keys()].map((st) => `<img src="${statusIcon(st, 24)}"/>`).join('');
+        }
       }
-      const visible = f.alive && f.visual.visible;
-      if (!visible) {
-        pl.el.style.display = 'none';
-        continue;
-      }
-      const s = this.project(_v.copy(f.pos).setY(f.pos.y + 1.55));
-      const d = f.pos.distanceTo(focus);
-      if (!s.visible || d > 45) {
-        pl.el.style.display = 'none';
-        continue;
-      }
-      pl.el.style.display = 'block';
-      const sc = clamp(1.25 - d / 40, 0.55, 1);
-      pl.el.style.transform = `translate(${s.x}px, ${s.y}px) translate(-50%, -100%) scale(${sc})`;
-      const hp = clamp(f.health / f.maxHealth, 0, 1);
-      pl.lag01 = Math.max(hp, pl.lag01 - 0.006);
-      pl.fill.style.width = `${hp * 100}%`;
-      pl.lag.style.width = `${pl.lag01 * 100}%`;
-      pl.el.classList.toggle('awakened', f.awakened);
-      pl.el.classList.toggle('locked', m.lockTarget === f);
-      const key = [...f.statuses.keys()].join(',');
-      if (key !== pl.lastStatus) {
-        pl.lastStatus = key;
-        pl.st.innerHTML = [...f.statuses.keys()].map((st) => `<img src="${statusIcon(st, 24)}"/>`).join('');
-      }
-    }
+    });
     for (const [id, pl] of this.plates) {
-      if (!m.fighters.some((f) => f.id === id)) {
+      if (!seen.has(id)) {
         pl.el.remove();
         this.plates.delete(id);
       }

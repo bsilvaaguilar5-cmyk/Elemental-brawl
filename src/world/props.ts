@@ -241,10 +241,10 @@ export class PropManager {
     }
     // Inner planters
     for (let i = 0; i < 4; i++) add('planter', planterModel(), (i * Math.PI) / 2, 9);
-    // Low walls along the edge (with gaps for ring-outs)
+    // Low walls near the edge, tucked inside the dome
     for (let g = 0; g < 4; g++) {
       const base = (g * Math.PI) / 2;
-      for (let k = -1; k <= 1; k++) add('wall', wallModel(), base + k * 0.115, ARENA_RADIUS - 1.2);
+      for (let k = -1; k <= 1; k++) add('wall', wallModel(), base + k * 0.125, ARENA_RADIUS - 2.8);
     }
     // Lanterns
     for (let i = 0; i < 8; i++) add('lantern', lanternModel(), (i * TAU) / 8 + Math.PI / 4 + 0.32, 24.5);
@@ -328,7 +328,7 @@ export class PropManager {
           .setDensity(1.5)
           .setFriction(0.8)
           .setRestitution(0.2)
-          .setCollisionGroups(groups(GROUP.CHUNK, GROUP.ARENA | GROUP.CHUNK)),
+          .setCollisionGroups(groups(GROUP.CHUNK, GROUP.ARENA | GROUP.CHUNK | GROUP.DOME)),
         body,
       );
       const color = new THREE.Color(prop.model.colors[i % prop.model.colors.length]);

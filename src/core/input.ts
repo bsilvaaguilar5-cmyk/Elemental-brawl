@@ -25,7 +25,7 @@ const KEY_ACTIONS: Record<string, Action> = {
   KeyE: 'm1', // trackpad-friendly alternative to left click
 };
 
-const PREVENT = new Set(['Tab', 'Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Backquote']);
+const PREVENT = new Set(['Tab', 'Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Backquote', 'Slash', 'Quote']);
 
 export class Input {
   private keys = new Set<string>();
@@ -36,6 +36,7 @@ export class Input {
   private lastWTap = -1000;
   private sprintLatched = false;
   private keyListeners: ((code: string, e: KeyboardEvent) => void)[] = [];
+  private pressListeners: ((code: string) => void)[] = [];
   private lockListeners: ((locked: boolean) => void)[] = [];
   canvas: HTMLCanvasElement | null = null;
   /** When false, gameplay presses are ignored (menus open). */
@@ -92,6 +93,11 @@ export class Input {
     this.keyListeners.push(fn);
   }
 
+  /** Fresh (non-repeat) key presses, for the couch keyboard layouts. */
+  onPress(fn: (code: string) => void): void {
+    this.pressListeners.push(fn);
+  }
+
   onLockChange(fn: (locked: boolean) => void): void {
     this.lockListeners.push(fn);
   }
@@ -103,6 +109,7 @@ export class Input {
     for (const fn of this.keyListeners) fn(e.code, e);
     if (e.repeat) return;
     this.keys.add(e.code);
+    for (const fn of this.pressListeners) fn(e.code);
     if (e.code === 'KeyW' || e.code === 'ArrowUp') {
       const now = performance.now();
       if (now - this.lastWTap < 300) this.sprintLatched = true;

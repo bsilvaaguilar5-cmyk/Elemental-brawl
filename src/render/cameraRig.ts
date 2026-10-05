@@ -20,6 +20,8 @@ export class CameraRig {
   height = 1.35;
   mode: 'follow' | 'orbit' = 'follow';
   shakeScale = 1;
+  /** Other rigs that share this rig's shake and FOV kicks (split-screen). */
+  readonly linked: CameraRig[] = [];
   private trauma = 0;
   private time = 0;
   private focus = new THREE.Vector3();
@@ -39,10 +41,12 @@ export class CameraRig {
 
   addTrauma(amount: number): void {
     this.trauma = clamp(this.trauma + amount, 0, 1);
+    for (const r of this.linked) r.addTrauma(amount);
   }
 
   kickFov(amount: number): void {
     this.fovKick = Math.max(this.fovKick, amount);
+    for (const r of this.linked) r.kickFov(amount);
   }
 
   look(dx: number, dy: number, sensitivity: number, invertY: boolean): void {

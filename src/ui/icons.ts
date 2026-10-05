@@ -105,6 +105,45 @@ export function drawElementGlyph(g: CanvasRenderingContext2D, el: ElementId, fil
       g.lineWidth = lw * 1.6;
       swirl();
       return;
+    case 'shadow': {
+      // Crescent moon with a small four-point star
+      g.arc(0, 0, 0.88, Math.PI * 0.35, Math.PI * 1.65, false);
+      g.arc(0.38, -0.08, 0.7, Math.PI * 1.45, Math.PI * 0.55, true);
+      g.closePath();
+      g.fill();
+      g.stroke();
+      g.beginPath();
+      const sx = 0.5;
+      const sy = -0.05;
+      g.moveTo(sx, sy - 0.36);
+      g.quadraticCurveTo(sx + 0.05, sy - 0.05, sx + 0.3, sy);
+      g.quadraticCurveTo(sx + 0.05, sy + 0.05, sx, sy + 0.36);
+      g.quadraticCurveTo(sx - 0.05, sy + 0.05, sx - 0.3, sy);
+      g.quadraticCurveTo(sx - 0.05, sy - 0.05, sx, sy - 0.36);
+      g.fill();
+      g.stroke();
+      return;
+    }
+    case 'nature': {
+      // Leaf with a center vein
+      g.moveTo(-0.62, 0.78);
+      g.bezierCurveTo(-0.95, -0.1, -0.2, -0.85, 0.82, -0.88);
+      g.bezierCurveTo(0.85, 0.15, 0.2, 0.85, -0.62, 0.78);
+      g.closePath();
+      g.fill();
+      g.stroke();
+      g.beginPath();
+      g.strokeStyle = stroke;
+      g.lineWidth = lw * 1.1;
+      g.moveTo(-0.85, 0.95);
+      g.quadraticCurveTo(0.0, 0.1, 0.62, -0.66);
+      for (const [x, y, dx, dy] of [[-0.25, 0.32, -0.22, -0.2], [0.1, -0.08, -0.12, -0.3], [-0.12, 0.2, 0.28, 0.08], [0.22, -0.22, 0.26, 0.04]]) {
+        g.moveTo(x, y);
+        g.lineTo(x + dx, y + dy);
+      }
+      g.stroke();
+      return;
+    }
     case 'force': {
       for (let i = 0; i < 16; i++) {
         const a = (i / 16) * Math.PI * 2 - Math.PI / 2;
@@ -321,6 +360,8 @@ export const STATUS_INFO: Record<StatusId, { label: string; color: number; el: E
   shocked: { label: 'Shocked', color: 0xffe02a, el: 'lightning' },
   chilled: { label: 'Chilled', color: 0x8cd0ff, el: 'frost' },
   winded: { label: 'Winded', color: 0x8fe8b0, el: 'wind' },
+  hexed: { label: 'Hexed', color: 0x9a5cff, el: 'shadow' },
+  rooted: { label: 'Rooted', color: 0x6cc24a, el: 'nature' },
 };
 
 export function statusIcon(s: StatusId, size = 48): string {

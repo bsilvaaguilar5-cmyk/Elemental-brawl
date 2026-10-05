@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { ROSTER, BOT_POOL, getChar, randomChar } from '../characters/registry';
 import { BotController, DummyController, type DummyMode } from '../ai/bot';
 import { pick } from '../core/math';
+import { MODES } from '../config/characters';
 import type { Match, MatchConfig, MatchResult } from './match';
 import type { Fighter } from '../combat/fighter';
 import type { MoveDef } from '../combat/types';
@@ -243,6 +244,95 @@ class DuelMode implements ModeRules {
 }
 
 // ---------------------------------------------------------------------------
+/** Local versus: two humans on one machine, split-screen, best of 3 rounds. */
+class CouchMode implements ModeRules {
+  private round = 1;
+  private wins = [0, 0];
+  private roundOver = false;
+  private p: Fighter[] = [];
+  constructor(
+    private m: Match,
+    private cfg: MatchConfig,
+  ) {}
+
+  start(): void {
+    const m = this.m;
+    const a = getChar(this.cfg.playerChar!);
+    const b = getChar(this.cfg.opponentChar ?? this.cfg.playerChar!);
+    const inputs = this.cfg.inputs ?? ['kbLeft', 'kbRight'];
+    const p1 = m.spawnFighter(a, 'Player 1', m.spawns[0]);
+    const p2 = m.spawnFighter(b, 'Player 2', m.spawns[4], a.id === b.id);
+    m.addLocal(p1, inputs[0]);
+    m.addLocal(p2, inputs[1]);
+    this.p = [p1, p2];
+    this.startRound();
+  }
+
+  private startRound(): void {
+    const m = this.m;
+    this.roundOver = false;
+    const spots = [m.spawns[0], m.spawns[4]];
+    this.p.forEach((f, i) => {
+      f.respawn(spots[i].clone());
+      f.invuln = 0;
+      f.cooldowns.clear();
+      f.victory = false;
+      f.markSpawned();
+      f.kit.spawnedAt = -10;
+    });
+    m.projectiles.clear();
+    m.zones.clear();
+    for (const L of m.locals) L.rig.snapBehind(L.fighter.facing);
+    m.hud.banner(this.round === 3 ? 'FINAL ROUND' : `ROUND ${this.round}`, 0xffffff, 1.2);
+    m.after(1.0, () => countdown(m));
+    m.frozen = true;
+  }
+
+  update(): void {
+    /* rounds handle respawns */
+  }
+
+  countsKO(): boolean {
+    return !this.roundOver;
+  }
+
+  onKO(victim: Fighter): void {
+    if (this.roundOver) return;
+    this.roundOver = true;
+    const m = this.m;
+    const wi = victim === this.p[0] ? 1 : 0;
+    const winner = this.p[wi];
+    this.wins[wi]++;
+    m.hud.banner('K.O.!', 0xff5a3a, 1.8);
+    m.slowmo(0.2, 1.0);
+    m.after(2.6, () => {
+      if (this.wins[wi] >= MODES.duel.winsNeeded) {
+        winner.victory = true;
+        m.frozen = true;
+        m.hud.banner(`${winner.name.toUpperCase()} WINS!`, 0xffd04a, 2.5);
+        m.audio.play('victory');
+        m.after(2.6, () => {
+          const rows = m.results().map((r) => ({ ...r, winner: r.name === winner.name }));
+          rows.sort((x, y) => Number(y.winner) - Number(x.winner));
+          m.finish({ mode: 'couch', title: `${winner.name.toUpperCase()} WINS`, subtitle: `${this.wins[0]} – ${this.wins[1]} rounds`, playerWon: true, rows });
+        });
+      } else {
+        this.round++;
+        this.startRound();
+      }
+    });
+  }
+
+  hud(): { title: string; lines: HudLine[] } {
+    const pip = (n: number) => '●'.repeat(n) + '○'.repeat(MODES.duel.winsNeeded - n);
+    return {
+      title: `LOCAL 1v1 · ROUND ${this.round}`,
+      lines: this.p.map((f, i) => ({ text: `P${i + 1} ${f.def.name.split(' ')[0]}  ${pip(this.wins[i])}`, color: f.color, highlight: true })),
+    };
+  }
+}
+
+// ---------------------------------------------------------------------------
 export class TrainingMode implements ModeRules {
   dummyMode: DummyMode = 'idle';
   dummy!: Fighter;
@@ -367,6 +457,8 @@ export function createMode(m: Match, cfg: MatchConfig): ModeRules {
       return new DuelMode(m, cfg);
     case 'training':
       return new TrainingMode(m, cfg);
+    case 'couch':
+      return new CouchMode(m, cfg);
     default:
       return new AttractMode(m);
   }

@@ -644,7 +644,7 @@ export class VFX {
 // ---------------------------------------------------------------------------
 // Element-flavoured effect recipes shared by every character.
 // ---------------------------------------------------------------------------
-export type ElementId = 'fire' | 'water' | 'earth' | 'lightning' | 'wind' | 'frost' | 'force';
+export type ElementId = 'fire' | 'water' | 'earth' | 'lightning' | 'wind' | 'frost' | 'shadow' | 'nature' | 'force';
 
 export const ELEMENT_COLORS: Record<ElementId | 'none', { main: number; light: number; dark: number }> = {
   fire: { main: 0xff5a1f, light: 0xffd04a, dark: 0x8a1a0a },
@@ -653,6 +653,8 @@ export const ELEMENT_COLORS: Record<ElementId | 'none', { main: number; light: n
   lightning: { main: 0xffe02a, light: 0xfffbd0, dark: 0x8a6a00 },
   wind: { main: 0x8fe8b0, light: 0xf2fff4, dark: 0x3a8a68 },
   frost: { main: 0x7cc8ff, light: 0xeaf8ff, dark: 0x2a5a9a },
+  shadow: { main: 0x8a4dff, light: 0xd9c2ff, dark: 0x2a1450 },
+  nature: { main: 0x55c24a, light: 0xd6ffb0, dark: 0x1e5a24 },
   force: { main: 0xffb52e, light: 0xfff4c8, dark: 0x8a4a10 },
   none: { main: 0xffffff, light: 0xffffff, dark: 0x888888 },
 };
@@ -687,6 +689,13 @@ export function impactFx(vfx: VFX, pos: THREE.Vector3, element: ElementId | 'non
       break;
     case 'frost':
       vfx.burst(pos, { count: heavy ? 10 : 5, color: 0xdff4ff, color2: 0x7cc8ff, speed: [3, 8], gravity: 12, life: [0.4, 0.8], size: [0.1, 0.22], shape: 'tetra', additive: false });
+      break;
+    case 'shadow':
+      vfx.burst(pos, { count: heavy ? 10 : 5, color: 0x3a1f66, color2: 0x140a26, speed: [1.5, 4], up: 1, life: [0.35, 0.7], size: [0.25, 0.45], sizeEnd: 0.1, shape: 'puff', additive: false, drag: 3 });
+      break;
+    case 'nature':
+      vfx.burst(pos, { count: heavy ? 10 : 5, color: 0x7ad65a, color2: 0x3a9a3a, speed: [2, 6], up: 2, gravity: 4, drag: 2, life: [0.6, 1.1], size: [0.1, 0.18], shape: 'tetra', additive: false, spin: 8 });
+      if (heavy) vfx.burst(pos, { count: 4, color: 0xffa8d8, speed: [1, 3], up: 2, gravity: 3, life: [0.6, 1], size: [0.08, 0.14], shape: 'tetra', additive: false });
       break;
     case 'force':
       vfx.shockwave(pos, 0xfff4c8, heavy ? 3.2 : 1.8, 0.25, { normal: dir, r0: 0.3 });

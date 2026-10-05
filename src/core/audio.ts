@@ -46,7 +46,11 @@ export type Sfx =
   | 'ice'
   | 'shatter'
   | 'megaPunch'
-  | 'sonicBoom';
+  | 'sonicBoom'
+  | 'domeHit'
+  | 'shade'
+  | 'vine'
+  | 'bloom';
 
 export interface PlayOpts {
   pos?: THREE.Vector3;
@@ -353,6 +357,29 @@ export class Audio {
         this.noiseBurst(out, t, 0.02, 0.45, 0.8, 'bandpass', 300, 2600, 1.4);
         this.tone(out, 'sine', 70, 35, t, 0.01, 0.4, 0.8);
         break;
+      case 'domeHit':
+        // Energy-shield thrum: bright ping over a low hum with a crackle.
+        this.tone(out, 'sine', 620 * r() * p, 240, t, 0.002, 0.35, 0.45);
+        this.tone(out, 'triangle', 1240 * r() * p, 900, t, 0.002, 0.18, 0.18);
+        this.tone(out, 'sine', 110, 70, t, 0.01, 0.45, 0.5);
+        this.noiseBurst(out, t, 0.002, 0.18, 0.35, 'bandpass', 3200, 1200, 1.2);
+        break;
+      case 'shade':
+        // Inhaled whoosh dropping into a low growl.
+        this.noiseBurst(out, t, 0.06, 0.3, 0.55, 'bandpass', 2400, 300, 1.6);
+        this.tone(out, 'sawtooth', 240 * r() * p, 70, t + 0.03, 0.01, 0.3, 0.18);
+        this.tone(out, 'sine', 90, 45, t + 0.05, 0.02, 0.35, 0.4);
+        break;
+      case 'vine':
+        // Creaking wood and rustling leaves.
+        this.tone(out, 'sawtooth', 110 * r() * p, 150, t, 0.01, 0.22, 0.16);
+        this.noiseBurst(out, t, 0.02, 0.28, 0.5, 'bandpass', 900, 2600, 2);
+        this.tone(out, 'sine', 70, 40, t, 0.004, 0.25, 0.55);
+        break;
+      case 'bloom':
+        [784, 988, 1175, 1568].forEach((f, i) => this.tone(out, 'sine', f * r() * p, f * 1.01, t + i * 0.05, 0.004, 0.35, 0.14));
+        this.noiseBurst(out, t, 0.05, 0.4, 0.15, 'highpass', 5000, 7000, 0.5);
+        break;
       case 'shatter':
         for (let i = 0; i < 4; i++) this.tone(out, 'triangle', 1800 + Math.random() * 2400, 1500, t + i * 0.03, 0.001, 0.12, 0.15);
         this.noiseBurst(out, t, 0.002, 0.25, 0.6, 'highpass', 3000, 1500, 0.5);
@@ -379,6 +406,14 @@ export class Audio {
           break;
         case 'frost':
           this.tone(out, 'triangle', 2600, 2000, t, 0.001, 0.15, 0.18 * k);
+          break;
+        case 'shadow':
+          this.noiseBurst(out, t, 0.01, 0.18, 0.35 * k, 'lowpass', 1400, 200, 1);
+          this.tone(out, 'sawtooth', 160, 60, t, 0.002, 0.12, 0.12 * k);
+          break;
+        case 'nature':
+          this.noiseBurst(out, t, 0.005, 0.12, 0.3 * k, 'bandpass', 1100, 2600, 2.5);
+          this.tone(out, 'triangle', 220, 140, t, 0.002, 0.1, 0.2 * k);
           break;
         case 'force':
           this.tone(out, 'sine', 60, 28, t, 0.002, 0.35, 0.9 * k);
