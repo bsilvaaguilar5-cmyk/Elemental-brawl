@@ -10,6 +10,9 @@ import type { AnimName } from '../render/anims';
 const _v = new THREE.Vector3();
 
 /** Builds the 4-hit basic combo for a character from its config numbers. */
+type Finisher = 'neutral' | 'uppercut' | 'downslam';
+const FIN = G.m1Finisher;
+
 export function makeM1Moves(n: CharacterNumbers, element: ElementId): MoveDef[] {
   const moves: MoveDef[] = [];
   for (let i = 0; i < 4; i++) {
@@ -20,7 +23,7 @@ export function makeM1Moves(n: CharacterNumbers, element: ElementId): MoveDef[] 
       id: `m1_${i}`,
       name: 'Basic Combo',
       type: 'STRIKE',
-      desc: 'Four-hit combo. The fourth hit launches.',
+      desc: 'Four-hit combo. The fourth hit knocks back; hold jump to uppercut, crouch to downslam.',
       anim,
       startup: n.m1.startup[i],
       active: n.m1.active[i],
@@ -31,6 +34,17 @@ export function makeM1Moves(n: CharacterNumbers, element: ElementId): MoveDef[] 
       m1Index: i,
       moveMult: 0.12,
       onStart(f, m) {
+        if (last) {
+          // Finisher: hold jump for an uppercut launcher, crouch (or attack from the air) for a downslam.
+          const I = f.intent;
+          const flyer = !!f.def.numbers.flight;
+          const variant: Finisher = I.jumpHeld || I.press.jump > 0 ? 'uppercut' : I.descend || (!f.grounded && !f.hovering && !flyer) ? 'downslam' : 'neutral';
+          m.data.variant = variant;
+          if (variant !== 'neutral') {
+            m.data.anim = FIN[variant].anim;
+            I.press.jump = 0;
+          }
+        }
         // Lunge to close the gap, but don't run past a target already in reach.
         const t = f.match.combat.aimTarget(f, 5, 1.2);
         const time = (m.startup + m.active) || 0.1;
@@ -47,10 +61,20 @@ export function makeM1Moves(n: CharacterNumbers, element: ElementId): MoveDef[] 
         f.match.audio.play(last ? 'swingHeavy' : 'swing', { pos: f.pos });
       },
       onActive(f, m) {
-        const s: HitSpec = last
-          ? spec(f, { name: 'Basic Combo', type: 'STRIKE', damage: n.m1.damage[i], knockback: n.m1.launchKnockback, lift: n.m1.launchLift, ragdoll: true, heavy: true, hitstop: n.m1.finisherHitstop, isM1: true, m1Index: i })
-          : spec(f, { name: 'Basic Combo', type: 'STRIKE', damage: n.m1.damage[i], knockback: n.m1.hitKnockback ?? G.m1.hitKnockback, lift: n.m1.hitLift, hitstun: G.hitstun.m1, heavy: n.m1.heavy, hitstop: n.m1.hitstop, isM1: true, m1Index: i });
-        const hits = meleeSweep(f, m, { range: G.m1.range, arc, spec: s });
+        const variant = (m.data.variant as Finisher | undefined) ?? 'neutral';
+        let s: HitSpec;
+        if (!last) s = spec(f, { name: 'Basic Combo', type: 'STRIKE', damage: n.m1.damage[i], knockback: n.m1.hitKnockback ?? G.m1.hitKnockback, lift: n.m1.hitLift, hitstun: G.hitstun.m1, heavy: n.m1.heavy, hitstop: n.m1.hitstop, isM1: true, m1Index: i });
+        else if (variant === 'uppercut') s = spec(f, { name: 'Uppercut', type: 'LAUNCHER', damage: n.m1.damage[i], knockback: FIN.uppercut.knockback, lift: FIN.uppercut.lift, hitstun: FIN.uppercut.hitstun, airLaunch: FIN.uppercut.hang, heavy: true, hitstop: n.m1.finisherHitstop, isM1: true, m1Index: i });
+        else if (variant === 'downslam') s = spec(f, { name: 'Downslam', type: 'SLAM', damage: n.m1.damage[i] * 1.1, knockback: FIN.downslam.knockback, lift: FIN.downslam.lift, ragdoll: true, ragdollTime: FIN.downslam.ragdollTime, spike: true, heavy: true, hitstop: n.m1.finisherHitstop, isM1: true, m1Index: i });
+        else s = spec(f, { name: 'Basic Combo', type: 'STRIKE', damage: n.m1.damage[i], knockback: n.m1.launchKnockback, lift: n.m1.launchLift, ragdoll: true, heavy: true, hitstop: n.m1.finisherHitstop, isM1: true, m1Index: i });
+        const hits = meleeSweep(f, m, { range: G.m1.range, arc, height: variant === 'downslam' ? 2.6 : undefined, spec: s });
+        // The uppercut carries the attacker up after the target for an air combo.
+        if (hits.length && variant === 'uppercut' && !m.data.rose) {
+          m.data.rose = true;
+          const lv = f.body.linvel();
+          f.body.setLinvel({ x: lv.x * 0.3, y: FIN.uppercut.selfLift, z: lv.z * 0.3 }, true);
+          m.lunge = null;
+        }
         if (hits.length) {
           const ec = ELEMENT_COLORS[element];
           const hand = f.rig.worldPos(anim === 'jabL' || anim === 'hook' ? 'handL' : 'handR', _v);

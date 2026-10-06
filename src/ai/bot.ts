@@ -32,6 +32,8 @@ export class BotController implements Controller {
   private stunEscapeAt: number | null = null;
   private recoverAt: number | null = null;
   private comboing = false;
+  /** How this bot plans to end its current M1 string. */
+  private finisher: 'neutral' | 'uppercut' | 'downslam' | 'heavy' = 'neutral';
   private comboDropped = false;
   private m1T = 0;
   private aimNoise = 0;
@@ -146,11 +148,20 @@ export class BotController implements Controller {
       this.decide(f, t, dist);
     }
 
-    // Blockers get grabbed or guard-broken; a finished string gets a heavy launcher.
-    if (canAct && dist < 2.4 && Math.abs(_v.y) < 1.5 && t.invuln <= 0) {
-      if (t.blocking && f.grounded && f.cooldown('grab') <= 0 && chance(dt * 5 * this.p.aggression)) I.press.grab = 0.15;
-      else if (t.blocking && f.cooldown('heavy') <= 0 && chance(dt * 3 * this.p.aggression)) I.press.heavy = 0.15;
-      else if (t.state === 'stun' && f.m1Index % 4 === 3 && f.cooldown('heavy') <= 0 && chance(this.p.aggression * 0.5)) I.press.heavy = 0.15;
+    // Blockers get grabbed or guard-broken.
+    if (canAct && dist < 2.4 && Math.abs(_v.y) < 1.5 && t.invuln <= 0 && t.blocking) {
+      if (f.grounded && f.cooldown('grab') <= 0 && chance(dt * 6 * this.p.aggression)) I.press.grab = 0.15;
+      else if (f.cooldown('heavy') <= 0 && chance(dt * 4 * this.p.aggression)) I.press.heavy = 0.15;
+    }
+    // Neutral mix-up: the odd raw grab or heavy at close range.
+    if (canAct && dist < 2.2 && t.state === 'free' && t.invuln <= 0 && chance(dt * 0.9 * this.p.aggression)) {
+      if (f.grounded && f.cooldown('grab') <= 0 && chance(0.6)) I.press.grab = 0.15;
+      else if (f.cooldown('heavy') <= 0) I.press.heavy = 0.15;
+    }
+    // Air combo: chase a launched target with a (double) jump.
+    if (t.state === 'stun' && !t.grounded && t.pos.y > f.pos.y + 1.2 && dist < 3.5 && f.airJumps < 1 && (f.state === 'free' || f.state === 'move')) {
+      if (f.state === 'free') I.press.jump = 0.15;
+      I.m1Held = true;
     }
 
     // M1 pressure when in range
@@ -158,6 +169,17 @@ export class BotController implements Controller {
       if (!this.comboing) {
         this.comboing = chance(this.p.aggression + 0.2);
         this.comboDropped = false;
+        const r = Math.random();
+        const aerial = f.def.ai.style === 'aerial' || f.def.ai.style === 'speed';
+        this.finisher = r < (aerial ? 0.4 : 0.22) ? 'uppercut' : r < 0.45 ? 'downslam' : r < 0.6 ? 'heavy' : 'neutral';
+      }
+      // Steer the finisher: hold jump for the uppercut, crouch for the downslam,
+      // or cancel the third hit into a heavy.
+      const third = f.move?.def.isM1 && f.move.def.m1Index === 2;
+      if (third || f.m1Index === 3) {
+        if (this.finisher === 'uppercut') I.jumpHeld = true;
+        else if (this.finisher === 'downslam' && f.grounded) I.descend = true;
+        else if (this.finisher === 'heavy' && third && f.move!.connected && f.cooldown('heavy') <= 0) I.press.heavy = 0.15;
       }
       if (this.comboing && !this.comboDropped) {
         this.m1T -= dt;

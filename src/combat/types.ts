@@ -42,6 +42,10 @@ export interface HitSpec {
   /** Extra stun applied on top of normal hitstun (e.g. Conduct, Bubble). */
   stunKind?: 'hit' | 'frozen' | 'trapped' | 'shock' | 'grabbed';
   noReaction?: boolean;
+  /** Pop the target up but keep them in hitstun, floating this long (uppercut finisher). */
+  airLaunch?: number;
+  /** Drive the target into the floor: grounded targets bounce off a crater. */
+  spike?: boolean;
   noMeter?: boolean;
   silent?: boolean;
 }

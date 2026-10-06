@@ -329,6 +329,26 @@ export class Match {
     }
   }
 
+  /** A launched fighter crashed into the floor: crater, dust, shake and a little damage. */
+  onGroundSlam(f: Fighter, speed: number): void {
+    const GI = GLOBAL.groundImpact;
+    const at = f.pos.clone().setY(Math.max(0, f.groundY) + 0.06);
+    const k = clamp(speed / 30, 0.5, 1.4);
+    this.vfx.shockwave(at, 0xf0e6dc, 3.2 * k, 0.35, { opacity: 0.85 });
+    this.vfx.shockwave(at, 0xffffff, 1.8 * k, 0.22);
+    this.vfx.burst(at, { count: Math.round(14 * k), color: 0x9a8a78, color2: 0xd8ccb8, speed: [3, 9], up: 7, gravity: 22, life: [0.4, 0.8], size: [0.12, 0.28], shape: 'tetra', additive: false, radius: 0.8 });
+    this.vfx.burst(at, { count: Math.round(10 * k), color: 0xf4ead8, speed: [1.5, 4.5], life: [0.4, 0.8], size: [0.35, 0.6], sizeEnd: 0.15, shape: 'puff', additive: false, drag: 3, flat: true });
+    this.audio.play('hitHeavy', { pos: at, vol: clamp(speed / 30, 0.4, 1.1), pitch: 0.7 });
+    this.audio.play('land', { pos: at, vol: 1 });
+    if (f.isPlayer || f.lastAttacker?.isPlayer) this.camRig.addTrauma(clamp(speed / 55, 0.2, 0.6));
+    this.props.breakInRadius(at, 1.6 * k, speed * 0.6);
+    if (f.alive) {
+      const dmg = Math.min(GI.damageMax, GI.damage + (speed - GI.minSpeed) * GI.damagePerSpeed);
+      this.combat.dot(f, dmg, f.lastAttacker, 'Ground Slam', true);
+      if (speed > GI.popupSpeed) this.hud.popup('GROUND SLAM!', f.pos, 0xf0e6dc, 'small');
+    }
+  }
+
   onPropCrash(f: Fighter, at: THREE.Vector3): void {
     if (f.isPlayer || f.lastAttacker?.isPlayer) this.camRig.addTrauma(0.35);
     void at;

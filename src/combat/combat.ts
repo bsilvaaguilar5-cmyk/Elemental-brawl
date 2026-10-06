@@ -255,12 +255,20 @@ export class CombatSystem {
       m.vfx.flash(pos, 0xd8c8a8, 1.6, 0.1);
       m.hud.popup('ARMOR', tgt.pos, 0xd8c8a8, 'small');
     } else {
-      const launch = forceRagdoll || lift >= 12 || kb >= G.ragdoll.launchThreshold || tgt.state === 'ragdoll';
+      const airborne = !tgt.grounded && !tgt.hovering && tgt.state !== 'ragdoll';
+      const spikeGround = !!spec.spike && tgt.grounded;
+      if (spikeGround) vel.y = G.m1Finisher.downslam.groundLift;
+      const launch = !spec.airLaunch && (forceRagdoll || lift >= 12 || kb >= G.ragdoll.launchThreshold || tgt.state === 'ragdoll');
       if (launch) {
         tgt.enterRagdoll(vel, spec.ragdollTime ?? G.ragdoll.min);
+        if (spikeGround) m.onGroundSlam(tgt, 20);
       } else {
         tgt.stun(spec.stunKind ?? 'hit', Math.max(spec.hitstun ?? G.hitstun.light, extraStun));
+        // Aerial hits keep the target floating so air combos can continue.
+        if (airborne && !spec.airLaunch && (spec.isM1 || spec.type === 'FLURRY')) vel.y = Math.max(vel.y, 3.2);
         tgt.setVel(vel);
+        if (spec.airLaunch) tgt.airHang(spec.airLaunch);
+        else if (airborne) tgt.airHang(0.32);
         extraStun = 0;
       }
       if (extraStun > 0 && tgt.state !== 'ragdoll') tgt.stun('shock', extraStun);

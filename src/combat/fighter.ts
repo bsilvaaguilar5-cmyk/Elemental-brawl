@@ -115,6 +115,10 @@ export class Fighter {
   lastGroundTime = 0;
   private wasGrounded = false;
   private airVy = 0;
+  /** Remaining air-combo float time. */
+  private hangT = 0;
+  /** Hits taken since leaving the ground (caps air combos). */
+  private airHits = 0;
   airCharges = 0;
   /** Double jumps and air dashes used since leaving the ground. */
   airJumps = 0;
@@ -390,8 +394,18 @@ export class Fighter {
   private gravityScale(): number {
     if (this.frozenBody) return 0;
     if (this.state === 'dash') return 0;
+    if (this.hangT > 0 && this.state === 'stun') return G.airCombo.gravity;
     if (this.hovering) return this.def.numbers.flight ? 0.02 : 0.12;
     return 1;
+  }
+
+  /** Air combo: float for a moment after an aerial hit so the string can continue. */
+  airHang(t: number): void {
+    if (this.grounded) return;
+    this.airHits++;
+    if (this.airHits > G.airCombo.maxHits) return;
+    this.hangT = Math.max(this.hangT, t);
+    this.body.setGravityScale(this.gravityScale(), true);
   }
 
   /** Displace the body directly (used by pulls and vortexes). */
@@ -1037,6 +1051,12 @@ export class Fighter {
         return;
       }
     }
+    // Combo routes: a landed basic hit cancels straight into heavy, grab or a ready skill.
+    if (def.isM1 && m.connected && m.phase !== 'startup' && this.comboRoutePressed()) {
+      this.endMoveEarly();
+      if (!this.tryActions()) this.setState('free');
+      return;
+    }
     // Movement during the move
     if (m.lunge) {
       this.vel.x = m.lunge.x;
@@ -1068,6 +1088,19 @@ export class Fighter {
         }
       }
     }
+  }
+
+  /** An ability press that is ready to fire right now (for M1 combo routes). */
+  private comboRoutePressed(): boolean {
+    const p = this.intent.press;
+    if (p.heavy > 0 && this.def.heavy && this.cooldown('heavy') <= 0) return true;
+    if (p.grab > 0 && this.def.grab && this.grounded && this.cooldown('grab') <= 0) return true;
+    for (let i = 0; i < 4; i++) {
+      const def = this.def.skills[i];
+      const airOk = this.grounded || def.canAir || (this.awakened && !!this.def.awakening.hover);
+      if (p[`skill${i + 1}` as PressAction] > 0 && this.cooldown(`skill${i + 1}`) <= 0 && airOk && (!def.canUse || def.canUse(this))) return true;
+    }
+    return p.awaken > 0 && ((this.awakened && !this.ultimateUsed) || (!this.awakened && this.meter >= 100));
   }
 
   /** Finish the current move right now (cancel windows), keeping M1 chain progress. */
@@ -1137,6 +1170,13 @@ export class Fighter {
 
   private updateStun(dt: number): void {
     this.stunTime -= dt;
+    if (this.hangT > 0) {
+      this.hangT -= dt;
+      if (this.hangT <= 0 || this.grounded) {
+        this.hangT = 0;
+        this.body.setGravityScale(this.gravityScale(), true);
+      }
+    }
     const breakable = this.stunKind === 'hit' || this.stunKind === 'shock' || this.stunKind === 'grabbed';
     if (breakable && this.stateTime > 0.06 && this.intent.press.dash > 0 && this.cooldown('recover') <= 0) {
       this.consume('dash');
@@ -1150,6 +1190,7 @@ export class Fighter {
     }
     if (this.stunTime <= 0) {
       this.frozenBody = false;
+      this.hangT = 0;
       this.body.setGravityScale(1, true);
       this.setState('free');
     }
@@ -1191,6 +1232,14 @@ export class Fighter {
         this.match.vfx.burst(this.pos.clone().setY(this.groundY + 0.05), { count: 8, color: 0xf0e6dc, speed: [2, 4], life: [0.3, 0.5], size: [0.2, 0.32], sizeEnd: 0.1, shape: 'puff', additive: false, flat: true });
         this.match.audio.play('land', { pos: this.pos, vol: clamp(-this.airVy / 25, 0.2, 1) });
       }
+      // Spiked into the floor: bounce back up off a cracked crater.
+      if ((this.state === 'ragdoll' || this.state === 'dead') && this.airVy < -G.groundImpact.minSpeed) {
+        const sp = -this.airVy;
+        const up = Math.min(G.groundImpact.maxBounce, sp * G.groundImpact.restitution);
+        this.body.setLinvel({ x: lv.x * 0.55, y: up, z: lv.z * 0.55 }, true);
+        this.vel.set(lv.x * 0.55, up, lv.z * 0.55);
+        this.match.onGroundSlam(this, sp);
+      }
       if (this.state === 'free' && !this.blocking && this.alive) {
         if (this.airVy < G.landing.roll && !this.hovering) {
           this.playClip('landRoll');
@@ -1198,6 +1247,7 @@ export class Fighter {
         } else if (this.airVy < G.landing.squash) this.playClip('land');
       }
       this.airVy = 0;
+      this.airHits = 0;
       this.airCharges = 0;
       this.airJumps = 0;
       this.airDashes = 0;

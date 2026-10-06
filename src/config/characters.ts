@@ -16,15 +16,15 @@ export const GLOBAL = {
   maxHealth: 100,
   capsule: { radius: 0.45, halfHeight: 0.55 },
   movement: {
-    groundAccel: 75,
+    groundAccel: 92,
     airAccel: 24,
-    sprintMult: 1.5,
+    sprintMult: 1.55,
     blockSpeedMult: 0.3,
     turnRate: 16,
     coyoteTime: 0.1,
     moveSpeedDuringAttack: 0.15,
   },
-  dash: { speed: 24, duration: 0.18, cooldown: 1.6, endMomentum: 0.35 },
+  dash: { speed: 24, duration: 0.18, cooldown: 1.2, endMomentum: 0.35 },
   /** Directional dashes: forward lunge, side cartwheel, back flip, and one air dash per jump. */
   dashes: { fwd: { speed: 28, duration: 0.2 }, side: { speed: 24, duration: 0.24 }, back: { speed: 22, duration: 0.26 }, air: { speed: 25, duration: 0.2 }, endMomentum: 0.4, attackWindow: 0.25 },
   slide: { speed: 20, endSpeed: 8, duration: 0.55, cooldown: 1.0, minSpeed: 6 },
@@ -35,8 +35,8 @@ export const GLOBAL = {
   recover: { cooldown: 14, speed: 22, duration: 0.24, minRagdollTime: 0.12, invuln: 0.4, pushRadius: 3.2, push: 9 },
   block: { guardMax: 40, guardRegen: 14, guardRegenDelay: 0.8, chip: 0.15, frontDot: 0.2, guardBreakStun: 1.1, blockstun: 0.14 },
   hitstun: { light: 0.36, m1: 0.42 },
-  ragdoll: { min: 0.85, max: 2.6, juggleLimit: 5, juggleKnockbackDecay: 0.85, launchThreshold: 13 },
-  getup: { time: 0.4, invuln: 0.55 },
+  ragdoll: { min: 0.7, max: 2.2, juggleLimit: 5, juggleKnockbackDecay: 0.85, launchThreshold: 13 },
+  getup: { time: 0.3, invuln: 0.5 },
   hitstop: { light: 0.045, heavy: 0.075, max: 0.14 },
   awakening: {
     duration: 20,
@@ -72,8 +72,17 @@ export const GLOBAL = {
   heavy: { name: 'Heavy Strike', type: 'LAUNCHER', desc: 'A wound-up haymaker that breaks blocks and launches the target.', damage: 7, cooldown: 2.6, startup: 12, active: 5, endlag: 17, range: 2.4, knockback: 6, lift: 15 },
   /** Universal grab: unblockable, beats counters, throws the target. */
   grab: { name: 'Grab', type: 'GRAB', desc: 'Seize the enemy in front of you and hurl them away. Ignores blocks and counters.', damage: 2, cooldown: 4.5, startup: 5, active: 6, endlag: 14, range: 2.1, slamDamage: 6 },
-  m1: { range: 2.3, arc: 85, chainWindow: 0.5, resetCooldown: 0.7, lunge: 4.5, launchKnockback: 15, launchLift: 10, hitKnockback: 2.4 },
+  m1: { range: 2.3, arc: 85, chainWindow: 0.5, resetCooldown: 0.55, lunge: 4.5, launchKnockback: 15, launchLift: 10, hitKnockback: 2.4 },
   propCrash: { minSpeed: 7.5, damage: 3, slowdown: 0.7 },
+  /** Launched fighters hitting the floor hard bounce off a crater. */
+  groundImpact: { minSpeed: 15, restitution: 0.38, maxBounce: 9, damage: 2, damagePerSpeed: 0.12, damageMax: 6, popupSpeed: 24 },
+  /** M1 finisher variants: hold jump for an uppercut, hold crouch (or be airborne) for a downslam. */
+  m1Finisher: {
+    uppercut: { lift: 19, knockback: 1.5, hitstun: 0.95, hang: 0.55, selfLift: 12, anim: 'uppercut' as const },
+    downslam: { lift: -26, knockback: 3, ragdollTime: 0.9, anim: 'axeKick' as const, groundLift: 7 },
+  },
+  /** Reduced gravity on a juggled target so air combos can continue. */
+  airCombo: { gravity: 0.35, maxHits: 9 },
   /** Energy dome over the arena (a sphere centered below the floor) that stops ring-outs. */
   dome: { radius: 29.4, centerY: -10, pad: 0.95, restitution: 0.42, rippleSpeed: 5, slamSpeed: 13, slamDamage: 3, slamDamagePerSpeed: 0.18, slamDamageMax: 8 },
 };
