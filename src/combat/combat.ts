@@ -277,6 +277,9 @@ export class CombatSystem {
     if (spec.type !== 'BEAM' && spec.type !== 'GRAB') att.freeze(hs);
 
     // ---- Feedback -----------------------------------------------------------
+    // Controller vibration: every hit taken, and heavy hits landed.
+    m.rumble(tgt, clamp(0.25 + dmg * 0.05, 0.3, 1), clamp(0.4 + dmg * 0.04, 0.4, 1), heavy ? 220 : 120);
+    if (heavy) m.rumble(att, clamp(0.3 + dmg * 0.04, 0.35, 0.9), 0.5, 160);
     if (!spec.silent) {
       impactFx(m.vfx, pos, spec.element, heavy, _d);
       m.audio.play(heavy ? 'hitHeavy' : 'hit', { pos: tgt.pos, element: spec.element });

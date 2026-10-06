@@ -38,7 +38,7 @@ export function makeM1Moves(n: CharacterNumbers, element: ElementId): MoveDef[] 
           // Finisher: hold jump for an uppercut launcher, crouch (or attack from the air) for a downslam.
           const I = f.intent;
           const flyer = !!f.def.numbers.flight;
-          const variant: Finisher = I.jumpHeld || I.press.jump > 0 ? 'uppercut' : I.descend || (!f.grounded && !f.hovering && !flyer) ? 'downslam' : 'neutral';
+          const variant: Finisher = I.jumpHeld || I.press.jump > 0 ? 'uppercut' : I.descend || I.down || (!f.grounded && !f.hovering && !flyer) ? 'downslam' : 'neutral';
           m.data.variant = variant;
           if (variant !== 'neutral') {
             m.data.anim = FIN[variant].anim;

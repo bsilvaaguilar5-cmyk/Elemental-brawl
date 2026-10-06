@@ -1,6 +1,8 @@
 // Per-player input sources: the usual keyboard + mouse, the two halves of a
 // shared keyboard for couch play, and standard-mapping gamepads.
 import { input, type Action } from './input';
+import { settings } from './settings';
+import { device, padGlyph, PAD, connectedPads } from './device';
 
 export type InputKind = 'kbm' | 'kbLeft' | 'kbRight' | 'pad0' | 'pad1';
 
@@ -17,44 +19,22 @@ export interface InputSource {
   readonly sprint: boolean;
   readonly jumpHeld: boolean;
   readonly descendHeld: boolean;
+  /** "Down" for the downslam finisher (crouch key, D-pad down or the stick pulled back hard). */
+  readonly downHeld: boolean;
   readonly m1Held: boolean;
   readonly blockHeld: boolean;
   buffered(a: Action, windowMs?: number): boolean;
   consume(a: Action): void;
   /** Camera look delta (mouse-pixel units) from a right stick; zero for keyboards. */
   look(dt: number): { dx: number; dy: number };
-  /** True on the frame the pad's Start button went down. */
+  /** True on the frame the pad's Options / Start button went down. */
   pausePressed(): boolean;
+  /** Controller vibration (no-op without a pad or with vibration off). */
+  rumble?(strong: number, weak: number, ms: number): void;
 }
 
 // ---------------------------------------------------------------------------
-/** The single-player keyboard + mouse source (wraps the global input). */
-export const kbmSource: InputSource = {
-  kind: 'kbm',
-  label: 'Keyboard + Mouse',
-  keys: { move: 'WASD', jump: 'Space', m1: 'LMB', block: 'F', dash: 'Q', skill1: '1', skill2: '2', skill3: '3', skill4: '4', heavy: 'R', grab: 'T', awaken: 'G', descend: 'C', sprint: 'Shift' },
-  poll() {},
-  moveAxes: () => input.moveAxes(),
-  get sprint() {
-    return input.sprint;
-  },
-  get jumpHeld() {
-    return input.jumpHeld;
-  },
-  get descendHeld() {
-    return input.descendHeld;
-  },
-  get m1Held() {
-    return input.m1Held;
-  },
-  get blockHeld() {
-    return input.blockHeld;
-  },
-  buffered: (a, w) => input.buffered(a, w),
-  consume: (a) => input.consume(a),
-  look: () => ({ dx: 0, dy: 0 }),
-  pausePressed: () => false,
-};
+const KBM_KEYS: KeyLabels = { move: 'WASD', jump: 'Space', m1: 'LMB', block: 'F', dash: 'Q', skill1: '1', skill2: '2', skill3: '3', skill4: '4', heavy: 'R', grab: 'T', awaken: 'G', descend: 'C', sprint: 'Shift' };
 
 // ---------------------------------------------------------------------------
 interface KeyLayout {
@@ -143,6 +123,9 @@ class KeyboardSource implements InputSource {
   get descendHeld(): boolean {
     return this.any(this.L.descend);
   }
+  get downHeld(): boolean {
+    return this.any(this.L.descend);
+  }
   get m1Held(): boolean {
     return this.any(this.L.hold.m1);
   }
@@ -165,43 +148,64 @@ class KeyboardSource implements InputSource {
 }
 
 // ---------------------------------------------------------------------------
-// Standard gamepad mapping (Xbox names; PlayStation equivalents in brackets).
-const PAD_PRESS: [number, Action][] = [
-  [0, 'jump'], // A [Cross]
-  [2, 'm1'], // X [Square]
-  [1, 'dash'], // B [Circle]
-  [3, 'heavy'], // Y [Triangle]
-  [14, 'grab'], // D-pad left
-  [4, 'skill1'], // LB [L1]
-  [5, 'skill2'], // RB [R1]
-  [7, 'skill3'], // RT [R2]
-  [11, 'skill4'], // R3
-  [15, 'skill4'], // D-pad right
-  [12, 'awaken'], // D-pad up
-  [8, 'awaken'], // View / Share
+// DualSense / standard gamepad mapping:
+//   Left stick move, right stick camera, Square light, Triangle heavy,
+//   Cross jump, Circle dash, L1 block, R1 grab, L2 (hold) + Square / Triangle /
+//   Circle / Cross for abilities 1-4, R2 ultimate, L3 sprint, R3 lock-on,
+//   Options pause, D-pad down crouch / fly down.
+const FACE: [number, Action, Action][] = [
+  [PAD.square, 'm1', 'skill1'],
+  [PAD.triangle, 'heavy', 'skill2'],
+  [PAD.circle, 'dash', 'skill3'],
+  [PAD.cross, 'jump', 'skill4'],
 ];
-const PAD_DEADZONE = 0.22;
+const SHOULDER: [number, Action][] = [
+  [PAD.r1, 'grab'],
+  [PAD.r2, 'awaken'],
+  [PAD.r3, 'lock'],
+];
+/** L2 counts as held past this trigger depth. */
+const L2_HOLD = 0.35;
 
 function deadzone(x: number, y: number): { x: number; y: number } {
+  const dz = settings.get('padDeadzone');
   const m = Math.hypot(x, y);
-  if (m < PAD_DEADZONE) return { x: 0, y: 0 };
-  const k = Math.min(1, (m - PAD_DEADZONE) / (1 - PAD_DEADZONE)) / m;
+  if (m < dz) return { x: 0, y: 0 };
+  const k = Math.min(1, (m - dz) / (1 - dz)) / m;
   return { x: x * k, y: y * k };
 }
 
-export function connectedPads(): Gamepad[] {
-  const list = typeof navigator !== 'undefined' && navigator.getGamepads ? navigator.getGamepads() : [];
-  return Array.from(list).filter((p): p is Gamepad => !!p && p.connected);
+export { connectedPads };
+
+/** HUD / menu labels for the pad, as button glyphs. */
+function padKeys(): KeyLabels {
+  const l2 = (b: 'square' | 'triangle' | 'circle' | 'cross') => `${padGlyph('l2')}${padGlyph(b)}`;
+  return {
+    move: padGlyph('lstick'),
+    jump: padGlyph('cross'),
+    m1: padGlyph('square'),
+    block: padGlyph('l1'),
+    dash: padGlyph('circle'),
+    skill1: l2('square'),
+    skill2: l2('triangle'),
+    skill3: l2('circle'),
+    skill4: l2('cross'),
+    heavy: padGlyph('triangle'),
+    grab: padGlyph('r1'),
+    awaken: padGlyph('r2'),
+    descend: padGlyph('down'),
+    sprint: padGlyph('l3'),
+  };
 }
 
-class GamepadSource implements InputSource {
+export class GamepadSource implements InputSource {
   readonly label: string;
-  readonly keys: KeyLabels = { move: 'L-Stick', jump: 'A', m1: 'X', block: 'LT', dash: 'B', skill1: 'LB', skill2: 'RB', skill3: 'RT', skill4: 'R3', heavy: 'Y', grab: 'D←', awaken: 'D↑', descend: 'D↓', sprint: 'L3' };
   private pad: Gamepad | null = null;
   private prev: boolean[] = [];
   private presses = new Map<Action, number>();
   private sprintLatched = false;
   private startEdge = false;
+  private keyCache: { family: string; keys: KeyLabels } | null = null;
 
   constructor(
     readonly kind: 'pad0' | 'pad1',
@@ -210,17 +214,34 @@ class GamepadSource implements InputSource {
     this.label = `Gamepad ${slot + 1}`;
   }
 
+  get keys(): KeyLabels {
+    if (!this.keyCache || this.keyCache.family !== device.family) this.keyCache = { family: device.family, keys: padKeys() };
+    return this.keyCache.keys;
+  }
+
+  get connected(): boolean {
+    return !!this.pad;
+  }
+
   poll(): void {
     // Slot N = the Nth connected pad, so a single pad is always "Gamepad 1".
     this.pad = connectedPads()[this.slot] ?? null;
     const p = this.pad;
     this.startEdge = false;
-    if (!p) return;
+    if (!p) {
+      this.prev = [];
+      return;
+    }
     const now = performance.now();
     const down = p.buttons.map((b) => b.pressed || b.value > 0.5);
-    for (const [i, a] of PAD_PRESS) if (down[i] && !this.prev[i] && input.gameplay) this.presses.set(a, now);
-    if (down[10] && !this.prev[10]) this.sprintLatched = true;
-    if (down[9] && !this.prev[9]) this.startEdge = true;
+    const l2 = (p.buttons[PAD.l2]?.value ?? 0) > L2_HOLD || !!p.buttons[PAD.l2]?.pressed;
+    const edge = (i: number) => down[i] && !this.prev[i];
+    if (input.gameplay) {
+      for (const [i, plain, withL2] of FACE) if (edge(i)) this.presses.set(l2 ? withL2 : plain, now);
+      for (const [i, a] of SHOULDER) if (edge(i)) this.presses.set(a, now);
+    }
+    if (edge(PAD.l3)) this.sprintLatched = !this.sprintLatched;
+    if (edge(PAD.options)) this.startEdge = true;
     const m = this.moveAxes();
     if (Math.hypot(m.x, m.y) < 0.3) this.sprintLatched = false;
     this.prev = down;
@@ -229,6 +250,11 @@ class GamepadSource implements InputSource {
   private btn(i: number): boolean {
     const b = this.pad?.buttons[i];
     return !!b && (b.pressed || b.value > 0.5);
+  }
+
+  private get l2(): boolean {
+    const b = this.pad?.buttons[PAD.l2];
+    return !!b && (b.pressed || b.value > L2_HOLD);
   }
 
   moveAxes(): { x: number; y: number } {
@@ -241,16 +267,19 @@ class GamepadSource implements InputSource {
     return this.sprintLatched;
   }
   get jumpHeld(): boolean {
-    return this.btn(0) || (this.pad?.axes[3] ?? 0) < -0.6;
+    return this.btn(PAD.cross) && !this.l2;
   }
   get descendHeld(): boolean {
-    return this.btn(13) || (this.pad?.axes[3] ?? 0) > 0.6;
+    return this.btn(PAD.down);
+  }
+  get downHeld(): boolean {
+    return this.btn(PAD.down) || (this.pad?.axes[1] ?? 0) > 0.75;
   }
   get m1Held(): boolean {
-    return this.btn(2);
+    return this.btn(PAD.square) && !this.l2;
   }
   get blockHeld(): boolean {
-    return this.btn(6);
+    return this.btn(PAD.l1);
   }
   buffered(a: Action, windowMs = 160): boolean {
     const t = this.presses.get(a);
@@ -263,12 +292,66 @@ class GamepadSource implements InputSource {
     const p = this.pad;
     if (!p) return { dx: 0, dy: 0 };
     const d = deadzone(p.axes[2] ?? 0, p.axes[3] ?? 0);
-    return { dx: d.x * 900 * dt, dy: d.y * 600 * dt };
+    // Gentle response curve: fine aim near the center, fast turns at full tilt.
+    const m = Math.hypot(d.x, d.y);
+    const k = m > 0 ? Math.pow(m, 1.5) / m : 0;
+    const sens = settings.get('padSensitivity');
+    return { dx: d.x * k * 1000 * sens * dt, dy: d.y * k * 650 * sens * dt };
   }
   pausePressed(): boolean {
     return this.startEdge;
   }
+  rumble(strong: number, weak: number, ms: number): void {
+    if (!settings.get('vibration')) return;
+    const act = (this.pad as (Gamepad & { vibrationActuator?: { playEffect?: (t: string, o: object) => Promise<unknown> } }) | null)?.vibrationActuator;
+    if (!act?.playEffect) return;
+    act.playEffect('dual-rumble', { startDelay: 0, duration: ms, strongMagnitude: Math.min(1, strong), weakMagnitude: Math.min(1, weak) }).catch(() => undefined);
+  }
 }
+
+// ---------------------------------------------------------------------------
+/** Single player: keyboard + mouse and the first gamepad at the same time. */
+const soloPad = new GamepadSource('pad0', 0);
+export const kbmSource: InputSource = {
+  kind: 'kbm',
+  label: 'Keyboard + Mouse / Controller',
+  get keys() {
+    return device.current === 'pad' ? soloPad.keys : KBM_KEYS;
+  },
+  poll() {
+    soloPad.poll();
+  },
+  moveAxes() {
+    const k = input.moveAxes();
+    return k.x || k.y ? k : soloPad.moveAxes();
+  },
+  get sprint() {
+    return input.sprint || soloPad.sprint;
+  },
+  get jumpHeld() {
+    return input.jumpHeld || soloPad.jumpHeld;
+  },
+  get descendHeld() {
+    return input.descendHeld || soloPad.descendHeld;
+  },
+  get downHeld() {
+    return input.descendHeld || soloPad.downHeld;
+  },
+  get m1Held() {
+    return input.m1Held || soloPad.m1Held;
+  },
+  get blockHeld() {
+    return input.blockHeld || soloPad.blockHeld;
+  },
+  buffered: (a, w) => input.buffered(a, w) || soloPad.buffered(a, w),
+  consume: (a) => {
+    input.consume(a);
+    soloPad.consume(a);
+  },
+  look: (dt) => soloPad.look(dt),
+  pausePressed: () => soloPad.pausePressed(),
+  rumble: (s, w, ms) => soloPad.rumble(s, w, ms),
+};
 
 const cache = new Map<InputKind, InputSource>();
 

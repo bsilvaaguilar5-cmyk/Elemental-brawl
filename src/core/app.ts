@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { settings } from './settings';
 import { input } from './input';
 import { device } from './device';
+import { kbmSource } from './sources';
 import { native } from './native';
 import { Audio } from './audio';
 import { Hud } from '../ui/hud';
@@ -84,6 +85,7 @@ export class App {
       if (this.state === 'match' && this.match && !this.match.paused) this.match.mode.onKey?.(code);
     });
     native.onFullscreenChange((v) => settings.set('fullscreen', v));
+    device.onChange(() => this.updateOverlay());
     window.addEventListener('pointerdown', () => this.audio.unlock(), { capture: true });
     window.addEventListener('keydown', () => this.audio.unlock(), { capture: true });
   }
@@ -119,10 +121,18 @@ export class App {
 
   private frame(dt: number): void {
     device.poll();
+    // The solo pad is polled every frame (menus too) so a press that starts a
+    // match is never replayed as a jump.
+    kbmSource.poll();
     if (this.menus.current) this.menus.update(dt);
     const m = this.match;
     if (!m) return;
     this.frames++;
+    // Options pauses / resumes a single-player match.
+    if (!m.locals.length && kbmSource.pausePressed()) {
+      if (this.state === 'match') this.pause();
+      else if (this.state === 'paused' && this.menus.current === 'pause') this.resume();
+    }
     // Couch inputs: poll pads, Start toggles pause.
     for (const L of m.locals) {
       L.source.poll();
@@ -236,7 +246,8 @@ export class App {
   }
 
   private updateOverlay(): void {
-    const show = !this.autotest && !this.couch && this.state === 'match' && !!this.match && !this.match.paused && !input.locked;
+    // Controller players never need the mouse captured.
+    const show = !this.autotest && !this.couch && device.current !== 'pad' && this.state === 'match' && !!this.match && !this.match.paused && !input.locked;
     this.overlay.classList.toggle('hidden', !show);
   }
 

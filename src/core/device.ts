@@ -1,9 +1,13 @@
 // Tracks which device the player touched last (keyboard/mouse or a gamepad) so
 // menus and the HUD can show the matching button glyphs, and polls gamepads
 // for activity.
-import { connectedPads } from './sources';
 
 export type Device = 'kbm' | 'pad';
+
+export function connectedPads(): Gamepad[] {
+  const list = typeof navigator !== 'undefined' && navigator.getGamepads ? navigator.getGamepads() : [];
+  return Array.from(list).filter((p): p is Gamepad => !!p && p.connected);
+}
 export type PadFamily = 'playstation' | 'xbox' | 'generic';
 
 /** Standard-mapping button indices. */

@@ -15,7 +15,7 @@ import type { App } from '../core/app';
 import type { CharId, MoveDef } from '../combat/types';
 import type { MatchConfig, MatchResult, ModeId } from '../game/match';
 import type { CharacterDef } from '../characters/types';
-import { COUCH_INPUTS, connectedPads, type InputKind } from '../core/sources';
+import { COUCH_INPUTS, connectedPads, kbmSource, type InputKind } from '../core/sources';
 
 type ScreenId = 'title' | 'chars' | 'settings' | 'controls' | 'pause' | 'results';
 type HubTab = 'home' | 'play' | 'fighters' | 'customise';
@@ -584,7 +584,7 @@ export class Menus {
     const b = this.settingsBody;
     b.innerHTML = '';
     const d = settings.data;
-    const slider = (label: string, key: 'masterVolume' | 'musicVolume' | 'sfxVolume' | 'sensitivity' | 'screenShake', min: number, max: number, step: number, fmt: (v: number) => string) => {
+    const slider = (label: string, key: 'masterVolume' | 'musicVolume' | 'sfxVolume' | 'sensitivity' | 'screenShake' | 'padSensitivity' | 'padDeadzone', min: number, max: number, step: number, fmt: (v: number) => string) => {
       const row = h('div', 'set-row');
       row.appendChild(h('span', 'set-label', label));
       const inp = h('input') as HTMLInputElement;
@@ -636,6 +636,13 @@ export class Menus {
     });
     seg<'on' | 'off'>('Bloom (glowing abilities)', [['on', 'ON'], ['off', 'OFF']], () => (settings.get('bloom') ? 'on' : 'off'), (v) => settings.set('bloom', v === 'on'));
     seg<'on' | 'off'>('Show FPS', [['off', 'OFF'], ['on', 'ON']], () => (settings.get('showFps') ? 'on' : 'off'), (v) => settings.set('showFps', v === 'on'));
+    b.appendChild(h('div', 'set-head', 'CONTROLLER'));
+    seg<'on' | 'off'>('Vibration', [['on', 'ON'], ['off', 'OFF']], () => (settings.get('vibration') ? 'on' : 'off'), (v) => {
+      settings.set('vibration', v === 'on');
+      if (v === 'on') kbmSource.rumble?.(0.6, 0.6, 180);
+    });
+    slider('Stick Sensitivity (camera)', 'padSensitivity', 0.3, 3, 0.05, (v) => v.toFixed(2));
+    slider('Stick Deadzone', 'padDeadzone', 0.05, 0.4, 0.01, pct);
   }
 
   private buildControls(): void {
@@ -669,20 +676,40 @@ export class Menus {
     couch.innerHTML = `<div class="cc-title">LOCAL 1v1 (split-screen, cameras auto-lock on your rival)</div>
       <table><tr><th></th><th>P1 keyboard (left)</th><th>P2 keyboard (right)</th><th>Gamepad</th></tr>
       ${crow('Move', 'W A S D', 'Arrows', 'Left stick')}
-      ${crow('Jump / fly up', 'Space', 'K', 'A')}
-      ${crow('M1', 'E', 'J', 'X')}
-      ${crow('Block', 'F', ';', 'LT')}
-      ${crow('Dash / Evasive', 'Q', 'L', 'B')}
-      ${crow('Skills 1-4', '1 2 3 4', 'U I O P', 'LB RB RT R3')}
-      ${crow('Heavy', 'R', 'H', 'Y')}
-      ${crow('Grab', 'T', "'", 'D-pad left')}
-      ${crow('Awaken / Ultimate', 'G', 'Y', 'D-pad up')}
+      ${crow('Jump / fly up', 'Space', 'K', '✕')}
+      ${crow('M1', 'E', 'J', '□')}
+      ${crow('Block', 'F', ';', 'L1')}
+      ${crow('Dash / Evasive', 'Q', 'L', '○')}
+      ${crow('Skills 1-4', '1 2 3 4', 'U I O P', 'L2 + □ △ ○ ✕')}
+      ${crow('Heavy', 'R', 'H', '△')}
+      ${crow('Grab', 'T', "'", 'R1')}
+      ${crow('Awaken / Ultimate', 'G', 'Y', 'R2')}
       ${crow('Sprint', 'L-Shift', 'M', 'L3')}
-      ${crow('Fly down', 'C', 'N', 'D-pad down')}
-      ${crow('Pause', 'Esc', 'Esc', 'Start')}</table>`;
+      ${crow('Fly down / crouch', 'C', 'N', 'D-pad ↓')}
+      ${crow('Pause', 'Esc', 'Esc', 'Options')}</table>`;
+    const pad = h('div', 'pad-controls');
+    const prow = (b: string, label: string) => `<div class="pk">${b}</div><div class="pv">${label}</div>`;
+    pad.innerHTML = `<div class="cc-title">DUALSENSE / GAMEPAD</div><div class="pad-wrap">${DUALSENSE_SVG}<div class="pad-grid">
+      ${prow(padGlyph('lstick'), 'Move')}
+      ${prow(padGlyph('rstick'), 'Camera')}
+      ${prow(padGlyph('square'), 'Light attack (M1 combo)')}
+      ${prow(padGlyph('triangle'), 'Heavy / launcher')}
+      ${prow(padGlyph('cross'), 'Jump (hold during the combo: uppercut)')}
+      ${prow(padGlyph('circle'), 'Dash · Evasive when comboed')}
+      ${prow(padGlyph('l1'), 'Block')}
+      ${prow(padGlyph('r1'), 'Grab')}
+      ${prow(padGlyph('l2') + ' + ' + padGlyph('square') + padGlyph('triangle') + padGlyph('circle') + padGlyph('cross'), 'Abilities 1-4')}
+      ${prow(padGlyph('r2'), 'Awaken · Ultimate')}
+      ${prow(padGlyph('l3'), 'Sprint')}
+      ${prow(padGlyph('r3'), 'Lock-on')}
+      ${prow(padGlyph('down'), 'Crouch (downslam finisher) · fly down')}
+      ${prow(padGlyph('options'), 'Pause')}
+      ${prow(padGlyph('dpad'), 'Menu navigation')}
+    </div></div>`;
     const crow2 = h('div', 'controls-row');
     crow2.append(t, couch);
     s.appendChild(crow2);
+    s.appendChild(pad);
     const tips = h('div', 'tips');
     tips.innerHTML = `
       <div class="tip"><b>Move types</b> — ${(['RUSH', 'LAUNCHER', 'GRAB', 'FLURRY', 'SLAM', 'COUNTER'] as const).map((x) => `<span class="tag" style="background:${TYPE_COLORS[x]}">${x}</span>`).join(' ')}. Grabs go through blocks and counters; counters catch everything else, but a whiffed counter is punishable.</div>

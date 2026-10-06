@@ -329,6 +329,16 @@ export class Match {
     }
   }
 
+  /** Vibrate the controller of the human playing this fighter, if any. */
+  rumble(f: Fighter, strong: number, weak: number, ms: number): void {
+    if (this.app.autotest) return;
+    if (this.locals.length > 1) {
+      this.locals.find((L) => L.fighter === f)?.source.rumble?.(strong, weak, ms);
+    } else if (f === this.player) {
+      kbmSource.rumble?.(strong, weak, ms);
+    }
+  }
+
   /** A launched fighter crashed into the floor: crater, dust, shake and a little damage. */
   onGroundSlam(f: Fighter, speed: number): void {
     const GI = GLOBAL.groundImpact;
@@ -375,8 +385,8 @@ export class Match {
       L.lock = other && other.alive ? other : null;
     }
     // Lock-on toggle
-    if (this.player && this.locals.length < 2 && input.buffered('lock')) {
-      input.consume('lock');
+    if (this.player && this.locals.length < 2 && kbmSource.buffered('lock')) {
+      kbmSource.consume('lock');
       this.toggleLock();
     }
     if (this.lockTarget && (!this.lockTarget.alive || this.lockTarget.hidden || this.lockTarget.pos.distanceTo(this.player?.pos ?? _v) > 45)) {
@@ -451,6 +461,11 @@ export class Match {
       } else {
         input.takeMouseDelta();
       }
+      // Right stick (its speed comes from the stick sensitivity setting).
+      if (!this.paused && !this.lockTarget) {
+        const p = kbmSource.look(rawDt);
+        if (p.dx || p.dy) this.camRig.look(p.dx, p.dy, 1, settings.get('invertY'));
+      }
     }
     const lockPos = this.lockTarget && this.player?.alive ? this.lockTarget.pos : null;
     this.camRig.update(rawDt, focus, lockPos, (o, d, max) => {
@@ -483,7 +498,7 @@ export class Match {
       mid.addScaledVector(focus, 1 / this.locals.length);
       if (!this.paused && !L.lock) {
         const d = L.source.look(rawDt);
-        if (d.dx || d.dy) L.rig.look(d.dx, d.dy, settings.get('sensitivity'), settings.get('invertY'));
+        if (d.dx || d.dy) L.rig.look(d.dx, d.dy, 1, settings.get('invertY'));
       }
       L.rig.update(rawDt, focus, L.lock && f.alive ? L.lock.pos : null, raycast);
     });

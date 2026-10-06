@@ -27,6 +27,8 @@ export interface Intent {
   block: boolean;
   /** Fly downward (flight characters). */
   descend: boolean;
+  /** "Down" input for the downslam finisher. */
+  down: boolean;
   /** Buffered presses: seconds remaining in the buffer. */
   press: Record<PressAction, number>;
   /** Lock-on / AI target. */
@@ -43,6 +45,7 @@ export function newIntent(): Intent {
     m1Held: false,
     block: false,
     descend: false,
+    down: false,
     press: { m1: 0, heavy: 0, grab: 0, jump: 0, dash: 0, skill1: 0, skill2: 0, skill3: 0, skill4: 0, awaken: 0, lock: 0 },
     target: null,
   };
@@ -965,11 +968,13 @@ export class Fighter {
       this.consume('awaken');
       if (!this.awakened && this.meter >= 100) {
         this.startMove(AWAKEN_MOVE, null);
+        this.match.rumble(this, 0.7, 0.9, 380);
         return true;
       }
       if (this.awakened && !this.ultimateUsed) {
         this.ultimateUsed = true;
         this.startMove(this.def.ultimate, null);
+        this.match.rumble(this, 1, 1, 600);
         return true;
       }
     }

@@ -42,6 +42,14 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, parent?:
   return e;
 }
 
+/** Set innerHTML only when it changed (keeps per-frame HUD updates cheap). */
+function setHtml(e: HTMLElement, html: string): void {
+  if (e.dataset.html !== html) {
+    e.dataset.html = html;
+    e.innerHTML = html;
+  }
+}
+
 type Projector = (p: THREE.Vector3) => { x: number; y: number; visible: boolean };
 
 /** One local player's panel, ability bar, reticle and messages (one per split-screen view). */
@@ -118,7 +126,7 @@ class LocalHud {
       const im = el('img', '', s);
       im.src = img;
       const cd = el('div', 'cd', s);
-      el('span', `key${key.length > 1 ? ' long' : ''}`, s, key);
+      el('span', `key${key.includes('<') ? ' glyphs' : key.length > 1 ? ' long' : ''}`, s, key);
       const txt = el('span', 'cdtext', s);
       el('span', 'sname', s, name);
       this.slots.push({ root: s, cd, txt, slot, img: im });
@@ -150,12 +158,12 @@ class LocalHud {
     const ml = this.refs.meterLabel;
     if (p.awakened) {
       mf.style.width = `${(p.awakenTime / G.awakening.duration) * 100}%`;
-      ml.textContent = `${p.def.awakening.name.toUpperCase()} ${Math.ceil(p.awakenTime)}s${p.ultimateUsed ? '' : ` · ${keys.awaken}: ULTIMATE`}`;
+      setHtml(ml, `${p.def.awakening.name.toUpperCase()} ${Math.ceil(p.awakenTime)}s${p.ultimateUsed ? '' : ` · ${keys.awaken}: ULTIMATE`}`);
       this.playerPanel.classList.add('awakened');
       this.playerPanel.classList.remove('ready');
     } else {
       mf.style.width = `${p.meter}%`;
-      ml.textContent = p.meter >= 100 ? `PRESS ${keys.awaken} TO AWAKEN` : `AWAKENING ${Math.floor(p.meter)}%`;
+      setHtml(ml, p.meter >= 100 ? `PRESS ${keys.awaken} TO AWAKEN` : `AWAKENING ${Math.floor(p.meter)}%`);
       this.playerPanel.classList.toggle('ready', p.meter >= 100);
       this.playerPanel.classList.remove('awakened');
     }
@@ -464,7 +472,7 @@ export class Hud {
     this.views.forEach((v, i) => {
       const L = this.locals[i];
       if (!v.fighter || !v.keys) return;
-      if (L.fighter !== v.fighter) L.build(v.fighter, v.keys, split ? `P${i + 1}` : null);
+      if (L.fighter !== v.fighter || L.keys !== v.keys) L.build(v.fighter, v.keys, split ? `P${i + 1}` : null);
       L.update(dt, m, v.lock, (p) => this.project(p, i));
     });
     for (let i = this.views.length; i < this.locals.length; i++) if (this.locals[i].fighter) this.locals[i].reset();

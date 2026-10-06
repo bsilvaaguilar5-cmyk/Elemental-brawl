@@ -15,6 +15,12 @@ export interface Settings {
   fullscreen: boolean;
   showFps: boolean;
   bloom: boolean;
+  /** Controller vibration on hits and ultimates. */
+  vibration: boolean;
+  /** Right-stick camera speed (0.3..3). */
+  padSensitivity: number;
+  /** Radial stick deadzone (0.05..0.4). */
+  padDeadzone: number;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -29,6 +35,9 @@ export const DEFAULT_SETTINGS: Settings = {
   fullscreen: false,
   showFps: false,
   bloom: true,
+  vibration: true,
+  padSensitivity: 1,
+  padDeadzone: 0.18,
 };
 
 export interface QualityProfile {
@@ -72,6 +81,9 @@ class SettingsStore {
     merged.fullscreen = !!merged.fullscreen;
     merged.showFps = !!merged.showFps;
     merged.bloom = merged.bloom !== false;
+    merged.vibration = merged.vibration !== false;
+    merged.padSensitivity = num(merged.padSensitivity, 1, 0.3, 3);
+    merged.padDeadzone = num(merged.padDeadzone, 0.18, 0.05, 0.4);
     this.data = merged;
     this.emit();
   }

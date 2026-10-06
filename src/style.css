@@ -2402,3 +2402,64 @@ input[type='range'].nav-focus {
   border-radius: 0.4vh;
   background: rgba(255, 255, 255, 0.82);
 }
+
+/* Pad glyphs inside HUD key badges */
+.slot .key.glyphs {
+  padding: 0 2px;
+  display: flex;
+  gap: 1px;
+  font-size: 12px;
+  background: #15161e;
+  border-color: #fff;
+}
+.slot .key.glyphs .glyph {
+  margin: 0;
+  font-size: 11px;
+  border: none;
+}
+.hud .label .glyph,
+.bar .label .glyph {
+  font-size: 0.9em;
+}
+
+/* Controls: DualSense layout */
+.pad-controls {
+  width: 100%;
+  max-width: 1100px;
+  margin-top: 14px;
+  padding: 12px 16px;
+  border: 3px solid var(--ink);
+  border-radius: 14px;
+  background: var(--panel);
+}
+.pad-wrap {
+  display: flex;
+  gap: 18px;
+  align-items: center;
+}
+.pad-wrap .dualsense {
+  width: 230px;
+  flex: none;
+}
+.pad-grid {
+  display: grid;
+  grid-template-columns: auto 1fr auto 1fr auto 1fr;
+  gap: 6px 10px;
+  align-items: center;
+  font-size: 13px;
+  font-weight: 700;
+}
+.pad-grid .pk {
+  text-align: right;
+  white-space: nowrap;
+  font-size: 15px;
+}
+.set-head {
+  margin: 14px 0 4px;
+  font-family: var(--font-heavy);
+  font-weight: 900;
+  font-style: italic;
+  letter-spacing: 0.1em;
+  color: var(--gold);
+}
+.screen-controls { overflow-y: auto; }
