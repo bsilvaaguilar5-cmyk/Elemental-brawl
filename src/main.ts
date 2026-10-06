@@ -49,6 +49,15 @@ async function boot(): Promise<void> {
     await iconSheet();
     return;
   }
+  if (new URLSearchParams(location.search).has('portraits')) {
+    const { ROSTER } = await import('./characters/registry');
+    const { portrait } = await import('./ui/portraits');
+    document.getElementById('loading')?.remove();
+    const root = document.getElementById('root')!;
+    root.style.cssText = 'overflow:auto;padding:16px;background:linear-gradient(#5a6a8a,#2a2a3a);display:flex;flex-wrap:wrap;gap:8px;';
+    for (const c of ROSTER) root.insertAdjacentHTML('beforeend', `<img style="width:180px;border:1px solid #fff3" src="${portrait(c)}"/>`);
+    return;
+  }
   if (new URLSearchParams(location.search).has('posesheet')) {
     (await import('./debug/posesheet')).poseSheet();
     return;

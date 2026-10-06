@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { settings } from './settings';
 import { input } from './input';
+import { device } from './device';
 import { native } from './native';
 import { Audio } from './audio';
 import { Hud } from '../ui/hud';
@@ -117,6 +118,8 @@ export class App {
   }
 
   private frame(dt: number): void {
+    device.poll();
+    if (this.menus.current) this.menus.update(dt);
     const m = this.match;
     if (!m) return;
     this.frames++;
@@ -229,10 +232,7 @@ export class App {
       else this.menus.show('pause');
       return;
     }
-    if (this.state === 'menu' && this.menus.current && this.menus.current !== 'title') {
-      this.audio.play('uiBack');
-      this.menus.show('title');
-    }
+    if ((this.state === 'menu' || this.state === 'results') && this.menus.current) this.menus.back();
   }
 
   private updateOverlay(): void {

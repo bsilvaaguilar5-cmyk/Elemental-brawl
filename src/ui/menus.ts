@@ -4,6 +4,10 @@ import { native } from '../core/native';
 import { elementIcon, TYPE_COLORS } from './icons';
 import { abilityIcon } from './abilityIcons';
 import { CharacterPreview } from './preview';
+import { portrait } from './portraits';
+import { MenuNav } from './nav';
+import { DUALSENSE_SVG } from './dualsense';
+import { device, glyph, padGlyph, keyGlyph } from '../core/device';
 import { hexToCss } from '../core/math';
 import { ELEMENT_COLORS } from '../render/vfx';
 import { MODES, type Difficulty } from '../config/characters';
@@ -13,7 +17,30 @@ import type { MatchConfig, MatchResult, ModeId } from '../game/match';
 import type { CharacterDef } from '../characters/types';
 import { COUCH_INPUTS, connectedPads, type InputKind } from '../core/sources';
 
-type ScreenId = 'title' | 'modes' | 'chars' | 'settings' | 'controls' | 'pause' | 'results';
+type ScreenId = 'title' | 'chars' | 'settings' | 'controls' | 'pause' | 'results';
+type HubTab = 'home' | 'play' | 'fighters' | 'customise';
+
+interface Tile {
+  title: string;
+  desc: string;
+  art?: string;
+  /** Accent tint for the panel (CSS color). */
+  tint?: string;
+  /** Let the cutout break out of the top edge. */
+  tall?: boolean;
+  onSelect: () => void;
+  /** Inline controls or extra content. */
+  extra?: (tile: HTMLElement) => void;
+  /** Rotating slides (title/desc/art/tint) with dots. */
+  slides?: { title: string; desc: string; art: string; tint?: string; onSelect?: () => void }[];
+}
+
+const TABS: [HubTab, string][] = [
+  ['home', 'HOME'],
+  ['play', 'PLAY'],
+  ['fighters', 'FIGHTERS'],
+  ['customise', 'CUSTOMISE'],
+];
 
 function h<K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', html = ''): HTMLElementTagNameMap[K] {
   const e = document.createElement(tag);
@@ -44,6 +71,14 @@ export class Menus {
   private charTitleEl!: HTMLDivElement;
   private fightBtn!: HTMLButtonElement;
   private padStatusEl: HTMLDivElement | null = null;
+  readonly nav: MenuNav;
+  private tab: HubTab = 'home';
+  private tabEls = new Map<HubTab, HTMLButtonElement>();
+  private gridEl!: HTMLDivElement;
+  private hintsEl!: HTMLDivElement;
+  private spotlight = 0;
+  private slideT = 0;
+  private slideTiles: { el: HTMLElement; tile: Tile; idx: number }[] = [];
 
   constructor(
     private app: App,
@@ -51,13 +86,20 @@ export class Menus {
   ) {
     this.root = h('div', 'menus');
     parent.appendChild(this.root);
-    for (const id of ['title', 'modes', 'chars', 'settings', 'controls', 'pause', 'results'] as ScreenId[]) {
+    for (const id of ['title', 'chars', 'settings', 'controls', 'pause', 'results'] as ScreenId[]) {
       const s = h('div', `screen screen-${id} hidden`);
       this.root.appendChild(s);
       this.screens[id] = s;
     }
+    this.nav = new MenuNav(this.root, {
+      back: () => this.back(),
+      tab: (d) => this.cycleTab(d),
+      moved: () => this.sfx('uiHover'),
+    });
+    device.onChange(() => this.refreshHints());
+    window.addEventListener('gamepadconnected', () => this.refreshPads());
+    window.addEventListener('gamepaddisconnected', () => this.refreshPads());
     this.buildTitle();
-    this.buildModes();
     this.buildChars();
     this.buildSettings();
     this.buildControls();
@@ -70,9 +112,10 @@ export class Menus {
 
   private button(label: string, onClick: () => void, cls = ''): HTMLButtonElement {
     const b = h('button', `btn ${cls}`, label);
-    b.addEventListener('mouseenter', () => this.sfx('uiHover'));
+    b.dataset.nav = '';
     b.addEventListener('click', (e) => {
       e.stopPropagation();
+      b.blur();
       this.app.audio.unlock();
       this.sfx(cls.includes('back') ? 'uiBack' : 'uiClick');
       onClick();
@@ -81,17 +124,59 @@ export class Menus {
   }
 
   show(id: ScreenId): void {
+    const prev = this.current;
     for (const [k, s] of Object.entries(this.screens)) s.classList.toggle('hidden', k !== id);
     this.current = id;
     this.root.classList.remove('hidden');
     this.root.classList.toggle('dim', id !== 'title');
+    this.root.classList.toggle('hub-on', id === 'title');
     if (id === 'chars') {
       this.preview.start();
       this.refreshCharHeader();
       this.selectChar(this.selectedChar);
     } else this.preview.stop();
-    if (id === 'modes') this.refreshPads();
     if (id === 'settings') this.refreshSettings();
+    if (id === 'title') {
+      this.renderTab(prev === 'title');
+      this.refreshPads();
+    }
+    this.refreshHints();
+    this.nav.setFocus(null);
+    this.nav.ensureFocus(id === 'chars' ? this.cardEls.get(this.selectedChar) : null);
+  }
+
+  /** Per-frame menu work: gamepad navigation and rotating tiles. */
+  update(dt: number): void {
+    if (!this.current) return;
+    this.nav.update(dt);
+    if (this.current !== 'title') return;
+    this.slideT += dt;
+    if (this.slideT > 5) {
+      this.slideT = 0;
+      for (const st of this.slideTiles) this.setSlide(st, st.idx + 1);
+    }
+  }
+
+  /** Esc / Circle / Backspace. */
+  back(): void {
+    switch (this.current) {
+      case 'title':
+        if (this.tab !== 'home') this.setTab('home');
+        return;
+      case 'chars':
+        this.screens.chars.querySelector<HTMLButtonElement>('.btn.back')?.click();
+        return;
+      case 'settings':
+      case 'controls':
+        this.sfx('uiBack');
+        this.show(this.returnTo);
+        return;
+      case 'pause':
+        this.app.resume();
+        return;
+      default:
+        return;
+    }
   }
 
   hideAll(): void {
@@ -102,118 +187,276 @@ export class Menus {
   }
 
   // ------------------------------------------------------------------------
+  // Main menu hub: logo, tab strip and a five-panel grid (two wide panels on
+  // top; one large and two narrow below), over the live arena.
+  // ------------------------------------------------------------------------
   private buildTitle(): void {
     const s = this.screens.title;
-    const logo = h('div', 'logo');
-    logo.innerHTML = `<div class="logo-orbs">${ELEMENTS.map((e) => `<img src="${elementIcon(e, 96)}"/>`).join('')}</div>
-      <div class="logo-top">ELEMENTAL</div><div class="logo-main">BRAWL</div>
-      <div class="logo-sub">A physics-driven elemental arena fighter</div>`;
+    s.classList.add('hub');
+    const logo = h('div', 'hub-logo');
+    logo.innerHTML = `<img src="${elementIcon('fire', 96)}"/><span class="w1">ELEMENTAL</span><span class="w2">BRAWL</span>`;
     s.appendChild(logo);
-    const col = h('div', 'title-buttons');
-    col.append(
-      this.button('PLAY', () => this.show('modes'), 'primary'),
-      this.button('TRAINING ROOM', () => {
-        this.mode = 'training';
-        this.show('chars');
-      }),
-      this.button('SETTINGS', () => {
-        this.returnTo = 'title';
-        this.show('settings');
-      }),
-      this.button('CONTROLS', () => {
-        this.returnTo = 'title';
-        this.show('controls');
-      }),
-      this.button('QUIT', () => {
-        settings.saveNow();
-        native.quit();
-      }, 'back'),
-    );
-    s.appendChild(col);
-    s.appendChild(h('div', 'title-foot', 'v1.2 · Click to enable sound · F11 / ⌃⌘F fullscreen'));
-  }
-
-  private buildModes(): void {
-    const s = this.screens.modes;
-    s.appendChild(h('div', 'screen-title', 'SELECT MODE'));
-    const diff = h('div', 'diff-row');
-    diff.appendChild(h('span', 'label', 'BOT DIFFICULTY'));
-    const diffs: Difficulty[] = ['easy', 'medium', 'hard'];
-    const diffBtns = diffs.map((d) => {
-      const b = this.button(d.toUpperCase(), () => {
-        this.difficulty = d;
-        diffBtns.forEach((x, i) => x.classList.toggle('on', diffs[i] === d));
-      }, 'seg');
-      b.classList.toggle('on', d === this.difficulty);
-      return b;
-    });
-    diff.append(...diffBtns);
-    s.appendChild(diff);
-    const cards = h('div', 'mode-cards');
-    const card = (id: ModeId, title: string, desc: string, extra?: HTMLElement) => {
-      const c = h('div', 'mode-card');
-      c.innerHTML = `<div class="mc-title">${title}</div><div class="mc-desc">${desc}</div>`;
-      if (extra) c.appendChild(extra);
-      const go = this.button('SELECT', () => {
-        this.mode = id;
-        if (id === 'couch') {
-          this.couchStep = 0;
-          this.selectedChar = this.couchChars[0];
-        }
-        this.show('chars');
-      }, 'primary small');
-      c.appendChild(go);
-      c.addEventListener('mouseenter', () => this.sfx('uiHover'));
-      cards.appendChild(c);
-    };
-    const botRow = h('div', 'bot-row');
-    const botLabel = h('span', '', `BOTS: <b>${this.bots}</b>`);
-    const slider = h('input') as HTMLInputElement;
-    slider.type = 'range';
-    slider.min = '1';
-    slider.max = String(MODES.ffa.maxBots);
-    slider.value = String(this.bots);
-    slider.addEventListener('input', () => {
-      this.bots = Number(slider.value);
-      botLabel.innerHTML = `BOTS: <b>${this.bots}</b>`;
-    });
-    botRow.append(botLabel, slider);
-    card('ffa', 'FREE-FOR-ALL', `You vs up to 7 bots. First to <b>${MODES.ffa.koTarget} KOs</b> wins. Slam rivals into the dome!`, botRow);
-    card('duel', '1v1 DUEL', 'Face a single bot. <b>Best of 3</b> rounds, one life per round.');
-    card('training', 'TRAINING ROOM', 'Infinite-health dummy with idle / block / attack behaviors, combo damage and frame data.');
-    card('couch', 'LOCAL 1v1', 'Two players, one screen split in half. <b>Best of 3</b>. Share the keyboard or plug in gamepads.', this.couchSetup());
-    s.appendChild(cards);
-    const foot = h('div', 'screen-foot');
-    foot.appendChild(this.button('BACK', () => this.show('title'), 'back'));
-    s.appendChild(foot);
-  }
-
-  private couchSetup(): HTMLDivElement {
-    const box = h('div', 'couch-setup');
-    ([0, 1] as const).forEach((i) => {
-      const row = h('label', `couch-row p${i + 1}`);
-      row.appendChild(h('span', 'ptag', `P${i + 1}`));
-      const sel = h('select') as HTMLSelectElement;
-      for (const o of COUCH_INPUTS) {
-        const opt = h('option') as HTMLOptionElement;
-        opt.value = o.kind;
-        opt.textContent = o.label;
-        sel.appendChild(opt);
-      }
-      sel.value = this.couchInputs[i];
-      sel.addEventListener('change', () => {
-        this.couchInputs[i] = sel.value as InputKind;
-        this.sfx('uiClick');
+    const tabs = h('div', 'hub-tabs');
+    const lb = h('span', 'tab-hint l');
+    tabs.appendChild(lb);
+    for (const [id, label] of TABS) {
+      const t = h('button', 'hub-tab', `<span>${label}</span>`);
+      t.dataset.nav = '';
+      t.addEventListener('click', () => {
+        this.app.audio.unlock();
+        this.setTab(id);
       });
-      sel.addEventListener('click', (e) => e.stopPropagation());
-      row.appendChild(sel);
-      box.appendChild(row);
+      this.tabEls.set(id, t);
+      tabs.appendChild(t);
+    }
+    const rb = h('span', 'tab-hint r');
+    tabs.appendChild(rb);
+    s.appendChild(tabs);
+    this.gridEl = h('div', 'hub-grid');
+    s.appendChild(this.gridEl);
+    this.hintsEl = h('div', 'hub-hints');
+    s.appendChild(this.hintsEl);
+    s.appendChild(h('div', 'hub-version', 'v1.3'));
+  }
+
+  private setTab(t: HubTab): void {
+    if (t === this.tab && this.gridEl.childElementCount) return;
+    this.tab = t;
+    this.sfx('uiClick');
+    this.renderTab(false);
+    this.nav.setFocus(null);
+    this.nav.ensureFocus(this.gridEl.querySelector<HTMLElement>('.tile'));
+  }
+
+  private cycleTab(d: -1 | 1): void {
+    if (this.current !== 'title') return;
+    const i = TABS.findIndex(([id]) => id === this.tab);
+    this.setTab(TABS[(i + d + TABS.length) % TABS.length][0]);
+  }
+
+  private refreshHints(): void {
+    if (!this.hintsEl) return;
+    const pad = device.current === 'pad';
+    const l = this.screens.title.querySelector('.tab-hint.l');
+    const r = this.screens.title.querySelector('.tab-hint.r');
+    if (l) l.innerHTML = pad ? padGlyph('l1') : keyGlyph('Q');
+    if (r) r.innerHTML = pad ? padGlyph('r1') : keyGlyph('E');
+    this.hintsEl.innerHTML = `${glyph('Enter', 'cross')} SELECT &nbsp; ${glyph('Esc', 'circle')} BACK &nbsp; ${pad ? padGlyph('l1') + padGlyph('r1') : keyGlyph('Q') + keyGlyph('E')} TABS`;
+  }
+
+  private rosterFor(start: number, n: number): CharacterDef[] {
+    const out: CharacterDef[] = [];
+    for (let i = 0; i < n; i++) out.push(ROSTER[(start + i) % ROSTER.length]);
+    return out;
+  }
+
+  private goChars(mode: ModeId, char?: CharId): void {
+    this.mode = mode;
+    if (char) this.selectedChar = char;
+    if (mode === 'couch') {
+      this.couchStep = 0;
+      this.selectedChar = this.couchChars[0];
+    }
+    this.show('chars');
+  }
+
+  private tint(c: CharacterDef): string {
+    return hexToCss(ELEMENT_COLORS[c.element].main);
+  }
+
+  private tilesFor(tab: HubTab): Tile[] {
+    const me = getChar(this.selectedChar);
+    const idx = ROSTER.findIndex((c) => c.id === this.selectedChar);
+    const [a, b, c2, d] = this.rosterFor(idx + 1, 4);
+    // Spotlight cycles the roster, starting past the fighters already shown on this tab.
+    const spot = this.rosterFor(idx + 4, ROSTER.length).map((c) => ({ title: `SPOTLIGHT: ${c.name.split(' ')[0].toUpperCase()}`, desc: `${c.title}. ${/^[aeiou]/i.test(c.playstyle) ? 'An' : 'A'} ${c.playstyle.toLowerCase()} fighter of ${c.element}.`, art: portrait(c), onSelect: () => this.goChars(this.mode === 'couch' || this.mode === 'training' ? 'ffa' : this.mode, c.id) }));
+    const diffLabel = () => this.difficulty.toUpperCase();
+    switch (tab) {
+      case 'home':
+        return [
+          { title: 'QUICK FIGHT', desc: `Free-for-all brawl as ${me.name.split(' ')[0]}.`, art: portrait(me), onSelect: () => this.goChars('ffa') },
+          { title: spot[0].title, desc: spot[0].desc, art: spot[0].art, tall: true, slides: spot, onSelect: () => spot[0].onSelect() },
+          { title: '1v1 DUEL', desc: 'Best of three against a bot. One life per round, no second chances.', art: portrait(a), tint: this.tint(a), onSelect: () => this.goChars('duel') },
+          { title: 'LOCAL 1v1', desc: 'Split-screen with a friend.', art: portrait(b), tint: this.tint(b), onSelect: () => this.goChars('couch') },
+          { title: 'TRAINING', desc: 'Drill combos on a dummy.', art: portrait(c2), tint: this.tint(c2), onSelect: () => this.goChars('training') },
+        ];
+      case 'play':
+        return [
+          { title: 'FREE-FOR-ALL', desc: `You vs bots. First to ${MODES.ffa.koTarget} KOs wins.`, art: portrait(d), onSelect: () => this.goChars('ffa'), extra: (t) => this.botStepper(t) },
+          { title: 'BOT DIFFICULTY', desc: 'How hard the bots hit back. Select to change.', art: portrait(a), tall: true, onSelect: () => {
+              const order: Difficulty[] = ['easy', 'medium', 'hard'];
+              this.difficulty = order[(order.indexOf(this.difficulty) + 1) % 3];
+              this.renderTab(true);
+            }, extra: (t) => t.appendChild(h('div', 'tile-chip', diffLabel())) },
+          { title: '1v1 DUEL', desc: 'Best of three rounds against a single bot.', art: portrait(b), tint: this.tint(b), onSelect: () => this.goChars('duel') },
+          { title: 'LOCAL 1v1', desc: 'Two players, one screen.', art: portrait(c2), tint: this.tint(c2), onSelect: () => this.goChars('couch'), extra: (t) => this.couchInputsInline(t) },
+          { title: 'TRAINING', desc: 'Dummy drills.', art: portrait(me), tint: this.tint(me), onSelect: () => this.goChars('training') },
+        ];
+      case 'fighters': {
+        const f = ROSTER[this.spotlight % ROSTER.length];
+        return [
+          { title: 'ROSTER', desc: `${ROSTER.length} elemental brawlers.`, onSelect: () => this.goChars(this.mode === 'training' || this.mode === 'couch' ? 'ffa' : this.mode), extra: (t) => this.rosterStrip(t) },
+          { title: spot[0].title, desc: spot[0].desc, art: spot[0].art, tall: true, slides: spot, onSelect: () => spot[0].onSelect() },
+          { title: `MOVE LIST: ${f.name.split(' ')[0].toUpperCase()}`, desc: `${f.blurb}`, art: portrait(f), tint: this.tint(f), onSelect: () => this.goChars('ffa', f.id), extra: (t) => this.moveStrip(t, f) },
+          { title: 'RANDOM FIGHTER', desc: 'Let fate pick.', art: portrait(b), tint: this.tint(b), onSelect: () => this.goChars('ffa', ROSTER[Math.floor(Math.random() * ROSTER.length)].id) },
+          { title: 'NEXT FIGHTER', desc: 'Browse the move lists.', art: portrait(ROSTER[(this.spotlight + 1) % ROSTER.length]), tint: this.tint(ROSTER[(this.spotlight + 1) % ROSTER.length]), onSelect: () => {
+              this.spotlight = (this.spotlight + 1) % ROSTER.length;
+              this.renderTab(true);
+            } },
+        ];
+      }
+      case 'customise':
+        return [
+          { title: 'SETTINGS', desc: 'Graphics, audio, camera and controller options.', art: portrait(a), onSelect: () => {
+              this.returnTo = 'title';
+              this.show('settings');
+            } },
+          { title: 'CONTROLS', desc: 'Keyboard, mouse and DualSense layouts.', art: portrait(b), tall: true, onSelect: () => {
+              this.returnTo = 'title';
+              this.show('controls');
+            } },
+          { title: 'CONTROLLER', desc: connectedPads().length ? 'Controller connected. Plug and play.' : 'Plug in a DualSense (USB or Bluetooth) and press any button.', tint: '#3b6fd8', onSelect: () => {
+              this.returnTo = 'title';
+              this.show('controls');
+            }, extra: (t) => t.insertAdjacentHTML('beforeend', `<div class="tile-pad">${DUALSENSE_SVG}</div>`) },
+          { title: 'FULLSCREEN', desc: settings.get('fullscreen') ? 'On. Select to go windowed.' : 'Off. Select to fill the screen.', art: portrait(c2), tint: this.tint(c2), onSelect: () => {
+              const v = !settings.get('fullscreen');
+              settings.set('fullscreen', v);
+              native.setFullscreen(v);
+              this.renderTab(true);
+            } },
+          { title: 'QUIT', desc: 'See you next round.', art: portrait(d), tint: this.tint(d), onSelect: () => {
+              settings.saveNow();
+              native.quit();
+            } },
+        ];
+    }
+  }
+
+  /** Rebuild the grid for the current tab (keep = refresh in place, no entrance animation). */
+  private renderTab(keep: boolean): void {
+    for (const [id, el] of this.tabEls) el.classList.toggle('on', id === this.tab);
+    const focusIdx = keep && this.nav.focused ? [...this.gridEl.querySelectorAll('[data-nav]')].indexOf(this.nav.focused) : -1;
+    this.gridEl.innerHTML = '';
+    this.gridEl.classList.toggle('static', keep);
+    this.slideTiles = [];
+    this.tilesFor(this.tab).forEach((t, i) => {
+      const el = h('div', `tile t${i + 1}${t.tint ? ' tinted' : ''}${t.tall ? ' tall' : ''}`);
+      el.dataset.nav = '';
+      if (i === 0) el.dataset.navDefault = '';
+      el.style.setProperty('--tint', t.tint ?? '#ffffff');
+      el.style.animationDelay = `${i * 45}ms`;
+      el.innerHTML = `<div class="tile-bg"></div>${t.art ? `<div class="tile-art"><img src="${t.art}"/></div>` : ''}<div class="tile-text"><div class="tile-title">${t.title}</div><div class="tile-desc">${t.desc}</div></div>`;
+      t.extra?.(el);
+      if (t.slides) {
+        const dots = h('div', 'tile-dots');
+        t.slides.forEach((_, k) => {
+          const dot = h('i');
+          dot.addEventListener('click', (e) => {
+            e.stopPropagation();
+            this.setSlide(st, k);
+            this.slideT = 0;
+          });
+          dots.appendChild(dot);
+        });
+        el.appendChild(dots);
+        const st = { el, tile: t, idx: 0 };
+        this.slideTiles.push(st);
+        this.setSlide(st, 0);
+      }
+      el.addEventListener('click', () => {
+        this.app.audio.unlock();
+        this.sfx('uiClick');
+        el.classList.add('pressed');
+        setTimeout(() => el.classList.remove('pressed'), 140);
+        const st = this.slideTiles.find((x) => x.el === el);
+        if (st && t.slides) (t.slides[st.idx].onSelect ?? t.onSelect)();
+        else t.onSelect();
+      });
+      this.gridEl.appendChild(el);
+    });
+    if (focusIdx >= 0) {
+      const list = [...this.gridEl.querySelectorAll<HTMLElement>('[data-nav]')];
+      this.nav.setFocus(null);
+      this.nav.setFocus(list[Math.min(focusIdx, list.length - 1)] ?? null, false);
+    }
+  }
+
+  private setSlide(st: { el: HTMLElement; tile: Tile; idx: number }, k: number): void {
+    const slides = st.tile.slides!;
+    st.idx = ((k % slides.length) + slides.length) % slides.length;
+    const sl = slides[st.idx];
+    const img = st.el.querySelector<HTMLImageElement>('.tile-art img');
+    const title = st.el.querySelector('.tile-title');
+    const desc = st.el.querySelector('.tile-desc');
+    st.el.classList.remove('swap');
+    void st.el.offsetWidth;
+    st.el.classList.add('swap');
+    if (img) img.src = sl.art;
+    if (title) title.textContent = sl.title;
+    if (desc) desc.textContent = sl.desc;
+    st.el.querySelectorAll('.tile-dots i').forEach((d, i) => d.classList.toggle('on', i === st.idx));
+  }
+
+  private botStepper(tile: HTMLElement): void {
+    const box = h('div', 'tile-stepper');
+    box.dataset.nav = '';
+    box.dataset.adjust = '';
+    const render = () => (box.innerHTML = `<b>◂</b><span>BOTS <em>${this.bots}</em></span><b>▸</b>`);
+    render();
+    const step = (d: number) => {
+      this.bots = Math.max(1, Math.min(MODES.ffa.maxBots, this.bots + d));
+      render();
+      this.sfx('uiClick');
+    };
+    box.addEventListener('nav-adjust', (e) => step((e as CustomEvent<number>).detail));
+    box.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const r = box.getBoundingClientRect();
+      step((e as MouseEvent).clientX && (e as MouseEvent).clientX < r.left + r.width / 2 ? -1 : 1);
+    });
+    tile.appendChild(box);
+  }
+
+  private couchInputsInline(tile: HTMLElement): void {
+    const box = h('div', 'tile-inputs');
+    ([0, 1] as const).forEach((i) => {
+      const b = h('button', `tile-input p${i + 1}`);
+      b.dataset.nav = '';
+      b.dataset.adjust = '';
+      const render = () => (b.innerHTML = `<span class="ptag">P${i + 1}</span>${COUCH_INPUTS.find((o) => o.kind === this.couchInputs[i])?.label ?? ''}`);
+      render();
+      const cycle = (d: number) => {
+        const k = COUCH_INPUTS.findIndex((o) => o.kind === this.couchInputs[i]);
+        this.couchInputs[i] = COUCH_INPUTS[(k + d + COUCH_INPUTS.length) % COUCH_INPUTS.length].kind;
+        render();
+        this.sfx('uiClick');
+      };
+      b.addEventListener('click', (e) => {
+        e.stopPropagation();
+        cycle(1);
+      });
+      b.addEventListener('nav-adjust', (e) => cycle((e as CustomEvent<number>).detail));
+      box.appendChild(b);
     });
     this.padStatusEl = h('div', 'pad-status');
     box.appendChild(this.padStatusEl);
-    window.addEventListener('gamepadconnected', () => this.refreshPads());
-    window.addEventListener('gamepaddisconnected', () => this.refreshPads());
-    return box;
+    tile.appendChild(box);
+    this.refreshPads();
+  }
+
+  private rosterStrip(tile: HTMLElement): void {
+    const strip = h('div', 'tile-roster');
+    for (const c of ROSTER) strip.insertAdjacentHTML('beforeend', `<img style="--c:${this.tint(c)}" src="${portrait(c)}" title="${c.name}"/>`);
+    tile.appendChild(strip);
+  }
+
+  private moveStrip(tile: HTMLElement, c: CharacterDef): void {
+    const strip = h('div', 'tile-moves');
+    const slots = ['skill1', 'skill2', 'skill3', 'skill4', 'ultimate'] as const;
+    const names = [...c.skills.map((s) => s.name), c.ultimate.name];
+    slots.forEach((sl, i) => strip.insertAdjacentHTML('beforeend', `<div><img src="${abilityIcon(c, sl, 64)}"/><span>${names[i]}</span></div>`));
+    tile.appendChild(strip);
   }
 
   private refreshPads(): void {
@@ -241,9 +484,13 @@ export class Menus {
     for (const c of ROSTER) {
       const card = h('div', 'char-card');
       card.style.setProperty('--c', hexToCss(c.color));
-      card.innerHTML = `<img src="${elementIcon(c.element, 96)}"/><div class="cc-name">${c.name.split(' ')[0].toUpperCase()}</div><div class="cc-style">${c.playstyle}</div>${c.overpowered ? '<div class="cc-op">OP</div>' : ''}`;
+      card.innerHTML = `<img class="cc-port" src="${portrait(c)}"/><img class="cc-el" src="${elementIcon(c.element, 48)}"/><div class="cc-name">${c.name.split(' ')[0].toUpperCase()}</div><div class="cc-style">${c.playstyle}</div>${c.overpowered ? '<div class="cc-op">OP</div>' : ''}`;
       if (c.overpowered) card.classList.add('op');
-      card.addEventListener('mouseenter', () => this.sfx('uiHover'));
+      card.dataset.nav = '';
+      // Moving the focus over a card previews that fighter.
+      card.addEventListener('nav-focus', () => {
+        if (this.selectedChar !== c.id && this.current === 'chars') this.selectChar(c.id);
+      });
       card.addEventListener('click', () => {
         this.app.audio.unlock();
         this.sfx('uiClick');
@@ -269,7 +516,7 @@ export class Menus {
           this.show('chars');
           return;
         }
-        this.show(this.mode === 'training' ? 'title' : 'modes');
+        this.show('title');
       }, 'back'),
     );
     this.fightBtn = this.button('FIGHT!', () => {
@@ -346,6 +593,7 @@ export class Menus {
       inp.max = String(max);
       inp.step = String(step);
       inp.value = String(d[key]);
+      inp.dataset.nav = '';
       const val = h('span', 'set-val', fmt(d[key]));
       inp.addEventListener('input', () => {
         settings.set(key, Number(inp.value));
