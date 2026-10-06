@@ -468,6 +468,7 @@ export class Match {
       }
     }
     const lockPos = this.lockTarget && this.player?.alive ? this.lockTarget.pos : null;
+    this.camRig.speedFx = this.player ? this.player.flightFx : 0;
     this.camRig.update(rawDt, focus, lockPos, (o, d, max) => {
       const h = this.physics.castRay(o, d, max, SOLID_QUERY);
       return h ? h.dist : null;
@@ -500,6 +501,7 @@ export class Match {
         const d = L.source.look(rawDt);
         if (d.dx || d.dy) L.rig.look(d.dx, d.dy, 1, settings.get('invertY'));
       }
+      L.rig.speedFx = f.flightFx;
       L.rig.update(rawDt, focus, L.lock && f.alive ? L.lock.pos : null, raycast);
     });
     this.sun.target.position.set(mid.x * 0.5, 0, mid.z * 0.5);

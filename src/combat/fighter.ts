@@ -64,9 +64,12 @@ export interface StatusInst {
 const DOWN = new THREE.Vector3(0, -1, 0);
 const _v = new THREE.Vector3();
 const _v2 = new THREE.Vector3();
+const _v3 = new THREE.Vector3();
 const _q = new THREE.Quaternion();
 const _dn = new THREE.Vector3();
 const _qy = new THREE.Quaternion();
+const _qf = new THREE.Quaternion();
+const _ef = new THREE.Euler();
 const Y = new THREE.Vector3(0, 1, 0);
 /** Move types that snap fully onto a nearby target. */
 const CLOSE_TYPES = new Set<string>(['STRIKE', 'LAUNCHER', 'FLURRY', 'GRAB', 'COUNTER']);
@@ -130,6 +133,12 @@ export class Fighter {
   /** Movement clip being played (dash flips, double jump, slide, rolls). */
   private clip: { name: ClipName; start: number } | null = null;
   private prevHeading = 0;
+  /** Smoothed flight state: 0 = hovering, 1 = full-speed cruise. */
+  private flyAmt = 0;
+  private flyPitch = 0;
+  private flyBank = 0;
+  private flyLean = 0;
+  private cruising = false;
   private turnRate = 0;
   dashKind: DashKind = 'fwd';
   /** Time of the last dash, so attacks right out of a dash can lunge further. */
@@ -856,7 +865,8 @@ export class Fighter {
     // Facing: always toward aim (shift-lock style), smooth turn.
     this.facing = turnToward(this.facing, I.aimYaw, G.movement.turnRate * dt);
 
-    this.steer(dt, this.blocking ? G.movement.blockSpeedMult : 1);
+    const FL = this.def.numbers.flight;
+    if (!(FL && !this.grounded)) this.steer(dt, this.blocking ? G.movement.blockSpeedMult : 1);
     const rooted = this.hasStatus('rooted');
     if (rooted) {
       this.vel.x = 0;
@@ -865,29 +875,15 @@ export class Fighter {
     }
 
     // Flight (Paragon) and hover (Stormborne)
-    const FL = this.def.numbers.flight;
     const flyer = !!FL || (this.awakened && !!this.def.awakening.hover);
     this.hovering = flyer && !this.grounded;
-    if (flyer) {
-      const rise = FL ? FL.riseSpeed : 7;
-      if (I.jumpHeld && (FL ? this.hovering || this.vel.y > 0 : true)) {
-        this.vel.y = Math.max(this.vel.y, rise);
-        this.hovering = !this.grounded || !FL;
-      } else if (FL && I.descend && this.hovering) {
-        this.vel.y = Math.min(this.vel.y, -rise);
+    if (FL) this.updateFlight(dt, FL);
+    else if (flyer) {
+      if (I.jumpHeld) {
+        this.vel.y = Math.max(this.vel.y, 7);
+        this.hovering = true;
       } else if (this.hovering) {
-        this.vel.y = FL ? this.vel.y * Math.exp(-dt * 6) : Math.max(this.vel.y, -1.5);
-      }
-      // Superhero flight: sprinting in the air flies along the camera, pitch included.
-      if (FL && this.hovering && this.sprinting) {
-        const fx = Math.sin(I.aimYaw);
-        const fz = Math.cos(I.aimYaw);
-        if (I.move.x * fx + I.move.y * fz > 0.5) {
-          const sp = FL.flySpeed * (this.awakened && this.def.awakening.speedMult ? 1.25 : 1);
-          const cp = Math.cos(I.aimPitch);
-          this.vel.set(fx * cp * sp, Math.sin(I.aimPitch) * sp, fz * cp * sp);
-          if (Math.random() < dt * 30) this.match.vfx.burst(this.pos, { count: 1, color: 0xfff4c8, speed: [0.2, 1], life: [0.2, 0.4], size: [0.12, 0.2], shape: 'spark', stretch: 3 });
-        }
+        this.vel.y = Math.max(this.vel.y, -1.5);
       }
       this.body.setGravityScale(this.gravityScale(), true);
     }
@@ -943,6 +939,131 @@ export class Fighter {
     }
     if (this.blocking) return;
     this.tryActions();
+  }
+
+  /**
+   * Orion's flight. Every velocity change eases in, so take-off, drifting,
+   * cruising and stopping all glide instead of snapping:
+   *  - hover: drift toward the stick and rise / sink toward the target speed,
+   *  - cruise (sprint + forward in the air): speed builds up along the camera
+   *    aim, and the heading curves toward it at a limited turn rate.
+   */
+  private updateFlight(dt: number, FL: NonNullable<CharacterDef['numbers']['flight']>): void {
+    const I = this.intent;
+    const ease = (rate: number) => 1 - Math.exp(-rate * dt);
+    // Holding jump right after leaving the ground keeps climbing (no second press needed).
+    if (I.jumpHeld && !this.grounded) this.hovering = true;
+    if (!this.hovering) {
+      this.cruising = false;
+      this.flyAmt += (0 - this.flyAmt) * ease(6);
+      this.body.setGravityScale(this.gravityScale(), true);
+      return;
+    }
+    const boost = this.awakened && this.def.awakening.speedMult ? 1.25 : 1;
+    const fx = Math.sin(I.aimYaw);
+    const fz = Math.cos(I.aimYaw);
+    const forwardIn = I.move.x * fx + I.move.y * fz;
+    // Hysteresis so brushing the stick doesn't flicker in and out of cruise.
+    this.cruising = this.sprinting && forwardIn > (this.cruising ? 0.25 : 0.5);
+    const rise = FL.riseSpeed;
+    if (this.cruising) {
+      const sp = FL.flySpeed * boost;
+      const cp = Math.cos(I.aimPitch);
+      const want = _v.set(fx * cp, Math.sin(I.aimPitch), fz * cp);
+      if (I.jumpHeld) want.y += 0.45;
+      else if (I.descend) want.y -= 0.45;
+      want.normalize();
+      // Glide along the dome instead of scraping into it: near the shell, bend
+      // the outward part of the heading away so the path curves with the curvature.
+      this.glideAlongDome(want);
+      // Swoop instead of ploughing into the floor: start pulling up earlier the faster you dive.
+      if (want.y < 0) {
+        const hit = this.match.physics.castRay(this.pos, DOWN, 40, SOLID_QUERY, this.body);
+        if (hit) {
+          const h = hit.dist - BODY_HALF_HEIGHT;
+          const reach = Math.max(2.5, -Math.min(this.vel.y, 0) * 0.7);
+          want.y *= clamp((h - 2) / reach, 0, 1);
+        }
+      }
+      // Turn the current heading toward the aim at a capped rate, then ease the speed.
+      const cur = this.vel.length();
+      const dir = cur > 1 ? _v2.copy(this.vel).divideScalar(cur) : _v2.copy(want);
+      const ang = Math.acos(clamp(dir.dot(want), -1, 1));
+      const maxTurn = FL.cruiseTurn * dt * (cur < 8 ? 3 : 1);
+      if (ang > 1e-4) dir.lerp(want, Math.min(1, maxTurn / ang)).normalize();
+      // Climb / dive angle follows the aim on its own channel, so a wide turn
+      // never lets the heading sag.
+      dir.y += (want.y - dir.y) * ease(5);
+      dir.normalize();
+      // The heading lags the aim while turning; keep it off the shell too.
+      this.glideAlongDome(dir);
+      const speed = cur + (sp - cur) * ease(FL.cruiseResponse);
+      this.vel.copy(dir).multiplyScalar(speed);
+    } else {
+      // Hover drift: ease horizontal speed toward the stick, vertical toward rise / sink / float.
+      const hs = this.moveSpeed();
+      const tx = I.move.x * hs;
+      const tz = I.move.y * hs;
+      const k = ease(FL.hoverResponse * (I.move.lengthSq() > 0.01 ? 1 : 0.75));
+      this.vel.x += (tx - this.vel.x) * k;
+      this.vel.z += (tz - this.vel.z) * k;
+      const idle = I.move.lengthSq() < 0.01 && !I.jumpHeld && !I.descend;
+      const vy = I.jumpHeld ? rise : I.descend ? -rise : idle ? Math.sin(this.match.time * 2.2) * 0.35 : 0;
+      this.vel.y += (vy - this.vel.y) * ease(FL.verticalResponse);
+    }
+    const sp = this.vel.length();
+    const target = this.cruising ? clamp((sp - 6) / (FL.flySpeed * 0.6), 0, 1) : clamp((sp - 9) / 12, 0, 0.6);
+    this.flyAmt += (target - this.flyAmt) * ease(this.cruising ? 5 : 3);
+    // At speed he smashes straight through props instead of stopping dead on them.
+    if (this.cruising && sp > 12) {
+      const ahead = _v.copy(this.vel).multiplyScalar((0.9 + sp * dt * 2) / sp).add(this.pos);
+      const prop = this.match.props.hitTest(ahead, 1.2);
+      if (prop) {
+        this.match.props.break(prop, this.pos, this.vel, sp * 0.8);
+        this.match.onPropCrash(this, prop.worldCenter);
+      }
+    }
+    if (this.cruising && Math.random() < dt * 20 * this.flyAmt) {
+      const back = _v.copy(this.vel).normalize().multiplyScalar(-1);
+      this.match.vfx.burst(this.chest().addScaledVector(back, 0.6), { count: 1, color: 0xffffff, color2: 0xfff4c8, speed: [2, 5], dir: back, spread: 0.15, life: [0.15, 0.3], size: [0.04, 0.07], shape: 'spark', stretch: 4 });
+    }
+    this.body.setGravityScale(this.gravityScale(), true);
+  }
+
+  /**
+   * Cruise steering near the energy dome: bend a heading (unit vector, edited in
+   * place) so the flight path curves along the shell instead of scraping into
+   * it. Walls turn you sideways, never down; under the roof a climb flattens.
+   */
+  private glideAlongDome(d: THREE.Vector3): void {
+    const gap = -domeDepth(this.pos, G.dome.pad);
+    if (gap >= 7) return;
+    const n = domeNormal(this.pos, _dn);
+    const k = clamp((7 - gap) / 5.5, 0, 1);
+    const nh = _v3.set(n.x, 0, n.z);
+    const hLen = Math.hypot(d.x, d.z);
+    if (nh.lengthSq() > 0.0025 && hLen > 1e-3) {
+      nh.normalize();
+      const out = d.x * nh.x + d.z * nh.z;
+      if (out > 0) {
+        const f = out * (0.4 + 0.6 * k) * k;
+        d.x -= nh.x * f;
+        d.z -= nh.z * f;
+        let h = Math.hypot(d.x, d.z);
+        if (h < 0.2 * hLen) {
+          // Head-on: slide along the wall toward the side we're already drifting.
+          const s = -nh.z * this.vel.x + nh.x * this.vel.z < 0 ? -1 : 1;
+          d.x = -nh.z * s;
+          d.z = nh.x * s;
+          h = 1;
+        }
+        // Turn only: keep the horizontal length so the climb / dive angle is unchanged.
+        d.x *= hLen / h;
+        d.z *= hLen / h;
+      }
+    }
+    if (d.y > 0 && n.y > 0) d.y *= 1 - k * n.y;
+    d.normalize();
   }
 
   /** Directional dash: forward lunge, side cartwheel, back flip, or an air dash. */
@@ -1317,6 +1438,7 @@ export class Fighter {
         }
       }
       if (!this.tiltFrom) this.visual.quaternion.copy(_qy);
+      this.flightTilt(dt);
     }
     // Invulnerability blink after respawn
     if (this.hidden) {
@@ -1352,7 +1474,7 @@ export class Fighter {
         stunKind: this.stunKind,
         speed: Math.hypot(this.vel.x, this.vel.z),
         sprinting: this.sprinting,
-        flying: this.hovering && !!this.def.numbers.flight && this.vel.length() > 12,
+        flying: this.hovering && !!this.def.numbers.flight && this.flyAmt > 0.35 && this.state === 'free',
         grounded: this.grounded,
         vy: this.vel.y,
         blocking: this.blocking && this.state === 'free',
@@ -1368,6 +1490,41 @@ export class Fighter {
     }
     this.visual.updateMatrixWorld(true);
     this.rig.update(frozenAnim ? 0 : dt);
+  }
+
+  /** 0..1 cruise intensity for camera effects (flight characters only). */
+  get flightFx(): number {
+    return this.def.numbers.flight && this.hovering ? this.flyAmt : 0;
+  }
+
+  /** Pitch the body along the flight path, bank into turns and lean while drifting. */
+  private flightTilt(dt: number): void {
+    const FL = this.def.numbers.flight;
+    if (!FL) return;
+    const flying = this.hovering && (this.state === 'free' || this.state === 'move');
+    let pitch = 0;
+    let bank = 0;
+    let lean = 0;
+    if (flying) {
+      const hs = Math.hypot(this.vel.x, this.vel.z);
+      // Cruise: nose follows the climb / dive angle (the flight pose is already horizontal).
+      pitch = -Math.atan2(this.vel.y, Math.max(hs, 0.001)) * this.flyAmt;
+      bank = clamp(-this.turnRate * 0.18, -0.7, 0.7) * Math.max(this.flyAmt, 0.35);
+      // Hover: tip toward the drift direction relative to facing.
+      const fwd = Math.sin(this.facing) * this.vel.x + Math.cos(this.facing) * this.vel.z;
+      const side = Math.cos(this.facing) * this.vel.x - Math.sin(this.facing) * this.vel.z;
+      lean = clamp(fwd * 0.03, -0.25, 0.3) * (1 - this.flyAmt);
+      // Drifting toward the left (+x local) dips the left side.
+      bank -= clamp(side * 0.035, -0.3, 0.3) * (1 - this.flyAmt);
+    }
+    const k = 1 - Math.exp(-dt * 6);
+    this.flyPitch += (pitch - this.flyPitch) * k;
+    this.flyBank += (bank - this.flyBank) * k;
+    this.flyLean += (lean - this.flyLean) * k;
+    const px = this.flyPitch + this.flyLean;
+    if (Math.abs(px) + Math.abs(this.flyBank) < 1e-3) return;
+    _qf.setFromEuler(_ef.set(px, 0, this.flyBank, 'YXZ'));
+    this.visual.quaternion.multiply(_qf);
   }
 
   /** Animation input for the current move; scripted moves (grabs, ultimates) can override the segment. */

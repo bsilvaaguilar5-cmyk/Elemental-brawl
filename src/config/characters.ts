@@ -111,7 +111,17 @@ export interface CharacterNumbers {
     maxHealth?: number;
   };
   /** Free flight (hold Space to rise, C/Ctrl to descend, sprint to fly along the camera). */
-  flight?: { riseSpeed: number; airSpeedMult: number; flySpeed: number };
+  flight?: {
+    riseSpeed: number;
+    airSpeedMult: number;
+    flySpeed: number;
+    /** How quickly hover drift and vertical speed ease toward the input (1/s). */
+    hoverResponse: number;
+    verticalResponse: number;
+    /** How quickly cruising speed builds and fades (1/s), and the max turn rate (rad/s). */
+    cruiseResponse: number;
+    cruiseTurn: number;
+  };
   m1: {
     damage: [number, number, number, number];
     startup: [number, number, number, number];
@@ -309,7 +319,7 @@ export const CHARACTERS = {
   // Orion Vance, "The Paragon": an intentionally overpowered flying brawler.
   paragon: {
     stats: { walkSpeed: 8.6, jump: 13.5, weight: 1.6, airControl: 1.6, dashCooldown: 1.0, maxHealth: 150 },
-    flight: { riseSpeed: 9, airSpeedMult: 1.35, flySpeed: 26 },
+    flight: { riseSpeed: 9.5, airSpeedMult: 1.35, flySpeed: 26, hoverResponse: 4.5, verticalResponse: 5.5, cruiseResponse: 2.6, cruiseTurn: 3.4 },
     m1: {
       damage: [5, 5, 6, 10],
       startup: [4, 4, 5, 7],

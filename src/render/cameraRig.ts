@@ -28,6 +28,9 @@ export class CameraRig {
   private dist = 6.4;
   private fovBase = 68;
   private fovKick = 0;
+  /** 0..1 flight speed of the followed fighter: widens the FOV and pulls back. */
+  speedFx = 0;
+  private speedFxS = 0;
   private orbitAngle = 0;
   orbitCenter = new THREE.Vector3(0, 0, 0);
   orbitRadius = 34;
@@ -96,10 +99,11 @@ export class CameraRig {
       _r.set(-Math.cos(this.yaw), 0, Math.sin(this.yaw));
       _pivot.copy(this.focus).y += this.height;
       _pivot.addScaledVector(_r, this.shoulder);
-      let want = this.distance;
+      this.speedFxS += (this.speedFx - this.speedFxS) * damp(3, dt);
+      let want = this.distance + this.speedFxS * 1.6;
       if (raycast) {
         _d.copy(_f).multiplyScalar(-1);
-        const hit = raycast(_pivot, _d, this.distance + 0.4);
+        const hit = raycast(_pivot, _d, want + 0.4);
         if (hit !== null) want = Math.max(1.2, hit - 0.4);
       }
       // Pull in quickly, ease back out.
@@ -121,7 +125,7 @@ export class CameraRig {
     }
     this.trauma = Math.max(0, this.trauma - dt * 1.6);
     this.fovKick = Math.max(0, this.fovKick - dt * 18);
-    const fov = this.fovBase + this.fovKick;
+    const fov = this.fovBase + this.fovKick + this.speedFxS * 10;
     if (Math.abs(cam.fov - fov) > 0.01) {
       cam.fov += (fov - cam.fov) * damp(10, dt);
       cam.updateProjectionMatrix();
