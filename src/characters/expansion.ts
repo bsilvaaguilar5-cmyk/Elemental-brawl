@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { CHARACTERS } from '../config/characters';
 import { makeM1Moves } from '../combat/common';
-import { coneHit, meleeSweep, radialHit, spec, targetPoint } from '../combat/actions';
+import { coneHit, meleeSweep, radialHit, spec } from '../combat/actions';
 import { makeRig } from './shared';
 import { box, cone, octa, torus } from '../render/toon';
 import type { CharacterDef } from './types';
@@ -45,8 +45,8 @@ function buildSilhouette(element: ElementId, p: Palette, alt: boolean, shape: 'r
       // Oversized crystal pauldrons, angular forearms and a faceted crown.
       rig.add('shoulderL', octa(0.32, p.accent, { x: -0.1, y: 0.12, z: -0.03 }));
       rig.add('shoulderR', octa(0.32, p.accent, { x: 0.1, y: 0.12, z: -0.03 }));
-      rig.add('foreArmL', octa(0.24, p.glow, { y: -0.18 }));
-      rig.add('foreArmR', octa(0.24, p.glow, { y: -0.18 }));
+      rig.add('elbowL', octa(0.24, p.glow, { y: -0.18 }));
+      rig.add('elbowR', octa(0.24, p.glow, { y: -0.18 }));
       rig.addGlow('neck', octa(0.2, p.glow, { y: top + 0.1 }));
       rig.box('spine', b.torsoW + 0.1, 0.12, b.torsoD + 0.1, p.accent, { y: b.torsoH * 0.36 });
     } else {
@@ -84,10 +84,6 @@ function nums(id: keyof typeof CHARACTERS, stats: { walkSpeed: number; jump: num
     awakening: { name: awakening, desc: 'Enter a heightened state that upgrades this fighter’s signature mechanic.' },
     ultimate: ult,
   } as typeof c;
-}
-
-function hitMove(id: string, name: string, desc: string, type: MoveDef['type'], element: ElementId, frames: [number, number, number], cooldown: number, damage: number, active: (f: Fighter, m: ActiveMove, dt: number) => void, extras: Partial<MoveDef> = {}): MoveDef {
-  return { id, name, desc, type, element: undefined as never, anim: 'hook', startup: frames[0], active: frames[1], endlag: frames[2], cooldown, damage, ...extras, onActive: active } as MoveDef;
 }
 
 const plasma = palette(0x9c6b55, 0x25243e, 0x343453, 0xff5eff, 0x111225, 0x1a1a2b, 0xff8cff, 0x21172c, 0x9dfcff);
@@ -299,11 +295,46 @@ const singularity: MoveDef = {
   },
 };
 
+
+const overclockBurst: MoveDef = {
+  id: 'overclockBurst', name: 'Overclock Burst', desc: 'Dump stored plasma in a close-range radial pulse that interrupts nearby attacks.', type: 'SLAM', anim: 'awaken',
+  startup: 8, active: 5, endlag: 14, cooldown: 16, damage: 12, moveMult: 0,
+  onActiveStart(f) { f.match.vfx.flash(f.chest(), 0xff8cff, 3.2, 0.16); },
+  onActive(f, m) { radialHit(f, f.pos, 3.8, spec(f, { name: 'Overclock Burst', type: 'SLAM', damage: 12, knockback: 13, lift: 6, hitstun: 0.7, heavy: true }), { hitSet: m.hitSet }); },
+};
+const resonantBurst: MoveDef = {
+  id: 'resonantBurst', name: 'Resonant Burst', desc: 'A quick expanding ring that creates breathing room and briefly disrupts enemy rhythm.', type: 'BEAM', anim: 'castDown',
+  startup: 7, active: 4, endlag: 14, cooldown: 16, damage: 10, moveMult: 0,
+  onActiveStart(f) { f.match.vfx.shockwave(f.chest(), 0x68f6ff, 4.8, 0.32); },
+  onActive(f, m) { radialHit(f, f.pos, 4.4, spec(f, { name: 'Resonant Burst', type: 'BEAM', damage: 10, knockback: 15, lift: 4, status: 'winded', statusTime: 2.5, heavy: true }), { hitSet: m.hitSet }); },
+};
+const shardCrash: MoveDef = {
+  id: 'shardCrash', name: 'Shard Crash', desc: 'Drive both fists into the arena, breaking guards and knocking clustered enemies away.', type: 'SLAM', anim: 'hammerFist',
+  startup: 15, active: 5, endlag: 18, cooldown: 16, damage: 15, moveMult: 0,
+  onActiveStart(f) { f.match.vfx.shockwave(f.pos, 0x77fff0, 4.2, 0.35); },
+  onActive(f, m) { radialHit(f, f.pos, 4.2, spec(f, { name: 'Shard Crash', type: 'SLAM', damage: 15, knockback: 15, lift: 8, guardBreak: true, heavy: true }), { hitSet: m.hitSet }); },
+};
+const gravityCollapse: MoveDef = {
+  id: 'gravityCollapse', name: 'Gravity Collapse', desc: 'Compress a gravity pocket around Zephyrine, dragging nearby enemies inward before a sharp upward implosion.', type: 'SLAM', anim: 'castDown',
+  startup: 16, active: 8, endlag: 18, cooldown: 18, damage: 15, moveMult: 0,
+  onActive(f, m) {
+    if (m.data.done) return;
+    m.data.done = true;
+    for (const e of f.enemies()) {
+      if (!e.alive || e.pos.distanceTo(f.pos) > 5.5) continue;
+      const d = f.pos.clone().sub(e.pos).setY(0).normalize();
+      e.body.applyImpulse({ x: d.x * 2.2, y: 0.35, z: d.z * 2.2 }, true);
+    }
+    f.match.vfx.blastSphere(f.pos, 0xd49aff, 4.2, 0.3);
+    radialHit(f, f.pos, 4.2, spec(f, { name: 'Gravity Collapse', type: 'SLAM', damage: 15, knockback: 7, lift: 11, heavy: true, status: 'rooted', statusTime: 0.8 }), { hitSet: m.hitSet });
+  },
+};
+
 function kitDef(id: CharacterDef['id'], name: string, title: string, element: ElementId, style: string, blurb: string, color: number, ratings: CharacterDef['ratings'], numbers: CharacterDef['numbers'], rig: (alt: boolean) => Rig, skills: MoveDef[], ultimate: MoveDef, ai: CharacterDef['ai']): CharacterDef {
   return { id, name, title, element, playstyle: style, blurb, color, ratings, numbers, buildRig: rig, m1: makeM1Moves(numbers, element), skills, ultimate, awakening: { name: numbers.awakening.name, desc: numbers.awakening.desc }, ai };
 }
 
-export const KAELEN: CharacterDef = kitDef('kaelen', 'Kaelen Voss', 'The Phase Runner', 'plasma', 'Blink Striker', 'A mobile hit-and-run specialist who marks space with delayed energy snares and punishes recovery with phase cuts.', 0xff5eff, { power: 3, speed: 5, range: 3, defense: 1, difficulty: 4 }, kaelenNumbers, (alt) => buildSilhouette('plasma', plasma, alt, 'runner'), [phaseCut, afterimageMine, vectorBreak, { ...eventHorizon, id: 'eventHorizonSkill', name: 'Overclock Burst', cooldown: 16, isUltimate: false, noCancel: false, damage: 12, desc: 'A focused overclock burst that strikes every nearby enemy once.' }], eventHorizon, { preferredRange: 2.2, style: 'speed' });
-export const SORA: CharacterDef = kitDef('sora', 'Sora Vance', 'The Resonant', 'sound', 'Disruptor', 'A spacing specialist whose directional pressure waves interrupt rhythm, push enemies out of range and break defensive stances.', 0x68f6ff, { power: 3, speed: 3, range: 5, defense: 2, difficulty: 3 }, soraNumbers, (alt) => buildSilhouette('sound', sound, alt, 'sound'), [pulseLance, feedbackWall, breakNote, { ...cathedral, id: 'resonanceBurst', name: 'Resonance Burst', cooldown: 16, isUltimate: false, noCancel: false, damage: 10, desc: 'A shorter crescendo that knocks nearby opponents away.' }], cathedral, { preferredRange: 5, style: 'control' });
-export const MAGNUS: CharacterDef = kitDef('magnus', 'Magnus Golem', 'The Prism Bastion', 'crystal', 'Juggernaut', 'A slow, durable counter-fighter who converts blocked pressure into reflected force and controls space with crystal restraints.', 0x77fff0, { power: 5, speed: 1, range: 2, defense: 5, difficulty: 2 }, magnusNumbers, (alt) => buildSilhouette('crystal', crystal, alt, 'tank'), [facetGuard, faultline, prismCage, { ...worldshard, id: 'shardCrash', name: 'Shard Crash', cooldown: 16, isUltimate: false, noCancel: false, damage: 15, desc: 'A heavy crystal shock that punishes clustered opponents.' }], worldshard, { preferredRange: 2.5, style: 'tank' });
-export const ZEPHYRINE: CharacterDef = kitDef('zephyrine', 'Zephyrine Nightshade', 'The Gravity Weaver', 'void', 'Gravity Technician', 'A technical aerial fighter who bends positioning with singularities, side-switch feints and dive attacks that ground careless opponents.', 0xd49aff, { power: 4, speed: 4, range: 4, defense: 2, difficulty: 5 }, zephyrNumbers, (alt) => buildSilhouette('void', voidP, alt, 'void'), [gravityWell, orbitalFeint, downforce, { ...singularity, id: 'gravityCollapse', name: 'Gravity Collapse', cooldown: 18, isUltimate: false, noCancel: false, damage: 15, desc: 'A condensed singularity pulls nearby enemies inward before a short implosion.' }], singularity, { preferredRange: 4, style: 'aerial' });
+export const KAELEN: CharacterDef = kitDef('kaelen', 'Kaelen Voss', 'The Phase Runner', 'plasma', 'Blink Striker', 'A mobile hit-and-run specialist who marks space with delayed energy snares and punishes recovery with phase cuts.', 0xff5eff, { power: 3, speed: 5, range: 3, defense: 1, difficulty: 4 }, kaelenNumbers, (alt) => buildSilhouette('plasma', plasma, alt, 'runner'), [phaseCut, afterimageMine, vectorBreak, overclockBurst], eventHorizon, { preferredRange: 2.2, style: 'speed' });
+export const SORA: CharacterDef = kitDef('sora', 'Sora Vance', 'The Resonant', 'sound', 'Disruptor', 'A spacing specialist whose directional pressure waves interrupt rhythm, push enemies out of range and break defensive stances.', 0x68f6ff, { power: 3, speed: 3, range: 5, defense: 2, difficulty: 3 }, soraNumbers, (alt) => buildSilhouette('sound', sound, alt, 'sound'), [pulseLance, feedbackWall, breakNote, resonantBurst], cathedral, { preferredRange: 5, style: 'control' });
+export const MAGNUS: CharacterDef = kitDef('magnus', 'Magnus Golem', 'The Prism Bastion', 'crystal', 'Juggernaut', 'A slow, durable counter-fighter who converts blocked pressure into reflected force and controls space with crystal restraints.', 0x77fff0, { power: 5, speed: 1, range: 2, defense: 5, difficulty: 2 }, magnusNumbers, (alt) => buildSilhouette('crystal', crystal, alt, 'tank'), [facetGuard, faultline, prismCage, shardCrash], worldshard, { preferredRange: 2.5, style: 'tank' });
+export const ZEPHYRINE: CharacterDef = kitDef('zephyrine', 'Zephyrine Nightshade', 'The Gravity Weaver', 'void', 'Gravity Technician', 'A technical aerial fighter who bends positioning with singularities, side-switch feints and dive attacks that ground careless opponents.', 0xd49aff, { power: 4, speed: 4, range: 4, defense: 2, difficulty: 5 }, zephyrNumbers, (alt) => buildSilhouette('void', voidP, alt, 'void'), [gravityWell, orbitalFeint, downforce, gravityCollapse], singularity, { preferredRange: 4, style: 'aerial' });
