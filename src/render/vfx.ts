@@ -644,7 +644,7 @@ export class VFX {
 // ---------------------------------------------------------------------------
 // Element-flavoured effect recipes shared by every character.
 // ---------------------------------------------------------------------------
-export type ElementId = 'fire' | 'water' | 'earth' | 'lightning' | 'wind' | 'frost' | 'shadow' | 'nature' | 'force';
+export type ElementId = 'fire' | 'water' | 'earth' | 'lightning' | 'wind' | 'frost' | 'shadow' | 'nature' | 'force' | 'plasma' | 'sound' | 'crystal' | 'void';
 
 export const ELEMENT_COLORS: Record<ElementId | 'none', { main: number; light: number; dark: number }> = {
   fire: { main: 0xff5a1f, light: 0xffd04a, dark: 0x8a1a0a },
@@ -656,7 +656,7 @@ export const ELEMENT_COLORS: Record<ElementId | 'none', { main: number; light: n
   shadow: { main: 0x8a4dff, light: 0xd9c2ff, dark: 0x2a1450 },
   nature: { main: 0x55c24a, light: 0xd6ffb0, dark: 0x1e5a24 },
   force: { main: 0xffb52e, light: 0xfff4c8, dark: 0x8a4a10 },
-  none: { main: 0xffffff, light: 0xffffff, dark: 0x888888 },
+  plasma: { main: 0xff5eff, light: 0xffb8ff, dark: 0x32145e },\n  sound: { main: 0x39cfe8, light: 0xb9ffff, dark: 0x12495e },\n  crystal: { main: 0x66cfc8, light: 0xd5ffff, dark: 0x24465e },\n  void: { main: 0x9c67d9, light: 0xe4c0ff, dark: 0x241434 },\n  none: { main: 0xffffff, light: 0xffffff, dark: 0x888888 },
 };
 
 /** The core "this hit was heavy" impact recipe. */
