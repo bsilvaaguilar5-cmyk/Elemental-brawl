@@ -36,10 +36,10 @@ function buildSilhouette(p: Palette, alt: boolean, shape: 'runner' | 'sound' | '
       rig.addGlow('handR', octa(0.16, p.glow, { y: -0.12 }));
     } else if (shape === 'sound') {
       // Broad resonator collar, ear-like fins, and a chest diaphragm.
-      rig.add('neck', torus(0.34, 0.055, p.glow, { y: 0.04, rx: Math.PI / 2 }));
+      rig.add('neck', torus(0.34, 0.055, 6, 24, p.glow, { y: 0.04, rx: Math.PI / 2 }));
       rig.add('shoulderL', cone(0.12, 0.34, 4, p.accent, { x: -0.18, y: 0.13, rz: 0.65 }));
       rig.add('shoulderR', cone(0.12, 0.34, 4, p.accent, { x: 0.18, y: 0.13, rz: -0.65 }));
-      rig.addGlow('spine', torus(0.18, 0.045, p.glow, { y: b.torsoH * 0.55, z: b.torsoD / 2 + 0.02 }));
+      rig.addGlow('spine', torus(0.18, 0.045, 6, 20, p.glow, { y: b.torsoH * 0.55, z: b.torsoD / 2 + 0.02 }));
       rig.box('spine', 0.12, b.torsoH * 0.52, 0.04, p.accent, { y: b.torsoH * 0.45, z: b.torsoD / 2 + 0.03 });
     } else if (shape === 'tank') {
       // Oversized crystal pauldrons, angular forearms and a faceted crown.
@@ -54,7 +54,7 @@ function buildSilhouette(p: Palette, alt: boolean, shape: 'runner' | 'sound' | '
       rig.box('hips', 0.52, 0.68, 0.07, p.dark, { y: -0.28, z: -0.24, rx: 0.12 });
       rig.add('shoulderL', cone(0.16, 0.5, 5, p.accent, { x: -0.12, y: 0.18, rz: 0.4 }));
       rig.add('shoulderR', cone(0.16, 0.5, 5, p.accent, { x: 0.12, y: 0.18, rz: -0.4 }));
-      rig.addGlow('neck', torus(0.32, 0.035, p.glow, { y: top + 0.04, rx: Math.PI / 2 }));
+      rig.addGlow('neck', torus(0.32, 0.035, 6, 24, p.glow, { y: top + 0.04, rx: Math.PI / 2 }));
       rig.addGlow('handL', octa(0.12, p.glow, { y: -0.1 }));
       rig.addGlow('handR', octa(0.12, p.glow, { y: -0.1 }));
     }
