@@ -6,7 +6,7 @@ import type { Fighter } from './fighter';
 export type { ElementId };
 /** Melee attack families. Counters catch everything except grabs; grabs ignore blocks. */
 export type AttackType = 'STRIKE' | 'RUSH' | 'LAUNCHER' | 'GRAB' | 'FLURRY' | 'SLAM' | 'COUNTER' | 'BEAM';
-export type StatusId = 'burn' | 'soaked' | 'cracked' | 'shocked' | 'chilled' | 'winded' | 'hexed' | 'rooted';
+export type StatusId = 'burn' | 'soaked' | 'cracked' | 'shocked' | 'chilled' | 'winded' | 'hexed' | 'rooted' | 'silenced';
 export type CharId = 'vesta' | 'nerissa' | 'gorran' | 'juno' | 'tamsin' | 'halvard' | 'vesper' | 'briar' | 'paragon';
 export type ReactionId = 'conduct' | 'thaw' | 'flare' | 'shatter';
 
