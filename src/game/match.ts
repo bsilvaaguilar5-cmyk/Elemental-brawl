@@ -329,6 +329,62 @@ export class Match {
     }
   }
 
+  private impactCd = new Map<number, number>();
+  private debrisBudget = 0;
+
+  /**
+   * Rapier contact-force event: launched fighters slamming into the floor,
+   * props or each other, and debris clattering, make sounds (and shake) scaled
+   * by the actual collision force.
+   */
+  private onImpact(h1: number, h2: number, force: number): void {
+    const I = GLOBAL.impact;
+    const now = this.time;
+    for (const h of [h1, h2]) {
+      const f = this.fighters.find((x) => x.collider.handle === h);
+      if (f) {
+        const launched = f.state === 'ragdoll' || f.state === 'dead' || (f.state === 'stun' && f.vel.length() > 9);
+        if (!launched || (this.impactCd.get(h) ?? -1) > now) continue;
+        this.impactCd.set(h, now + I.cooldown);
+        const k = clamp(force / I.ref, 0.15, 1.4);
+        this.audio.play('thud', { pos: f.pos, vol: 0.35 + k * 0.75, pitch: clamp(1.25 - k * 0.45, 0.7, 1.25) });
+        this.vfx.burst(f.pos.clone().setY(f.pos.y - 0.6), { count: Math.round(4 + k * 8), color: 0xf0e6dc, speed: [1.5, 3 + k * 4], life: [0.25, 0.5], size: [0.18, 0.32], sizeEnd: 0.1, shape: 'puff', additive: false, drag: 3 });
+        f.rig.squash(-k * 3);
+        if (f.isPlayer || f.lastAttacker?.isPlayer) this.camRig.addTrauma(clamp(k * 0.35, 0.05, 0.4));
+        continue;
+      }
+      const vol = this.props.chunkHandles.get(h);
+      if (vol !== undefined && this.debrisBudget > 0 && force > 30) {
+        this.debrisBudget--;
+        const k = clamp(force / 400, 0.1, 1);
+        const body = this.physics.world.getCollider(h)?.parent();
+        const t = body?.translation();
+        this.audio.play('clack', { pos: t ? _v.set(t.x, t.y, t.z) : undefined, vol: 0.15 + k * 0.45, pitch: clamp(1.4 - vol * 6, 0.7, 1.5) });
+      }
+    }
+  }
+
+  /** Burst Cancel feedback (a tiny time dilation sells the cancel). */
+  onBurstCancel(f: Fighter): void {
+    if (f.isPlayer || this.locals.some((L) => L.fighter === f)) this.slowmo(0.55, 0.12);
+    this.rumble(f, 0.5, 0.7, 120);
+  }
+
+  /**
+   * Ultimate activation: dynamic slow motion, a camera punch-in and a
+   * distortion ripple around the user.
+   */
+  onUltimate(f: Fighter, kind: 'awaken' | 'ultimate'): void {
+    const big = kind === 'ultimate';
+    const near = f.isPlayer || this.locals.some((L) => L.fighter === f) || f.pos.distanceTo(this.cameraFocus()) < 22;
+    if (near) this.slowmo(big ? 0.22 : 0.45, big ? 0.65 : 0.35);
+    if (near) {
+      this.camRig.kickFov(big ? -9 : -5);
+      this.camRig.addTrauma(big ? 0.35 : 0.2);
+    }
+    this.vfx.ripple(f.chest(), big ? 1 : 0.6);
+  }
+
   /** Vibrate the controller of the human playing this fighter, if any. */
   rumble(f: Fighter, strong: number, weak: number, ms: number): void {
     if (this.app.autotest) return;
@@ -378,6 +434,7 @@ export class Match {
     const dt = Math.min(rawDt, 1 / 30) * this.timeScale;
     if (dt <= 0) return;
     this.time += dt;
+    this.debrisBudget = Math.min(6, this.debrisBudget + dt * 30);
 
     // Couch: each player is always locked onto the other.
     for (const L of this.locals) {
@@ -416,6 +473,7 @@ export class Match {
       }
     }
     this.physics.step(dt);
+    this.physics.drainImpacts((a, b, force) => this.onImpact(a, b, force));
     for (const f of this.fighters) f.postStep(dt);
     this.props.update(dt, (p, r) => this.fighters.some((f) => f.alive && f.pos.distanceTo(p) < r));
     this.mode.update(dt);
@@ -479,6 +537,7 @@ export class Match {
     this.sun.position.set(this.sun.target.position.x + SUN_DIR.x * 50, 40, this.sun.target.position.z + SUN_DIR.z * 50);
     this.hud.update(rawDt);
     void renderer;
+    this.app.setRipples(this.vfx.ripples, this.camRig.camera, this.camRig.camera.aspect);
     this.app.renderScene(this.scene, this.camRig.camera);
   }
 
@@ -507,7 +566,7 @@ export class Match {
     this.sun.target.position.set(mid.x * 0.5, 0, mid.z * 0.5);
     this.sun.position.set(this.sun.target.position.x + SUN_DIR.x * 50, 40, this.sun.target.position.z + SUN_DIR.z * 50);
     this.hud.update(rawDt);
-    this.app.renderViews(this.scene, this.locals.map((L) => L.rig.camera));
+    this.app.renderViews(this.scene, this.locals.map((L) => L.rig.camera), this.vfx.ripples);
   }
 
   resize(aspect: number): void {

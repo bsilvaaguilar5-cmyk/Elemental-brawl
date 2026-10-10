@@ -285,6 +285,11 @@ export class App {
     this.resize();
   }
 
+  /** Hand this frame's distortion ripples to the post pipeline (no-op without it). */
+  setRipples(ripples: readonly import('../render/vfx').Ripple[], camera: THREE.Camera, aspect: number): void {
+    this.post?.setRipples(ripples, camera, aspect);
+  }
+
   /** Draws a frame, through the bloom pipeline when it is enabled. */
   renderScene(scene: THREE.Scene, camera: THREE.Camera): void {
     if (this.post) this.post.render(scene, camera);
@@ -292,9 +297,12 @@ export class App {
   }
 
   /** Draws several side-by-side views (couch split-screen), each through bloom when enabled. */
-  renderViews(scene: THREE.Scene, cameras: THREE.Camera[]): void {
+  renderViews(scene: THREE.Scene, cameras: THREE.PerspectiveCamera[], ripples: readonly import('../render/vfx').Ripple[] = []): void {
     if (cameras.length <= 1) {
-      if (cameras[0]) this.renderScene(scene, cameras[0]);
+      if (cameras[0]) {
+        this.setRipples(ripples, cameras[0], cameras[0].aspect);
+        this.renderScene(scene, cameras[0]);
+      }
       return;
     }
     const w = window.innerWidth;
@@ -308,6 +316,7 @@ export class App {
       if (i > 0) r.shadowMap.autoUpdate = false;
       r.setViewport(i * vw, 0, vw, h);
       r.setScissor(i * vw, 0, vw, h);
+      this.setRipples(ripples, cam, cam.aspect);
       this.renderScene(scene, cam);
     });
     r.shadowMap.autoUpdate = autoShadow;

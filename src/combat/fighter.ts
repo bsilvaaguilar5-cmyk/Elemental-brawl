@@ -178,6 +178,11 @@ export class Fighter {
 
   readonly stats = { kos: 0, deaths: 0, damage: 0, taken: 0, reactions: 0, counters: 0, maxCombo: 0 };
   readonly combo = { hits: 0, damage: 0, timer: 0 };
+  /** Hits taken in the current combo (for hitstun / damage scaling). */
+  readonly hurtCombo = { hits: 0, timer: 0 };
+  /** Seconds since each buffered press arrived (caps how long a press is held). */
+  private pressAge = {} as Record<PressAction, number>;
+  private pressPrev = {} as Record<PressAction, number>;
   /** Free-form per-character state for kits. */
   kit: Record<string, unknown> = {};
   readonly color: number;
@@ -197,6 +202,8 @@ export class Fighter {
         .setFrictionCombineRule(RAPIER.CoefficientCombineRule.Min)
         .setRestitution(0)
         .setDensity(1)
+        .setActiveEvents(RAPIER.ActiveEvents.CONTACT_FORCE_EVENTS)
+        .setContactForceEventThreshold(G.impact.threshold)
         .setCollisionGroups(groups(GROUP.FIGHTER, GROUP.ARENA | GROUP.PROP | GROUP.WALL | GROUP.FIGHTER)),
       this.body,
     );
@@ -736,7 +743,8 @@ export class Fighter {
       if (this.hitstop <= 0) this.unfreeze();
       else {
         this.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
-        this.decayPresses(dt * 0.5);
+        // Hitstop never eats inputs: presses are held until the freeze ends.
+        this.decayPresses(dt, true);
         return;
       }
     }
@@ -750,6 +758,10 @@ export class Fighter {
     if (this.invuln > 0) this.invuln -= dt;
     if (this.cloak > 0) this.cloak -= dt;
     if (this.armorTimer > 0) this.armorTimer -= dt;
+    if (this.hurtCombo.timer > 0) {
+      this.hurtCombo.timer -= dt;
+      if (this.hurtCombo.timer <= 0) this.hurtCombo.hits = 0;
+    }
     if (this.combo.timer > 0) {
       this.combo.timer -= dt;
       if (this.combo.timer <= 0) {
@@ -799,11 +811,50 @@ export class Fighter {
     this.decayPresses(dt);
   }
 
-  private decayPresses(dt: number): void {
+  /**
+   * Input buffer. A press only starts counting down once the fighter is about
+   * to be able to act (lockout shorter than the press's remaining window), so
+   * inputs made during recovery, dashes or hitstop fire on the first free
+   * frame. Every press still expires after G.input.maxHold.
+   */
+  private decayPresses(dt: number, frozen = false): void {
     const p = this.intent.press;
+    const lock = frozen ? Infinity : this.lockoutRemaining();
     for (const k in p) {
       const key = k as PressAction;
-      if (p[key] > 0) p[key] = Math.max(0, p[key] - dt);
+      const v = p[key];
+      if (v <= 0) {
+        this.pressPrev[key] = 0;
+        continue;
+      }
+      if (v > (this.pressPrev[key] ?? 0) + 1e-4) this.pressAge[key] = 0;
+      const age = (this.pressAge[key] = (this.pressAge[key] ?? 0) + dt);
+      if (age > G.input.maxHold) p[key] = 0;
+      else if (lock <= v) p[key] = Math.max(0, v - dt);
+      this.pressPrev[key] = p[key];
+    }
+  }
+
+  /** Seconds until this fighter can act freely again (0 = now). */
+  lockoutRemaining(): number {
+    switch (this.state) {
+      case 'free':
+        return 0;
+      case 'move': {
+        const m = this.move;
+        if (!m) return 0;
+        // Basic hits can already be cancelled once they connect.
+        if (m.def.isM1 && m.phase !== 'startup') return 0;
+        return Math.max(0, m.startup + m.active + m.endlag - m.t);
+      }
+      case 'dash':
+        return Math.max(0, this.dashTime);
+      case 'getup':
+        return Math.max(0, G.getup.time - this.stateTime);
+      case 'stun':
+        return Math.max(0, this.stunTime);
+      default:
+        return Infinity;
     }
   }
 
@@ -896,6 +947,7 @@ export class Fighter {
     } else if (p.jump > 0 && canJump && !this.hasStatus('winded')) {
       this.consume('jump');
       this.vel.y = this.def.numbers.stats.jump;
+      this.rig.squash(3.2);
       this.grounded = false;
       this.lastGroundTime = -99;
       this.match.vfx.burst(this.pos.clone().setY(this.pos.y - 0.95), { count: 6, color: 0xf0e6dc, speed: [1, 2.5], life: [0.3, 0.5], size: [0.2, 0.3], sizeEnd: 0.1, shape: 'puff', additive: false, flat: true });
@@ -1090,12 +1142,14 @@ export class Fighter {
       if (!this.awakened && this.meter >= 100) {
         this.startMove(AWAKEN_MOVE, null);
         this.match.rumble(this, 0.7, 0.9, 380);
+        this.match.onUltimate(this, 'awaken');
         return true;
       }
       if (this.awakened && !this.ultimateUsed) {
         this.ultimateUsed = true;
         this.startMove(this.def.ultimate, null);
         this.match.rumble(this, 1, 1, 600);
+        this.match.onUltimate(this, 'ultimate');
         return true;
       }
     }
@@ -1160,6 +1214,12 @@ export class Fighter {
       m.queuedM1 = true;
       this.intent.press.m1 = 0;
     }
+    // Burst Cancel: block + dash spends a quarter of the Ultimate meter to cut
+    // any move's recovery short (not ultimates or grabs in progress).
+    if (m.phase !== 'startup' && this.intent.block && this.intent.press.dash > 0 && !def.isUltimate && !m.data.held && !this.awakened && this.meter >= G.burst.cost) {
+      this.burstCancel();
+      return;
+    }
     // Cancel windows: basic hits can be dashed or blocked out of once they land,
     // abilities during their recovery.
     const cancelOk = !def.noCancel && (def.isM1 ? m.phase !== 'startup' : m.phase === 'endlag');
@@ -1214,6 +1274,24 @@ export class Fighter {
         }
       }
     }
+  }
+
+  /** Spend meter to cancel the current move instantly (see updateMove). */
+  private burstCancel(): void {
+    this.consume('dash');
+    this.meter -= G.burst.cost;
+    this.endMoveEarly();
+    this.setState('free');
+    this.invuln = Math.max(this.invuln, G.burst.invuln);
+    const ec = ELEMENT_COLORS[this.def.element];
+    const mt = this.match;
+    mt.vfx.shockwave(this.pos.clone().setY(this.pos.y - 0.5), 0xffffff, 3, 0.3);
+    mt.vfx.shockwave(this.chest(), ec.light, 2.2, 0.25, { normal: this.forward(new THREE.Vector3()) });
+    mt.vfx.flash(this.chest(), 0xffffff, 2.6, 0.12);
+    mt.audio.play('recover', { pos: this.pos, pitch: 1.4, vol: 0.7 });
+    mt.hud.popup('BURST CANCEL', this.pos, ec.light, 'small');
+    this.rig.squash(-2.2);
+    mt.onBurstCancel(this);
   }
 
   /** An ability press that is ready to fire right now (for M1 combo routes). */
@@ -1366,6 +1444,7 @@ export class Fighter {
         this.vel.set(lv.x * 0.55, up, lv.z * 0.55);
         this.match.onGroundSlam(this, sp);
       }
+      if (this.airVy < -6 && this.alive) this.rig.squash(Math.max(-7, this.airVy * 0.22));
       if (this.state === 'free' && !this.blocking && this.alive) {
         if (this.airVy < G.landing.roll && !this.hovering) {
           this.playClip('landRoll');

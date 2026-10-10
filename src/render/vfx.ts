@@ -217,8 +217,18 @@ export class Trail {
   }
 }
 
+/** A screen-space distortion ripple (rendered by the post-processing pass). */
+export interface Ripple {
+  pos: THREE.Vector3;
+  t: number;
+  life: number;
+  strength: number;
+}
+
 export class VFX {
   readonly group = new THREE.Group();
+  /** Active distortion ripples, read by the post pass each frame. */
+  readonly ripples: Ripple[] = [];
   private pools = new Map<string, Pool>();
   private rings: Ring[] = [];
   private spheres: Sphere[] = [];
@@ -313,6 +323,12 @@ export class VFX {
 
   setScale(s: number): void {
     this.scale = s;
+  }
+
+  /** Expanding heat-haze ring that bends the image around a point (high-energy moments). */
+  ripple(pos: THREE.Vector3, strength = 1, life = 0.7): void {
+    if (this.ripples.length >= 4) this.ripples.shift();
+    this.ripples.push({ pos: pos.clone(), t: 0, life, strength });
   }
 
   // ---------------------------------------------------------------------
@@ -493,6 +509,11 @@ export class VFX {
   // ---------------------------------------------------------------------
   update(dt: number): void {
     for (const pool of this.pools.values()) this.updatePool(pool, dt);
+    for (let i = this.ripples.length - 1; i >= 0; i--) {
+      const r = this.ripples[i];
+      r.t += dt;
+      if (r.t >= r.life) this.ripples.splice(i, 1);
+    }
 
     for (const r of this.rings) {
       if (!r.active) continue;

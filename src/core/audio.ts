@@ -50,7 +50,9 @@ export type Sfx =
   | 'domeHit'
   | 'shade'
   | 'vine'
-  | 'bloom';
+  | 'bloom'
+  | 'thud'
+  | 'clack';
 
 export interface PlayOpts {
   pos?: THREE.Vector3;
@@ -276,6 +278,16 @@ export class Audio {
       case 'ringout':
         this.tone(out, 'triangle', 900, 120, t, 0.01, 0.9, 0.35);
         this.noiseBurst(out, t, 0.05, 0.6, 0.4, 'bandpass', 2000, 300, 1);
+        break;
+      case 'thud':
+        // Body slamming into something: deep sub thump + dull noise, pitch from force.
+        this.tone(out, 'sine', 95 * p * r(), 38, t, 0.002, 0.22, 0.85);
+        this.noiseBurst(out, t, 0.002, 0.16, 0.55, 'lowpass', 900 * p, 160, 0.7);
+        break;
+      case 'clack':
+        // Debris knocking about: short woody/stony click.
+        this.tone(out, 'triangle', 520 * p * r(), 260, t, 0.001, 0.05, 0.3);
+        this.noiseBurst(out, t, 0.001, 0.05, 0.3, 'bandpass', 2400 * p, 900, 1.6);
         break;
       case 'crash':
         this.tone(out, 'sine', 140 * r(), 50, t, 0.002, 0.2, 0.6);

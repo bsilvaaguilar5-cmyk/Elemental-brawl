@@ -31,6 +31,18 @@ export const GLOBAL = {
   doubleJump: 0.95,
   /** High-fall landing roll and squash thresholds (vertical speed at touchdown). */
   landing: { roll: -17, squash: -9 },
+  /**
+   * Input buffer: a press stays alive for \`buffer\` seconds once the fighter
+   * is (nearly) able to act, and is held through hitstop and recovery for up
+   * to \`maxHold\` seconds so chained inputs are never dropped.
+   */
+  input: { buffer: 0.28, maxHold: 0.6 },
+  /** Burst Cancel: block + dash during a move spends Ultimate meter to cancel its recovery. */
+  burst: { cost: 25, invuln: 0.2 },
+  /** Combo scaling on the defender: hitstun and damage shrink as a combo gets long. */
+  combo: { window: 1.1, stunDecayFrom: 3, stunDecay: 0.06, stunMin: 0.55, dmgDecayFrom: 4, dmgDecay: 0.045, dmgMin: 0.5 },
+  /** Physics impacts (Rapier contact forces) above this make noise and shake. */
+  impact: { threshold: 260, ref: 2600, cooldown: 0.07 },
   /** Evasive: break out of a combo (hitstun or ragdoll) on a long cooldown. */
   recover: { cooldown: 14, speed: 22, duration: 0.24, minRagdollTime: 0.12, invuln: 0.4, pushRadius: 3.2, push: 9 },
   block: { guardMax: 40, guardRegen: 14, guardRegenDelay: 0.8, chip: 0.15, frontDot: 0.2, guardBreakStun: 1.1, blockstun: 0.14 },

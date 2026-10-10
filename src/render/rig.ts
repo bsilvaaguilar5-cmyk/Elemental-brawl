@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { box, merge, outlineMaterial, toonMaterial, glowMaterial, addOutlineNormals, type Xform } from './toon';
+import { box, merge, outlineMaterial, toonMaterial, glowMaterial, addOutlineNormals, WOBBLE_GLSL, type Xform } from './toon';
 import { shade } from '../core/math';
 
 export type JointName =
@@ -123,6 +123,18 @@ export class Rig {
   readonly motion = { vx: 0, vy: 0, vz: 0, facing: 0 };
   /** Base height of hips joint from ground. */
   readonly hipHeight: number;
+  /**
+   * Procedural layers on top of the authored pose, all driven by damped springs:
+   * squash & stretch (root scale), hit flinch (spine/neck pitch & roll),
+   * acceleration lean, and a vertex jiggle on impact.
+   */
+  readonly springs = { squash: 0, squashV: 0, flinchX: 0, flinchXV: 0, flinchZ: 0, flinchZV: 0, leanX: 0, leanXV: 0 };
+  private wobbleAmp = 0;
+  private readonly wobbleU = { value: 0 };
+  private readonly wobbleTU = { value: 0 };
+  private prevMotion = { vx: 0, vz: 0, init: false };
+  /** Extra uniform size multiplier (growth, transformations). */
+  sizeMult = 1;
 
   constructor(palette: Palette, build: Partial<Build> = {}) {
     this.palette = palette;
@@ -131,6 +143,18 @@ export class Rig {
     this.glowMat = glowMaterial(true);
     this.glowMat.color.setScalar(1.9); // glowing details bloom
     this.outlineMat = outlineMaterial(0x0b0610, 0.032);
+    // Vertex jiggle on impact (mesh deformation), mirrored in the outline hull.
+    this.outlineMat.uniforms.uWobble = this.wobbleU;
+    this.outlineMat.uniforms.uWobbleT = this.wobbleTU;
+    this.toonMat.onBeforeCompile = (sh) => {
+      sh.uniforms.uWobble = this.wobbleU;
+      sh.uniforms.uWobbleT = this.wobbleTU;
+      sh.vertexShader = `attribute vec3 outlineNormal;\n${WOBBLE_GLSL}\n${sh.vertexShader}`.replace(
+        '#include <begin_vertex>',
+        '#include <begin_vertex>\n  transformed += wobbleOffset(position, outlineNormal);',
+      );
+    };
+    this.toonMat.customProgramCacheKey = () => 'toon-wobble';
     const b = this.build;
     for (const j of JOINTS) {
       const g = new THREE.Group();
@@ -255,6 +279,56 @@ export class Rig {
     this.flashT = Math.max(this.flashT, t);
   }
 
+  /** Kick the squash & stretch spring: positive stretches tall, negative squashes. */
+  squash(v: number): void {
+    this.springs.squashV += v;
+  }
+
+  /**
+   * Hit reaction: knock the upper body away from a hit coming from the local
+   * direction (x right, z forward) with the given strength, plus a jiggle.
+   */
+  flinch(localX: number, localZ: number, strength: number): void {
+    const s = this.springs;
+    s.flinchXV += -localZ * strength * 6;
+    s.flinchZV += localX * strength * 6;
+    this.wobbleAmp = Math.max(this.wobbleAmp, Math.min(0.05, 0.012 + strength * 0.02));
+  }
+
+  private stepSprings(dt: number): void {
+    const s = this.springs;
+    const h = Math.min(dt, 1 / 30);
+    // Semi-implicit damped springs toward rest (k = stiffness, c = damping).
+    const spring = (x: number, v: number, k: number, c: number): [number, number] => {
+      v += (-k * x - c * v) * h;
+      return [x + v * h, v];
+    };
+    [s.squash, s.squashV] = spring(s.squash, s.squashV, 260, 15);
+    [s.flinchX, s.flinchXV] = spring(s.flinchX, s.flinchXV, 170, 13);
+    [s.flinchZ, s.flinchZV] = spring(s.flinchZ, s.flinchZV, 170, 13);
+    // Acceleration lean: the torso lags behind speed changes along the facing.
+    const m = this.motion;
+    if (this.prevMotion.init && dt > 0) {
+      const ax = (m.vx - this.prevMotion.vx) / dt;
+      const az = (m.vz - this.prevMotion.vz) / dt;
+      const fwdA = ax * Math.sin(m.facing) + az * Math.cos(m.facing);
+      s.leanXV += Math.max(-60, Math.min(60, fwdA)) * 0.0045;
+    }
+    this.prevMotion.vx = m.vx;
+    this.prevMotion.vz = m.vz;
+    this.prevMotion.init = true;
+    [s.leanX, s.leanXV] = spring(s.leanX, s.leanXV, 90, 12);
+    s.squash = Math.max(-0.22, Math.min(0.22, s.squash));
+    s.flinchX = Math.max(-0.55, Math.min(0.55, s.flinchX));
+    s.flinchZ = Math.max(-0.55, Math.min(0.55, s.flinchZ));
+    s.leanX = Math.max(-0.25, Math.min(0.25, s.leanX));
+    // Jiggle decays fast.
+    this.wobbleAmp *= Math.exp(-h * 9);
+    if (this.wobbleAmp < 1e-4) this.wobbleAmp = 0;
+    this.wobbleU.value = this.wobbleAmp;
+    this.wobbleTU.value = this.time;
+  }
+
   applyPose(): void {
     for (const j of JOINTS) {
       const r = this.rot[j];
@@ -265,10 +339,23 @@ export class Rig {
     this.joints.hips.position.y = this.hipHeight + this.hipsY + a.hop;
     this.joints.hips.position.z = this.hipsZ;
     this.joints.hips.position.x = this.hipsX;
+    // Procedural layers (additive): flinch + lean on spine and neck.
+    const s = this.springs;
+    const sp = this.joints.spine.rotation;
+    sp.x += s.flinchX * 0.7 + s.leanX;
+    sp.z += s.flinchZ * 0.7;
+    const nk = this.joints.neck.rotation;
+    nk.x += s.flinchX * 0.45 - s.leanX * 0.5;
+    nk.z += s.flinchZ * 0.4;
+    // Squash & stretch around the feet, volume-preserving-ish.
+    const base = this.build.scale * this.sizeMult;
+    const q = s.squash;
+    this.root.scale.set(base * (1 - q * 0.5), base * (1 + q), base * (1 - q * 0.5));
   }
 
   update(dt: number): void {
     this.time += dt;
+    this.stepSprings(dt);
     for (const u of this.updaters) u(dt, this.time);
     if (this.flashT > 0) this.flashT -= dt;
     const pulse = this.emissiveBaseI > 0 ? this.emissiveBaseI * (0.8 + 0.2 * Math.sin(this.time * 8)) : 0;

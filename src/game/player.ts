@@ -1,6 +1,7 @@
 import { type Action } from '../core/input';
 import { kbmSource, type InputSource } from '../core/sources';
 import { clamp, yawOf } from '../core/math';
+import { GLOBAL as G } from '../config/characters';
 import type { Controller, Fighter, PressAction } from '../combat/fighter';
 import type { CameraRig } from '../render/cameraRig';
 import type { Match } from './match';
@@ -75,7 +76,7 @@ export class PlayerController implements Controller {
     }
     for (const [a, p] of MAP) {
       if (src.buffered(a)) {
-        I.press[p] = 0.22;
+        I.press[p] = G.input.buffer;
         src.consume(a);
       }
     }

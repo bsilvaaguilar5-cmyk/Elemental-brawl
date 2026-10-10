@@ -33,13 +33,22 @@ export function glowMaterial(vertexColors = true, color: THREE.ColorRepresentati
 // Inverted-hull outlines. Each geometry gets an `outlineNormal` attribute with
 // position-welded (smoothed) normals, so hard-edged boxes get a gap-free hull.
 // ---------------------------------------------------------------------------
+/** Impact jiggle shared by the toon body and its outline hull (amplitude 0 = off). */
+export const WOBBLE_GLSL = /* glsl */ `
+  uniform float uWobble;
+  uniform float uWobbleT;
+  vec3 wobbleOffset(vec3 p, vec3 n) {
+    return n * uWobble * sin(dot(p, vec3(9.0, 7.0, 11.0)) + uWobbleT * 38.0);
+  }
+`;
 const OUTLINE_VERT = /* glsl */ `
   attribute vec3 outlineNormal;
   uniform float thickness;
+  ${WOBBLE_GLSL}
   #include <common>
   #include <fog_pars_vertex>
   void main() {
-    vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+    vec4 mvPosition = modelViewMatrix * vec4(position + wobbleOffset(position, outlineNormal), 1.0);
     vec3 n = normalize(normalMatrix * outlineNormal);
     float w = max(thickness, -mvPosition.z * 0.0021);
     mvPosition.xyz += n * w;
@@ -62,7 +71,7 @@ export function outlineMaterial(color: THREE.ColorRepresentation = 0x000000, thi
   return new THREE.ShaderMaterial({
     uniforms: THREE.UniformsUtils.merge([
       THREE.UniformsLib.fog,
-      { color: { value: new THREE.Color(color) }, thickness: { value: thickness }, opacity: { value: 1 } },
+      { color: { value: new THREE.Color(color) }, thickness: { value: thickness }, opacity: { value: 1 }, uWobble: { value: 0 }, uWobbleT: { value: 0 } },
     ]),
     vertexShader: OUTLINE_VERT,
     fragmentShader: OUTLINE_FRAG,

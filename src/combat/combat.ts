@@ -180,6 +180,12 @@ export class CombatSystem {
 
     // ---- Damage --------------------------------------------------------------
     let dmg = spec.damage * att.damageMult();
+    // Combo scaling: long combos deal less per hit and leave less hitstun.
+    const C = G.combo;
+    const chain = tgt.hurtCombo.timer > 0 ? tgt.hurtCombo.hits : 0;
+    const dmgScale = clamp(1 - Math.max(0, chain - C.dmgDecayFrom) * C.dmgDecay, C.dmgMin, 1);
+    const stunScale = clamp(1 - Math.max(0, chain - C.stunDecayFrom) * C.stunDecay, C.stunMin, 1);
+    if (!spec.silent || spec.damage > 2) dmg *= dmgScale;
     if (tgt.hasStatus('cracked')) dmg *= G.status.cracked.damageTakenMult;
     if (tgt.hasStatus('hexed') && spec.element === 'shadow') dmg *= G.status.hexed.shadowBonus;
     if (tgt.awakened && tgt.def.awakening.damageTakenMult) dmg *= tgt.def.awakening.damageTakenMult;
@@ -212,6 +218,8 @@ export class CombatSystem {
       m.hud.popup('SHOCK', tgt.pos, 0xfff27a, 'small');
     }
 
+    tgt.hurtCombo.hits = chain + 1;
+    tgt.hurtCombo.timer = C.window;
     const color = reaction ? REACTION_INFO[reaction].color : ELEMENT_COLORS[spec.element].light;
     const heavy = !!spec.heavy || dmg >= 9 || !!reaction;
     const lethal = this.damage(tgt, dmg, att, color, heavy);
@@ -263,7 +271,9 @@ export class CombatSystem {
         tgt.enterRagdoll(vel, spec.ragdollTime ?? G.ragdoll.min);
         if (spikeGround) m.onGroundSlam(tgt, 20);
       } else {
-        tgt.stun(spec.stunKind ?? 'hit', Math.max(spec.hitstun ?? G.hitstun.light, extraStun));
+        const stunKind = spec.stunKind ?? 'hit';
+        const baseStun = spec.hitstun ?? G.hitstun.light;
+        tgt.stun(stunKind, Math.max(stunKind === 'hit' ? Math.max(0.16, baseStun * stunScale) : baseStun, extraStun));
         // Aerial hits keep the target floating so air combos can continue.
         if (airborne && !spec.airLaunch && (spec.isM1 || spec.type === 'FLURRY')) vel.y = Math.max(vel.y, 3.2);
         tgt.setVel(vel);
@@ -280,9 +290,22 @@ export class CombatSystem {
     // Controller vibration: every hit taken, and heavy hits landed.
     m.rumble(tgt, clamp(0.25 + dmg * 0.05, 0.3, 1), clamp(0.4 + dmg * 0.04, 0.4, 1), heavy ? 220 : 120);
     if (heavy) m.rumble(att, clamp(0.3 + dmg * 0.04, 0.35, 0.9), 0.5, 160);
+    // Procedural hit reaction: the body recoils away from the blow and jiggles.
+    if (!armored) {
+      const f = tgt.facing;
+      const lx = Math.cos(f) * _d.x - Math.sin(f) * _d.z;
+      const lz = Math.sin(f) * _d.x + Math.cos(f) * _d.z;
+      const power = clamp(0.25 + dmg * 0.06 + vel.length() * 0.015, 0.25, 1.6);
+      tgt.rig.flinch(-lx, lz, power);
+      tgt.rig.squash(-power * 1.1);
+    } else tgt.rig.flinch(0, 0.3, 0.3);
     if (!spec.silent) {
       impactFx(m.vfx, pos, spec.element, heavy, _d);
-      m.audio.play(heavy ? 'hitHeavy' : 'hit', { pos: tgt.pos, element: spec.element });
+      // Impact force (impulse delivered to the body) drives the hit sound.
+      const force = vel.length() * tgt.weight + dmg * 1.5;
+      m.audio.play(heavy ? 'hitHeavy' : 'hit', { pos: tgt.pos, element: spec.element, vol: clamp(0.55 + force / 40, 0.55, 1.35), pitch: clamp(1.15 - force / 120, 0.75, 1.15) });
+      // Camera recoil on heavy hits involving a player.
+      if (heavy && (att.isPlayer || tgt.isPlayer)) m.camRig.recoil(_d, clamp(0.1 + dmg * 0.025, 0.12, 0.5) * (tgt.isPlayer ? 1.2 : 1));
       // Camera shake scales with the damage dealt.
       this.shake(tgt, att, clamp(0.12 + dmg * 0.045, 0.15, 0.8));
       if (att.isPlayer && heavy) m.camRig.kickFov(3 + Math.min(4, dmg * 0.25));

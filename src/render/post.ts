@@ -3,6 +3,65 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
+import type { Ripple } from './vfx';
+
+const MAX_RIPPLES = 4;
+
+/**
+ * Screen-space distortion: each ripple is an expanding ring that pushes the
+ * image outward (refraction-like), with a hint of chromatic split at its edge.
+ */
+const DistortionShader = {
+  uniforms: {
+    tDiffuse: { value: null as THREE.Texture | null },
+    uCount: { value: 0 },
+    uRipple: { value: Array.from({ length: MAX_RIPPLES }, () => new THREE.Vector4()) },
+    uAspect: { value: 1 },
+  },
+  vertexShader: /* glsl */ `
+    varying vec2 vUv;
+    void main() {
+      vUv = uv;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    }
+  `,
+  fragmentShader: /* glsl */ `
+    uniform sampler2D tDiffuse;
+    uniform int uCount;
+    uniform vec4 uRipple[${MAX_RIPPLES}]; // xy = screen uv, z = radius (uv), w = strength
+    uniform float uAspect;
+    varying vec2 vUv;
+    void main() {
+      vec2 offset = vec2(0.0);
+      float edge = 0.0;
+      for (int i = 0; i < ${MAX_RIPPLES}; i++) {
+        if (i >= uCount) break;
+        vec4 r = uRipple[i];
+        vec2 d = vUv - r.xy;
+        d.x *= uAspect;
+        float dist = length(d);
+        float band = 0.07 + r.z * 0.12;
+        float k = 1.0 - smoothstep(0.0, band, abs(dist - r.z));
+        vec2 dir = dist > 1e-4 ? d / dist : vec2(0.0);
+        dir.x /= uAspect;
+        offset += dir * k * r.w * 0.035;
+        edge += k * r.w;
+      }
+      vec2 uv = vUv - offset;
+      vec4 col = texture2D(tDiffuse, uv);
+      if (edge > 0.01) {
+        float ca = edge * 0.006;
+        col.r = texture2D(tDiffuse, uv + offset * 0.6 + vec2(ca, 0.0)).r;
+        col.b = texture2D(tDiffuse, uv - offset * 0.6 - vec2(ca, 0.0)).b;
+        col.rgb += vec3(edge * 0.06);
+      }
+      gl_FragColor = col;
+    }
+  `,
+};
+
+const _p = new THREE.Vector3();
 
 /**
  * HDR render + bloom. The scene renders into a half-float target so ability
@@ -13,6 +72,7 @@ export class PostFX {
   private composer: EffectComposer;
   private renderPass: RenderPass;
   readonly bloom: UnrealBloomPass;
+  private distortion: ShaderPass;
 
   constructor(
     private renderer: THREE.WebGLRenderer,
@@ -26,8 +86,11 @@ export class PostFX {
     this.composer = new EffectComposer(renderer, target);
     this.renderPass = new RenderPass(new THREE.Scene(), new THREE.PerspectiveCamera());
     this.bloom = new UnrealBloomPass(new THREE.Vector2(size.x, size.y), 0.6, 0.42, 1.0);
+    this.distortion = new ShaderPass(DistortionShader);
+    this.distortion.enabled = false;
     this.composer.addPass(this.renderPass);
     this.composer.addPass(this.bloom);
+    this.composer.addPass(this.distortion);
     this.composer.addPass(new OutputPass());
   }
 
@@ -38,6 +101,24 @@ export class PostFX {
   setSize(w: number, h: number, pixelRatio: number): void {
     this.composer.setPixelRatio(pixelRatio);
     this.composer.setSize(w, h);
+  }
+
+  /** Project active ripples to screen space for this frame's camera. */
+  setRipples(ripples: readonly Ripple[], camera: THREE.Camera, aspect: number): void {
+    const u = this.distortion.uniforms;
+    let n = 0;
+    for (const r of ripples) {
+      if (n >= MAX_RIPPLES) break;
+      _p.copy(r.pos).project(camera);
+      if (_p.z > 1 || Math.abs(_p.x) > 1.6 || Math.abs(_p.y) > 1.6) continue;
+      const k = r.t / r.life;
+      const ease = 1 - Math.pow(1 - k, 2.2);
+      (u.uRipple.value as THREE.Vector4[])[n].set(_p.x * 0.5 + 0.5, _p.y * 0.5 + 0.5, 0.02 + ease * 0.55 * Math.min(1.4, r.strength + 0.3), r.strength * (1 - k) * (1 - k));
+      n++;
+    }
+    u.uCount.value = n;
+    u.uAspect.value = aspect;
+    this.distortion.enabled = n > 0;
   }
 
   render(scene: THREE.Scene, camera: THREE.Camera): void {

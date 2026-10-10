@@ -28,6 +28,11 @@ export class CameraRig {
   private dist = 6.4;
   private fovBase = 68;
   private fovKick = 0;
+  /** Camera recoil (positional kick + pitch) on heavy hits, sprung back to rest. */
+  private recoilP = new THREE.Vector3();
+  private recoilV = new THREE.Vector3();
+  private recoilPitch = 0;
+  private recoilPitchV = 0;
   /** 0..1 flight speed of the followed fighter: widens the FOV and pulls back. */
   speedFx = 0;
   private speedFxS = 0;
@@ -47,8 +52,17 @@ export class CameraRig {
     for (const r of this.linked) r.addTrauma(amount);
   }
 
+  /** Knock the camera along a world direction (the hit direction) by \`amount\` meters-ish. */
+  recoil(dir: THREE.Vector3, amount: number): void {
+    this.recoilV.addScaledVector(_d.copy(dir).setY(0).normalize(), amount * 14);
+    this.recoilV.y += amount * 4;
+    this.recoilPitchV += amount * 0.9;
+    for (const r of this.linked) r.recoil(dir, amount);
+  }
+
+  /** Positive widens the view (speed punch), negative zooms in (ultimate punch-in). */
   kickFov(amount: number): void {
-    this.fovKick = Math.max(this.fovKick, amount);
+    this.fovKick = amount >= 0 ? Math.max(this.fovKick, amount) : Math.min(this.fovKick, amount);
     for (const r of this.linked) r.kickFov(amount);
   }
 
@@ -114,6 +128,18 @@ export class CameraRig {
       _look.copy(_pivot).addScaledVector(_f, 12);
       cam.lookAt(_look);
     }
+    // Recoil spring
+    {
+      const h = Math.min(dt, 1 / 30);
+      this.recoilV.addScaledVector(this.recoilP, -220 * h).multiplyScalar(Math.max(0, 1 - 18 * h));
+      this.recoilP.addScaledVector(this.recoilV, h);
+      this.recoilPitchV += (-180 * this.recoilPitch - 16 * this.recoilPitchV) * h;
+      this.recoilPitch += this.recoilPitchV * h;
+      if (this.mode !== 'orbit') {
+        cam.position.add(this.recoilP);
+        cam.rotateX(this.recoilPitch * 0.08);
+      }
+    }
     // Screen shake (trauma^2 falloff)
     const sh = this.trauma * this.trauma * this.shakeScale;
     if (sh > 0.0001) {
@@ -124,7 +150,7 @@ export class CameraRig {
       cam.rotation.z += noise1(t, 4) * sh * 0.05;
     }
     this.trauma = Math.max(0, this.trauma - dt * 1.6);
-    this.fovKick = Math.max(0, this.fovKick - dt * 18);
+    this.fovKick -= Math.sign(this.fovKick) * Math.min(Math.abs(this.fovKick), dt * (this.fovKick < 0 ? 9 : 18));
     const fov = this.fovBase + this.fovKick + this.speedFxS * 10;
     if (Math.abs(cam.fov - fov) > 0.01) {
       cam.fov += (fov - cam.fov) * damp(10, dt);

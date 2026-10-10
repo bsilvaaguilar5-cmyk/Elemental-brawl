@@ -191,6 +191,8 @@ export class PropManager {
   readonly props: Prop[] = [];
   private byCollider = new Map<number, Prop>();
   private chunks: Chunk[] = [];
+  /** Debris collider handle → volume (for impact sounds). */
+  readonly chunkHandles = new Map<number, number>();
   private chunkMesh: THREE.InstancedMesh;
   private readonly maxChunks = 320;
   private glowMat = (() => {
@@ -328,9 +330,12 @@ export class PropManager {
           .setDensity(1.5)
           .setFriction(0.8)
           .setRestitution(0.2)
+          .setActiveEvents(RAPIER.ActiveEvents.CONTACT_FORCE_EVENTS)
+          .setContactForceEventThreshold(18)
           .setCollisionGroups(groups(GROUP.CHUNK, GROUP.ARENA | GROUP.CHUNK | GROUP.DOME)),
         body,
       );
+      this.chunkHandles.set(body.collider(0).handle, sz.x * sz.y * sz.z);
       const color = new THREE.Color(prop.model.colors[i % prop.model.colors.length]);
       const life = rand(4, 6.5);
       this.chunks.push({ body, size: sz, color, life, max: life });
@@ -362,6 +367,7 @@ export class PropManager {
 
   private removeChunk(i: number): void {
     const ch = this.chunks[i];
+    if (ch.body.numColliders()) this.chunkHandles.delete(ch.body.collider(0).handle);
     this.physics.world.removeRigidBody(ch.body);
     this.chunks.splice(i, 1);
   }

@@ -36,6 +36,8 @@ export const GRAVITY = -32;
 
 export class Physics {
   readonly world: RAPIER.World;
+  /** Contact-force events from the last step (impacts loud enough to hear). */
+  private events = new RAPIER.EventQueue(true);
   private ray = new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: -1, z: 0 });
 
   constructor() {
@@ -44,7 +46,12 @@ export class Physics {
 
   step(dt: number): void {
     this.world.timestep = Math.min(dt, 1 / 30);
-    this.world.step();
+    this.world.step(this.events);
+  }
+
+  /** Impacts from the last step: collider handles and the total contact force (N). */
+  drainImpacts(fn: (h1: number, h2: number, force: number) => void): void {
+    this.events.drainContactForceEvents((e) => fn(e.collider1(), e.collider2(), e.totalForceMagnitude()));
   }
 
   castRay(
@@ -68,6 +75,7 @@ export class Physics {
   }
 
   dispose(): void {
+    this.events.free();
     this.world.free();
   }
 }
