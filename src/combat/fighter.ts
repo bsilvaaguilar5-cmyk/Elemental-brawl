@@ -1112,7 +1112,7 @@ export class Fighter {
     }
     for (let i = 0; i < 4; i++) {
       const key = `skill${i + 1}` as PressAction;
-      if (p[key] > 0) {
+      if (p[key] > 0 && !this.hasStatus('silenced')) {
         const def = this.def.skills[i];
         const slot = `skill${i + 1}`;
         const airOk = this.grounded || def.canAir || (this.awakened && !!this.def.awakening.hover);
