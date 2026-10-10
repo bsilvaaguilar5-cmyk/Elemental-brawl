@@ -8,13 +8,13 @@ import { TAMSIN } from './tamsin';
 import { HALVARD } from './halvard';
 import { VESPER } from './vesper';
 import { BRIAR } from './briar';
-import { PARAGON } from './paragon';
+import { PARAGON } from './paragon';\nimport { KAELEN, SORA, MAGNUS, ZEPHYRINE } from './expansion';
 import { makeSlideKick } from '../combat/common';
 import { makeHeavy, makeThrow } from '../combat/melee';
 
 // To add a character: create a folder with model.ts + index.ts that
 // exports a CharacterDef, add its numbers to config/characters.ts, and list it here.
-export const ROSTER: CharacterDef[] = [VESTA, NERISSA, GORRAN, JUNO, TAMSIN, HALVARD, VESPER, BRIAR, PARAGON];
+export const ROSTER: CharacterDef[] = [VESTA, NERISSA, GORRAN, JUNO, TAMSIN, HALVARD, VESPER, BRIAR, PARAGON, KAELEN, SORA, MAGNUS, ZEPHYRINE];
 for (const c of ROSTER) {
   c.slideKick ??= makeSlideKick(c.element);
   c.heavy ??= makeHeavy(c.element);
