@@ -165,7 +165,7 @@ const pulseLance: MoveDef = {
 const feedbackWall: MoveDef = {
   id: 'feedbackWall', name: S.skills.feedbackWall.name, desc: S.skills.feedbackWall.desc, type: 'BEAM', anim: 'counter',
   startup: 9, active: 7, endlag: 14, cooldown: 11, damage: 5, moveMult: 0,
-  onActive(f, m) { coneHit(f, m, 6, 105, spec(f, { name: S.skills.feedbackWall.name, type: 'BEAM', damage: 5, knockback: 8, lift: 1, hitstun: 0.9, status: 'shocked', statusTime: 2.5 })); },
+  onActive(f, m) { coneHit(f, m, 6, 105, spec(f, { name: S.skills.feedbackWall.name, type: 'BEAM', damage: 5, knockback: 8, lift: 1, hitstun: 0.9, status: 'silenced', statusTime: 2.2 })); },
 };
 const breakNote: MoveDef = {
   id: 'breakNote', name: S.skills.breakNote.name, desc: S.skills.breakNote.desc, type: 'SLAM', anim: 'stomp',
