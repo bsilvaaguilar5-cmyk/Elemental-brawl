@@ -59,7 +59,7 @@ export const GLOBAL = {
     /** Awakening meter builds at half speed; shadow attacks deal bonus damage. */
     hexed: { duration: 4, meterGainMult: 0.5, shadowBonus: 1.1 },
     /** Cannot walk, jump or dash (attacks and blocking still work). Broken by launches. */
-    rooted: { duration: 1.4 },
+    rooted: { duration: 1.4 },\n    /** Prevents skill activation while the resonance disruption is active. */\n    silenced: { duration: 2.2 },
   },
   reactions: {
     conduct: { stun: 0.9, chainRadius: 6, chainStun: 0.6, bonus: 3 },
