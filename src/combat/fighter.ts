@@ -1085,7 +1085,7 @@ export class Fighter {
   /** Attack / ability inputs. Returns true when something started. */
   private tryActions(): boolean {
     const p = this.intent.press;
-    if (p.awaken > 0) {
+    if (p.awaken > 0 && !this.hasStatus('silenced')) {
       this.consume('awaken');
       if (!this.awakened && this.meter >= 100) {
         this.startMove(AWAKEN_MOVE, null);
