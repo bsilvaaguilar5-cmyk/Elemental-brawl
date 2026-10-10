@@ -52,7 +52,7 @@ export class CameraRig {
     for (const r of this.linked) r.addTrauma(amount);
   }
 
-  /** Knock the camera along a world direction (the hit direction) by \`amount\` meters-ish. */
+  /** Knock the camera along a world direction (the hit direction) by `amount` meters-ish. */
   recoil(dir: THREE.Vector3, amount: number): void {
     this.recoilV.addScaledVector(_d.copy(dir).setY(0).normalize(), amount * 14);
     this.recoilV.y += amount * 4;

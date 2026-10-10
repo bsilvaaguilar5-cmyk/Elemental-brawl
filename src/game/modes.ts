@@ -172,6 +172,7 @@ class DuelMode implements ModeRules {
   private startRound(): void {
     const m = this.m;
     this.roundOver = false;
+    m.projectiles.clear();
     const reset = (f: Fighter, s: THREE.Vector3) => {
       f.respawn(s.clone());
       f.invuln = 0;
@@ -269,6 +270,7 @@ class CouchMode implements ModeRules {
   private startRound(): void {
     const m = this.m;
     this.roundOver = false;
+    m.projectiles.clear();
     const spots = [m.spawns[0], m.spawns[4]];
     this.p.forEach((f, i) => {
       f.respawn(spots[i].clone());
@@ -372,6 +374,7 @@ export class TrainingMode implements ModeRules {
       (this.dummy.controller as DummyController).mode = this.dummyMode;
       m.hud.popup(`DUMMY: ${this.dummyMode.toUpperCase()}`, this.dummy.pos, 0xffffff, 'big');
     } else if (code === 'KeyX') {
+      m.projectiles.clear();
       m.player!.respawn(new THREE.Vector3(0, 1.2, 8));
       m.player!.invuln = 0;
       this.dummy.respawn(new THREE.Vector3(0, 1.2, 2));

@@ -159,6 +159,7 @@ export class CombatSystem {
         m.vfx.shockwave(p, 0xbfe0ff, 1.4, 0.2, { normal: _v, r0: 0.6 });
         tgt.rig.flinch(0, 0.4, 0.35);
         m.audio.play('block', { pos: tgt.pos });
+        if (tgt.def.resource?.onBlock) tgt.gainRes(tgt.def.resource.onBlock * spec.damage);
         if (spec.type !== 'BEAM' && spec.type !== 'GRAB') att.freeze(G.hitstop.light * 0.8);
         if (spec.guardBreak) tgt.guard = 0;
         if (lethal) {
@@ -191,6 +192,22 @@ export class CombatSystem {
     if (tgt.hasStatus('cracked')) dmg *= G.status.cracked.damageTakenMult;
     if (tgt.hasStatus('hexed') && spec.element === 'shadow') dmg *= G.status.hexed.shadowBonus;
     if (tgt.awakened && tgt.def.awakening.damageTakenMult) dmg *= tgt.def.awakening.damageTakenMult;
+    dmg *= tgt.def.resource?.damageTakenMult?.(tgt) ?? 1;
+    if (tgt.hasStatus('crystallized') && spec.damage > 0) {
+      // Shatter the crystal shell for bonus damage.
+      tgt.removeStatus('crystallized');
+      dmg *= G.status.crystallized.shatterMult;
+      if (tgt.state === 'stun' && tgt.stunKind === 'frozen') tgt.stunTime = Math.min(tgt.stunTime, 0.05);
+      m.vfx.burst(tgt.chest(), { count: 18, color: 0xf0fbff, color2: 0x8ad8ff, speed: [4, 10], gravity: 14, life: [0.4, 0.8], size: [0.1, 0.22], shape: 'tetra', additive: false, spin: 12 });
+      m.audio.play('shatter', { pos: tgt.pos });
+      m.hud.popup('SHATTER', tgt.pos, 0xbfeaff, 'small');
+    }
+    if (tgt.hasStatus('ionized') && spec.damage > 0 && !spec.silent) {
+      tgt.removeStatus('ionized');
+      dmg *= G.status.ionized.bonus;
+      m.vfx.burst(tgt.chest(), { count: 14, color: 0xffffff, color2: 0xff3ad0, speed: [5, 12], life: [0.08, 0.2], size: [0.03, 0.06], shape: 'spark', stretch: 4 });
+      m.audio.play('zap', { pos: tgt.pos, pitch: 1.4 });
+    }
     let kbMult = 1;
     let forceRagdoll = !!spec.ragdoll;
     let extraStun = 0;
@@ -229,7 +246,13 @@ export class CombatSystem {
     tgt.lastAttackTime = m.time;
 
     // Status effects
-    if (spec.status && !lethal) tgt.addStatus(spec.status, spec.statusTime ?? G.status[spec.status].duration, att);
+    if (spec.status && !lethal) tgt.addStatus(spec.status, spec.statusTime ?? G.status[spec.status].duration, att, spec.stacks ?? 1);
+    // Resource meters
+    const AR = att.def.resource;
+    if (AR && att !== tgt) att.gainRes((AR.onHit ?? 0) + (spec.isM1 ? 0 : AR.onAbilityHit ?? 0));
+    const TR = tgt.def.resource;
+    if (TR?.onHurt) tgt.gainRes(TR.onHurt * dmg);
+    tgt.def.onHurt?.(tgt, att, spec, dmg);
     if (att.awakened && att.def.awakening.burnOnHit && !lethal) tgt.addStatus('burn', G.status.burn.duration, att);
 
     if (!spec.noMeter) {

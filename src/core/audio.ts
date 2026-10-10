@@ -401,6 +401,24 @@ export class Audio {
     if ((name === 'hit' || name === 'hitHeavy') && o.element && o.element !== 'none') {
       const k = name === 'hitHeavy' ? 1 : 0.6;
       switch (o.element) {
+        case 'plasma':
+          this.tone(out, 'sawtooth', 900, 1800, t, 0.002, 0.08, 0.14 * k);
+          this.tone(out, 'sine', 220, 110, t, 0.002, 0.1, 0.25 * k);
+          break;
+        case 'sound':
+          this.tone(out, 'sine', 660, 640, t, 0.002, 0.22, 0.22 * k);
+          this.tone(out, 'sine', 990, 960, t, 0.002, 0.18, 0.14 * k);
+          break;
+        case 'crystal':
+          [2093, 2637, 3136].forEach((f, i) => this.tone(out, 'triangle', f, f * 0.98, t + i * 0.015, 0.001, 0.16, 0.12 * k));
+          break;
+        case 'void':
+          this.tone(out, 'sine', 90, 30, t, 0.004, 0.3, 0.55 * k);
+          this.noiseBurst(out, t, 0.02, 0.2, 0.25 * k, 'lowpass', 600, 120, 1);
+          break;
+        case 'prism':
+          [1046, 1318, 1568, 2093].forEach((f, i) => this.tone(out, 'sine', f, f, t + i * 0.02, 0.002, 0.14, 0.1 * k));
+          break;
         case 'fire':
           this.noiseBurst(out, t, 0.005, 0.2, 0.35 * k, 'bandpass', 1800, 900, 0.7);
           break;

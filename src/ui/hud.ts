@@ -111,6 +111,20 @@ class LocalHud {
     this.refs.hpVal = el('span', 'val', hp);
     const guard = el('div', 'bar guard', main);
     this.refs.guardFill = el('div', 'fill', guard);
+    // Unique resource meter (bar or charge pips).
+    const R = d.resource;
+    if (R) {
+      const res = el('div', `bar res${R.pips ? ' pipbar' : ''}`, main);
+      res.style.setProperty('--res', hexToCss(R.color));
+      this.refs.resBar = res;
+      this.refs.resFill = el('div', 'fill', res);
+      if (R.pips) {
+        const pipRow = el('div', 'rpips', res);
+        for (let i = 0; i < R.pips; i++) el('i', '', pipRow);
+        this.refs.resPips = pipRow;
+      }
+      this.refs.resLabel = el('span', 'label', res, R.name.toUpperCase());
+    }
     const meter = el('div', 'bar meter', main);
     this.refs.meterFill = el('div', 'fill', meter);
     this.refs.meterLabel = el('span', 'label', meter, 'AWAKENING');
@@ -167,11 +181,27 @@ class LocalHud {
       this.playerPanel.classList.toggle('ready', p.meter >= 100);
       this.playerPanel.classList.remove('awakened');
     }
-    // Status icons
-    const key = [...p.statuses.keys()].join(',');
+    // Resource meter
+    const R = p.def.resource;
+    if (R && this.refs.resBar) {
+      const frac = clamp(p.resFrac, 0, 1);
+      const col = R.barColor?.(p) ?? R.color;
+      this.refs.resBar.style.setProperty('--res', hexToCss(col));
+      (this.refs.resFill as HTMLElement).style.width = `${frac * 100}%`;
+      if (this.refs.resPips) {
+        const per = R.max / (R.pips ?? 1);
+        this.refs.resPips.querySelectorAll('i').forEach((pip, i) => pip.classList.toggle('on', p.res + 1e-6 >= per * (i + 1)));
+      }
+      setHtml(this.refs.resLabel, (R.label?.(p) ?? `${R.name} ${Math.floor(p.res)}`).toUpperCase());
+      this.refs.resBar.classList.toggle('full', frac >= 0.999);
+    }
+    // Status icons (with stack counts)
+    const key = [...p.statuses.entries()].map(([id, s]) => `${id}${s.stacks ?? 1}`).join(',');
     if (key !== this.lastStatusKey) {
       this.lastStatusKey = key;
-      this.refs.statuses.innerHTML = [...p.statuses.keys()].map((s) => `<img title="${STATUS_INFO[s].label}" src="${statusIcon(s, 40)}"/>`).join('');
+      this.refs.statuses.innerHTML = [...p.statuses.entries()]
+        .map(([id, s]) => `<span class="st"><img title="${STATUS_INFO[id].label}" src="${statusIcon(id, 40)}"/>${(s.stacks ?? 1) > 1 ? `<b>${s.stacks}</b>` : ''}</span>`)
+        .join('');
     }
     // M1 pips
     const pips = this.refs.pips.querySelectorAll('i');

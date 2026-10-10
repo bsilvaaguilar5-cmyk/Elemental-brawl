@@ -59,6 +59,7 @@ export interface StatusInst {
   time: number;
   tick: number;
   source: Fighter | null;
+  stacks: number;
 }
 
 const DOWN = new THREE.Vector3(0, -1, 0);
@@ -178,6 +179,11 @@ export class Fighter {
 
   readonly stats = { kos: 0, deaths: 0, damage: 0, taken: 0, reactions: 0, counters: 0, maxCombo: 0 };
   readonly combo = { hits: 0, damage: 0, timer: 0 };
+  /** Unique resource meter value (see CharacterDef.resource). */
+  res = 0;
+  private resIdle = 0;
+  /** Seconds left on a reflect shell (projectiles bounce back at their owner). */
+  reflecting = 0;
   /** Hits taken in the current combo (for hitstun / damage scaling). */
   readonly hurtCombo = { hits: 0, timer: 0 };
   /** Seconds since each buffered press arrived (caps how long a press is held). */
@@ -210,6 +216,7 @@ export class Fighter {
     this.pos.copy(spawn);
     this.maxHealth = def.numbers.stats.maxHealth ?? G.maxHealth;
     this.health = this.maxHealth;
+    this.res = def.resource?.start ?? 0;
     this.rig = def.buildRig(alt);
     this.rig.root.position.y = -BODY_HALF_HEIGHT;
     this.visual.add(this.rig.root);
@@ -261,6 +268,9 @@ export class Fighter {
   hasStatus(id: StatusId): boolean {
     return this.statuses.has(id);
   }
+  statusStacks(id: StatusId): number {
+    return this.statuses.get(id)?.stacks ?? 0;
+  }
   cooldown(slot: string): number {
     return this.cooldowns.get(slot) || 0;
   }
@@ -279,7 +289,37 @@ export class Fighter {
     return this.alive && this.state === 'free';
   }
   damageMult(): number {
-    return this.awakened ? G.awakening.damageMult : 1;
+    return (this.awakened ? G.awakening.damageMult : 1) * (this.def.resource?.damageMult?.(this) ?? 1);
+  }
+
+  /** Add to the resource meter (clamped). Fires onFull when it fills. */
+  gainRes(amount: number): void {
+    const R = this.def.resource;
+    if (!R || amount === 0 || !this.alive) return;
+    const before = this.res;
+    this.res = clamp(this.res + amount, 0, R.max);
+    if (amount > 0) this.resIdle = 0;
+    if (before < R.max && this.res >= R.max) R.onFull?.(this);
+  }
+
+  /** Spend resource if there is enough. */
+  spendRes(amount: number): boolean {
+    if (this.res + 1e-6 < amount) return false;
+    this.res -= amount;
+    return true;
+  }
+
+  get resFrac(): number {
+    const R = this.def.resource;
+    return R ? this.res / R.max : 0;
+  }
+
+  private updateResource(dt: number): void {
+    const R = this.def.resource;
+    if (!R) return;
+    this.resIdle += dt;
+    if (R.regen && this.resIdle >= (R.delay ?? 0)) this.res = clamp(this.res + R.regen * dt, 0, R.max);
+    R.update?.(this, dt);
   }
   enemies(): Fighter[] {
     return this.match.fighters.filter((e) => e !== this && e.alive);
@@ -288,14 +328,33 @@ export class Fighter {
   // ------------------------------------------------------------------------
   // Status effects
   // ------------------------------------------------------------------------
-  addStatus(id: StatusId, duration: number, source: Fighter | null): void {
+  addStatus(id: StatusId, duration: number, source: Fighter | null, stacks = 1): void {
+    const S = G.status;
+    const maxStacks = id === 'burn' ? S.burn.maxStacks : id === 'frostbite' ? S.frostbite.maxStacks : 1;
     const cur = this.statuses.get(id);
     if (cur) {
       cur.time = Math.max(cur.time, duration);
       cur.source = source;
+      cur.stacks = Math.min(maxStacks, cur.stacks + stacks);
     } else {
-      this.statuses.set(id, { time: duration, tick: 0, source });
+      this.statuses.set(id, { time: duration, tick: 0, source, stacks: Math.min(maxStacks, stacks) });
       this.match.hud.statusPopup(this, id);
+    }
+    const st = this.statuses.get(id)!;
+    // Status side effects on application.
+    if (id === 'frostbite' && st.stacks >= S.frostbite.maxStacks) {
+      this.statuses.delete('frostbite');
+      this.stun('frozen', S.frostbite.freeze);
+      this.match.hud.popup('FROZEN', this.pos, 0xbfe8ff, 'big');
+      this.match.vfx.burst(this.chest(), { count: 16, color: 0xeaf8ff, color2: 0x7cc8ff, speed: [2, 6], life: [0.4, 0.8], size: [0.1, 0.2], shape: 'tetra', additive: false });
+      this.match.audio.play('ice', { pos: this.pos });
+    } else if (id === 'crystallized') {
+      this.stun('frozen', duration);
+      this.match.audio.play('shatter', { pos: this.pos, vol: 0.5, pitch: 1.3 });
+    } else if (id === 'grounded' && !this.grounded) {
+      const lv = this.body.linvel();
+      this.body.setLinvel({ x: lv.x * 0.4, y: Math.min(lv.y, -S.grounded.slam), z: lv.z * 0.4 }, true);
+      this.hovering = false;
     }
   }
   removeStatus(id: StatusId): void {
@@ -306,10 +365,11 @@ export class Fighter {
     for (const [id, s] of this.statuses) {
       s.time -= dt;
       if (id === 'burn') {
-        s.tick += dt;
+        // Overheat-style burns can tick faster (tickRate on the source's resource).
+        s.tick += dt * (s.source?.def.resource?.burnTickRate?.(s.source) ?? 1);
         if (s.tick >= G.status.burn.tick) {
           s.tick -= G.status.burn.tick;
-          this.match.combat.dot(this, G.status.burn.damage, s.source, 'Burn');
+          this.match.combat.dot(this, G.status.burn.damage * s.stacks, s.source, 'Burn');
         }
       }
       if (s.time <= 0) this.statuses.delete(id);
@@ -340,6 +400,21 @@ export class Fighter {
           break;
         case 'winded':
           vfx.burst(_v, { count: 1, color: 0xc8ffd8, speed: [1.5, 2.5], life: [0.3, 0.5], size: [0.05, 0.08], shape: 'spark', stretch: 3 });
+          break;
+        case 'frostbite':
+          vfx.burst(_v, { count: 1, color: 0xbfe8ff, color2: 0x5aa8e8, speed: [0.2, 0.6], gravity: 1, life: [0.4, 0.7], size: [0.05 + this.statusStacks('frostbite') * 0.02, 0.1], shape: 'tetra', additive: false, spin: 8 });
+          break;
+        case 'silenced':
+          if (r() < 0.35) vfx.shockwave(this.pos.clone().setY(this.pos.y + 1.15), 0x7affe0, 0.7, 0.3, { r0: 0.2, opacity: 0.7 });
+          break;
+        case 'grounded':
+          vfx.burst(_v.setY(this.pos.y + 1.2), { count: 1, color: 0xc8b8ff, color2: 0x5a2aff, speed: [2, 4], dir: DOWN, spread: 0.1, life: [0.2, 0.35], size: [0.04, 0.07], shape: 'spark', stretch: 3 });
+          break;
+        case 'crystallized':
+          vfx.burst(_v, { count: 1, color: 0xf0fbff, color2: 0x8ad8ff, speed: [0.1, 0.4], life: [0.3, 0.5], size: [0.1, 0.18], shape: 'tetra', spin: 2 });
+          break;
+        case 'ionized':
+          if (r() < 0.5) vfx.burst(_v, { count: 2, color: 0xffffff, color2: 0xff3ad0, speed: [2, 5], life: [0.06, 0.12], size: [0.03, 0.05], shape: 'spark', stretch: 3 });
           break;
         case 'hexed':
           vfx.burst(_v, { count: 1, color: 0xb88cff, color2: 0x5a2aa0, speed: [0.3, 1], up: 1.5, life: [0.4, 0.7], size: [0.06, 0.11], shape: 'spark' });
@@ -420,6 +495,7 @@ export class Fighter {
     if (this.frozenBody) return 0;
     if (this.state === 'dash') return 0;
     if (this.hangT > 0 && this.state === 'stun') return G.airCombo.gravity;
+    if (this.hasStatus('grounded')) return G.status.grounded.gravity;
     if (this.hovering) return this.def.numbers.flight ? 0.02 : 0.12;
     return 1;
   }
@@ -700,6 +776,8 @@ export class Fighter {
   }
 
   respawn(p: THREE.Vector3): void {
+    const R = this.def.resource;
+    if (R && !R.persist) this.res = R.start ?? 0;
     this.alive = true;
     this.body.setEnabled(true);
     this.body.setTranslation({ x: p.x, y: p.y, z: p.z }, true);
@@ -756,7 +834,7 @@ export class Fighter {
     }
 
     this.stateTime += dt;
-    const cdRate = this.hasStatus('chilled') ? G.status.chilled.cooldownRate : 1;
+    const cdRate = (this.hasStatus('chilled') ? G.status.chilled.cooldownRate : 1) * (this.def.resource?.cooldownRate?.(this) ?? 1);
     for (const [k, v] of this.cooldowns) if (v > 0) this.cooldowns.set(k, v - dt * cdRate);
     this.m1Cooldown -= dt * cdRate;
     this.m1ChainTimer -= dt;
@@ -777,6 +855,8 @@ export class Fighter {
     }
     this.tickStatuses(dt);
     if (!this.alive) return; // burn could have killed us
+    this.updateResource(dt);
+    if (this.reflecting > 0) this.reflecting -= dt;
     if (this.awakenTime > 0) {
       this.awakenTime -= dt;
       this.def.awakening.onUpdate?.(this, dt);
@@ -876,6 +956,9 @@ export class Fighter {
     let s = this.def.numbers.stats.walkSpeed;
     if (this.sprinting) s *= G.movement.sprintMult;
     if (this.hasStatus('soaked')) s *= G.status.soaked.speedMult;
+    if (this.hasStatus('chilled')) s *= G.status.chilled.speedMult;
+    if (this.hasStatus('grounded')) s *= G.status.grounded.speedMult;
+    s *= this.def.resource?.speedMult?.(this) ?? 1;
     const FL = this.def.numbers.flight;
     if (FL && this.hovering) s *= FL.airSpeedMult;
     if (this.awakened && this.def.awakening.speedMult) s *= this.def.awakening.speedMult;
@@ -946,7 +1029,11 @@ export class Fighter {
     }
 
     // Jump
-    const canJump = this.grounded || this.match.time - this.lastGroundTime < G.movement.coyoteTime;
+    const canJump = (this.grounded || this.match.time - this.lastGroundTime < G.movement.coyoteTime) && !this.hasStatus('grounded');
+    if (p.jump > 0 && this.hasStatus('grounded')) {
+      this.consume('jump');
+      this.match.hud.popup('GROUNDED', this.pos, 0xc8b8ff, 'small');
+    }
     if (p.jump > 0 && canJump && rooted) {
       this.consume('jump');
       this.match.hud.popup('ROOTED', this.pos, 0x8fe070, 'small');
@@ -988,6 +1075,9 @@ export class Fighter {
     if (p.dash > 0 && rooted) {
       this.consume('dash');
       this.match.hud.popup('ROOTED', this.pos, 0x8fe070, 'small');
+    } else if (p.dash > 0 && this.hasStatus('grounded')) {
+      this.consume('dash');
+      this.match.hud.popup('GROUNDED', this.pos, 0xc8b8ff, 'small');
     } else if (p.dash > 0 && this.cooldown('dash') <= 0 && !this.blocking) {
       this.consume('dash');
       this.dashToward(moving ? _v.set(I.move.x, 0, I.move.y) : this.forward(_v));
@@ -1170,6 +1260,15 @@ export class Fighter {
       this.startMove(this.def.grab, 'grab');
       return true;
     }
+    if (this.hasStatus('silenced') && (p.skill1 > 0 || p.skill2 > 0 || p.skill3 > 0 || p.skill4 > 0 || p.awaken > 0)) {
+      this.consume('skill1');
+      this.consume('skill2');
+      this.consume('skill3');
+      this.consume('skill4');
+      this.consume('awaken');
+      this.match.hud.popup('SILENCED', this.pos, 0x7affe0, 'small');
+      return false;
+    }
     for (let i = 0; i < 4; i++) {
       const key = `skill${i + 1}` as PressAction;
       if (p[key] > 0) {
@@ -1303,6 +1402,7 @@ export class Fighter {
   /** An ability press that is ready to fire right now (for M1 combo routes). */
   private comboRoutePressed(): boolean {
     const p = this.intent.press;
+    if (this.hasStatus('silenced')) return false;
     if (p.heavy > 0 && this.def.heavy && this.cooldown('heavy') <= 0) return true;
     if (p.grab > 0 && this.def.grab && this.grounded && this.cooldown('grab') <= 0) return true;
     for (let i = 0; i < 4; i++) {

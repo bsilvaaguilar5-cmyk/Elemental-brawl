@@ -6,7 +6,7 @@ import type { Fighter } from './fighter';
 export type { ElementId };
 /** Melee attack families. Counters catch everything except grabs; grabs ignore blocks. */
 export type AttackType = 'STRIKE' | 'RUSH' | 'LAUNCHER' | 'GRAB' | 'FLURRY' | 'SLAM' | 'COUNTER' | 'BEAM';
-export type StatusId = 'burn' | 'soaked' | 'cracked' | 'shocked' | 'chilled' | 'winded' | 'hexed' | 'rooted';
+export type StatusId = 'burn' | 'soaked' | 'cracked' | 'shocked' | 'chilled' | 'winded' | 'hexed' | 'rooted' | 'frostbite' | 'silenced' | 'grounded' | 'crystallized' | 'ionized';
 export type CharId = 'vesta' | 'nerissa' | 'gorran' | 'juno' | 'tamsin' | 'halvard' | 'vesper' | 'briar' | 'paragon';
 export type ReactionId = 'conduct' | 'thaw' | 'flare' | 'shatter';
 
@@ -27,6 +27,8 @@ export interface HitSpec {
   hitstop?: number;
   status?: StatusId;
   statusTime?: number;
+  /** Stacks added for stacking statuses (Burn, Frostbite). */
+  stacks?: number;
   /** Knock the target toward the source instead of away. */
   pull?: boolean;
   /** Explicit knockback direction (horizontal). */

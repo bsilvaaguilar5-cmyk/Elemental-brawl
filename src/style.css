@@ -903,14 +903,86 @@ input[type='range'] {
       0 3px 0 var(--ink);
   }
 }
+.bar.res {
+  height: 16px;
+  width: 86%;
+  border-width: 2px;
+  box-shadow: 0 2px 0 var(--ink);
+}
+.bar.res .fill {
+  background: linear-gradient(90deg, color-mix(in srgb, var(--res) 70%, #000), var(--res));
+  transition: width 0.08s;
+}
+.bar.res.full .fill {
+  animation: resFull 0.45s ease-in-out infinite alternate;
+}
+@keyframes resFull {
+  to {
+    filter: brightness(1.45);
+  }
+}
+.bar.res .label {
+  position: absolute;
+  left: 7px;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.12em;
+  color: #fff;
+  -webkit-text-stroke: 0.5px var(--ink);
+  text-shadow: 0 1px 0 var(--ink);
+  white-space: nowrap;
+}
+.bar.res.pipbar {
+  background: #1e1218;
+}
+.bar.res.pipbar .fill {
+  opacity: 0.28;
+}
+.bar.res .rpips {
+  position: absolute;
+  right: 4px;
+  top: 2px;
+  bottom: 2px;
+  display: flex;
+  gap: 3px;
+}
+.bar.res .rpips i {
+  width: 16px;
+  border-radius: 3px;
+  border: 1.5px solid var(--ink);
+  background: #3a2a34;
+}
+.bar.res .rpips i.on {
+  background: var(--res);
+  box-shadow: 0 0 6px var(--res);
+}
 .statuses {
   display: flex;
   gap: 4px;
   height: 26px;
 }
+.statuses .st {
+  position: relative;
+  width: 26px;
+  height: 26px;
+}
 .statuses img {
   width: 26px;
   height: 26px;
+}
+.statuses .st b {
+  position: absolute;
+  right: -4px;
+  bottom: -4px;
+  font-size: 11px;
+  font-weight: 900;
+  color: #fff;
+  background: var(--ink);
+  border-radius: 6px;
+  padding: 0 3px;
+  line-height: 14px;
 }
 
 /* Skill bar */

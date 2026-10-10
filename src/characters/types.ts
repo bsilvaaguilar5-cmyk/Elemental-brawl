@@ -19,6 +19,43 @@ export interface AwakeningDef {
   onEnd?(f: Fighter): void;
 }
 
+/**
+ * A fighter's unique resource meter (Heat, Tide, Grit...). Generic gain and
+ * decay rules cover most of it; the optional hooks let a kit bend core
+ * numbers (cooldown speed, damage, movement) from the current value.
+ */
+export interface ResourceDef {
+  name: string;
+  max: number;
+  color: number;
+  /** Show as discrete pips (charges) instead of a bar. */
+  pips?: number;
+  start?: number;
+  /** Change per second once `delay` seconds pass without a gain (negative decays). */
+  regen?: number;
+  delay?: number;
+  /** Gain per hit landed (any), extra per ability hit, per damage taken, per damage blocked. */
+  onHit?: number;
+  onAbilityHit?: number;
+  onHurt?: number;
+  onBlock?: number;
+  /** Keep the meter between lives (default: reset on respawn). */
+  persist?: boolean;
+  cooldownRate?(f: Fighter): number;
+  damageMult?(f: Fighter): number;
+  damageTakenMult?(f: Fighter): number;
+  speedMult?(f: Fighter): number;
+  /** Burn tick speed for burns this fighter applied (Vesta's Overheat). */
+  burnTickRate?(f: Fighter): number;
+  /** HUD text instead of the plain value (stage names, current element...). */
+  label?(f: Fighter): string;
+  /** HUD bar color override (e.g. the current element). */
+  barColor?(f: Fighter): number;
+  update?(f: Fighter, dt: number): void;
+  /** Called when the meter reaches max from below. */
+  onFull?(f: Fighter): void;
+}
+
 export interface CharacterDef {
   id: CharId;
   name: string;
@@ -41,6 +78,10 @@ export interface CharacterDef {
   /** Attack out of a slide (built for everyone in characters/shared). */
   slideKick?: MoveDef;
   awakening: AwakeningDef;
+  /** Unique resource meter. */
+  resource?: ResourceDef;
+  /** Called when this fighter is hit (before reactions), e.g. reflect or absorb logic. */
+  onHurt?(f: Fighter, attacker: Fighter, spec: HitSpec, dmg: number): void;
   /** Called every tick for passive visuals/effects. */
   onUpdate?(f: Fighter, dt: number): void;
   /** Called after this fighter lands a hit. */

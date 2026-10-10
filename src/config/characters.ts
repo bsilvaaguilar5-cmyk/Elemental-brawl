@@ -32,9 +32,9 @@ export const GLOBAL = {
   /** High-fall landing roll and squash thresholds (vertical speed at touchdown). */
   landing: { roll: -17, squash: -9 },
   /**
-   * Input buffer: a press stays alive for \`buffer\` seconds once the fighter
+   * Input buffer: a press stays alive for `buffer` seconds once the fighter
    * is (nearly) able to act, and is held through hitstop and recovery for up
-   * to \`maxHold\` seconds so chained inputs are never dropped.
+   * to `maxHold` seconds so chained inputs are never dropped.
    */
   input: { buffer: 0.28, maxHold: 0.6 },
   /** Burst Cancel: block + dash during a move spends Ultimate meter to cancel its recovery. */
@@ -62,11 +62,23 @@ export const GLOBAL = {
   },
   counter: { freeze: 0.7, invulnAfter: 0.3 },
   status: {
-    burn: { duration: 4, tick: 0.5, damage: 1 },
+    /** Burn stacks (up to 3): each stack ticks its own damage. */
+    burn: { duration: 4, tick: 0.5, damage: 1, maxStacks: 3 },
     soaked: { duration: 5, speedMult: 0.72 },
     cracked: { duration: 5, damageTakenMult: 1.15 },
     shocked: { duration: 5, stun: 0.5 },
-    chilled: { duration: 4, cooldownRate: 0.6, dashMult: 0.65 },
+    /** Frost slow: slower walking, dashing and cooldowns. */
+    chilled: { duration: 4, cooldownRate: 0.6, dashMult: 0.65, speedMult: 0.72 },
+    /** Frostbite stacks: the third freezes the target solid. */
+    frostbite: { duration: 4, maxStacks: 3, freeze: 1.2 },
+    /** No abilities or ultimate (basic attacks, heavy, grab and dash still work). */
+    silenced: { duration: 2.5 },
+    /** Heavy gravity: no jumping or dashing, slower, airborne targets slam down. */
+    grounded: { duration: 2.5, speedMult: 0.75, gravity: 1.7, slam: 18 },
+    /** Encased in crystal; the next hit shatters it for bonus damage. */
+    crystallized: { duration: 0.9, shatterMult: 1.5 },
+    /** The next hit taken deals bonus damage and discharges. */
+    ionized: { duration: 5, bonus: 1.25 },
     winded: { duration: 4 },
     /** Awakening meter builds at half speed; shadow attacks deal bonus damage. */
     hexed: { duration: 4, meterGainMult: 0.5, shadowBonus: 1.1 },

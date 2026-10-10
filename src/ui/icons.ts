@@ -144,6 +144,122 @@ export function drawElementGlyph(g: CanvasRenderingContext2D, el: ElementId, fil
       g.stroke();
       return;
     }
+    case 'plasma': {
+      // Atom: a bright core with three crossed energy orbits.
+      for (const rot of [0, Math.PI / 3, -Math.PI / 3]) {
+        g.save();
+        g.rotate(rot);
+        g.beginPath();
+        g.ellipse(0, 0, 0.92, 0.32, 0, 0, Math.PI * 2);
+        g.strokeStyle = stroke;
+        g.lineWidth = lw * 2.4;
+        g.stroke();
+        g.strokeStyle = fill;
+        g.lineWidth = lw * 1.1;
+        g.stroke();
+        g.restore();
+      }
+      g.beginPath();
+      g.arc(0, 0, 0.26, 0, Math.PI * 2);
+      g.fill();
+      g.stroke();
+      return;
+    }
+    case 'sound': {
+      // Speaker cone with radiating arcs.
+      g.moveTo(-0.85, -0.22);
+      g.lineTo(-0.5, -0.22);
+      g.lineTo(-0.1, -0.6);
+      g.lineTo(-0.1, 0.6);
+      g.lineTo(-0.5, 0.22);
+      g.lineTo(-0.85, 0.22);
+      g.closePath();
+      g.fill();
+      g.stroke();
+      for (const r of [0.38, 0.66, 0.94]) {
+        g.beginPath();
+        g.arc(-0.1, 0, r, -0.75, 0.75);
+        g.strokeStyle = stroke;
+        g.lineWidth = lw * 2.4;
+        g.stroke();
+        g.strokeStyle = fill;
+        g.lineWidth = lw * 1.1;
+        g.stroke();
+      }
+      return;
+    }
+    case 'crystal': {
+      // Faceted gem.
+      g.moveTo(0, -0.95);
+      g.lineTo(0.62, -0.35);
+      g.lineTo(0.42, 0.9);
+      g.lineTo(-0.42, 0.9);
+      g.lineTo(-0.62, -0.35);
+      g.closePath();
+      g.fill();
+      g.stroke();
+      g.beginPath();
+      g.moveTo(0, -0.95);
+      g.lineTo(0, 0.9);
+      g.moveTo(-0.62, -0.35);
+      g.lineTo(0.62, -0.35);
+      g.moveTo(-0.3, -0.35);
+      g.lineTo(0, 0.9);
+      g.lineTo(0.3, -0.35);
+      g.strokeStyle = stroke;
+      g.lineWidth = lw * 0.8;
+      g.stroke();
+      return;
+    }
+    case 'void': {
+      // Spiral collapsing into a dark core.
+      g.beginPath();
+      g.arc(0, 0, 0.34, 0, Math.PI * 2);
+      g.fillStyle = stroke;
+      g.fill();
+      for (let arm = 0; arm < 3; arm++) {
+        g.beginPath();
+        for (let i = 0; i <= 30; i++) {
+          const k = i / 30;
+          const a = arm * ((Math.PI * 2) / 3) + k * Math.PI * 1.4;
+          const r = 0.34 + k * 0.6;
+          if (i === 0) g.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+          else g.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+        }
+        g.strokeStyle = stroke;
+        g.lineWidth = lw * 2.6;
+        g.stroke();
+        g.strokeStyle = fill;
+        g.lineWidth = lw * 1.2;
+        g.stroke();
+      }
+      return;
+    }
+    case 'prism': {
+      // Triangular prism splitting a beam into a rainbow.
+      g.moveTo(0, -0.8);
+      g.lineTo(0.62, 0.55);
+      g.lineTo(-0.62, 0.55);
+      g.closePath();
+      g.fill();
+      g.stroke();
+      const rb = ['#ff4a4a', '#ffa04a', '#ffe84a', '#4aff7a', '#4ac8ff', '#8a5aff'];
+      rb.forEach((c, i) => {
+        g.beginPath();
+        g.moveTo(0.32, 0.0 + i * 0.03);
+        g.lineTo(0.95, 0.15 + i * 0.13);
+        g.strokeStyle = c;
+        g.lineWidth = lw * 1.1;
+        g.stroke();
+      });
+      g.beginPath();
+      g.moveTo(-0.95, -0.15);
+      g.lineTo(-0.3, 0.02);
+      g.strokeStyle = fill;
+      g.lineWidth = lw * 1.4;
+      g.stroke();
+      return;
+    }
     case 'force': {
       for (let i = 0; i < 16; i++) {
         const a = (i / 16) * Math.PI * 2 - Math.PI / 2;
@@ -428,6 +544,11 @@ export const STATUS_INFO: Record<StatusId, { label: string; color: number; el: E
   winded: { label: 'Winded', color: 0x8fe8b0, el: 'wind' },
   hexed: { label: 'Hexed', color: 0x9a5cff, el: 'shadow' },
   rooted: { label: 'Rooted', color: 0x6cc24a, el: 'nature' },
+  frostbite: { label: 'Frostbite', color: 0x5aa8e8, el: 'frost' },
+  silenced: { label: 'Silenced', color: 0x2ac8a8, el: 'sound' },
+  grounded: { label: 'Grounded', color: 0x6a4ad8, el: 'void' },
+  crystallized: { label: 'Crystallized', color: 0x9ae0ff, el: 'crystal' },
+  ionized: { label: 'Ionized', color: 0xff5ad8, el: 'plasma' },
 };
 
 export function statusIcon(s: StatusId, size = 48): string {

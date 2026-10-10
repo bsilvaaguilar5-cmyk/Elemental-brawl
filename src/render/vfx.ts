@@ -25,7 +25,7 @@ export interface BurstOpts {
   flat?: boolean; // spawn on a horizontal disc
   stretch?: number;
   spin?: number;
-  /** Swirl around a vertical axis through \`center\` (vortex particles). */
+  /** Swirl around a vertical axis through `center` (vortex particles). */
   orbit?: { center: THREE.Vector3; angular: number; radial: number };
 }
 
@@ -834,7 +834,7 @@ export class VFX {
 // ---------------------------------------------------------------------------
 // Element-flavoured effect recipes shared by every character.
 // ---------------------------------------------------------------------------
-export type ElementId = 'fire' | 'water' | 'earth' | 'lightning' | 'wind' | 'frost' | 'shadow' | 'nature' | 'force';
+export type ElementId = 'fire' | 'water' | 'earth' | 'lightning' | 'wind' | 'frost' | 'shadow' | 'nature' | 'force' | 'plasma' | 'sound' | 'crystal' | 'void' | 'prism';
 
 export const ELEMENT_COLORS: Record<ElementId | 'none', { main: number; light: number; dark: number }> = {
   fire: { main: 0xff5a1f, light: 0xffd04a, dark: 0x8a1a0a },
@@ -846,6 +846,11 @@ export const ELEMENT_COLORS: Record<ElementId | 'none', { main: number; light: n
   shadow: { main: 0x8a4dff, light: 0xd9c2ff, dark: 0x2a1450 },
   nature: { main: 0x55c24a, light: 0xd6ffb0, dark: 0x1e5a24 },
   force: { main: 0xffb52e, light: 0xfff4c8, dark: 0x8a4a10 },
+  plasma: { main: 0xff3ad0, light: 0xffc8f4, dark: 0x6a0a5a },
+  sound: { main: 0x3affd2, light: 0xd2fff4, dark: 0x0a6a5a },
+  crystal: { main: 0x8ad8ff, light: 0xf0fbff, dark: 0x3a5a9a },
+  void: { main: 0x5a2aff, light: 0xc8b8ff, dark: 0x0c0626 },
+  prism: { main: 0xff7ab0, light: 0xfff6c8, dark: 0x5a3aa0 },
   none: { main: 0xffffff, light: 0xffffff, dark: 0x888888 },
 };
 
@@ -890,6 +895,26 @@ export function impactFx(vfx: VFX, pos: THREE.Vector3, element: ElementId | 'non
     case 'force':
       vfx.shockwave(pos, 0xfff4c8, heavy ? 3.2 : 1.8, 0.25, { normal: dir, r0: 0.3 });
       break;
+    case 'plasma':
+      vfx.burst(pos, { count: heavy ? 14 : 7, color: 0xffffff, color2: 0xff3ad0, speed: [6, 14], life: [0.08, 0.2], size: [0.03, 0.06], shape: 'spark', stretch: 4, drag: 5 });
+      if (heavy) vfx.blastSphere(pos, 0xff3ad0, 1.6, 0.16);
+      break;
+    case 'sound':
+      for (let i = 0; i < (heavy ? 3 : 2); i++) vfx.shockwave(pos, 0x9affe8, 1.2 + i * 0.9, 0.22 + i * 0.06, { normal: dir, r0: 0.2 + i * 0.3, opacity: 0.8 - i * 0.2 });
+      break;
+    case 'crystal':
+      vfx.burst(pos, { count: heavy ? 12 : 6, color: 0xf0fbff, color2: 0x8ad8ff, speed: [3, 9], gravity: 16, life: [0.4, 0.8], size: [0.1, 0.2], shape: 'tetra', additive: false, spin: 12 });
+      vfx.burst(pos, { count: heavy ? 8 : 4, color: 0xffffff, color2: 0x8ad8ff, speed: [4, 9], life: [0.1, 0.25], size: [0.04, 0.08], shape: 'spark', stretch: 2 });
+      break;
+    case 'void':
+      vfx.burst(pos, { count: heavy ? 16 : 8, color: 0xc8b8ff, color2: 0x5a2aff, speed: [0.2, 1], life: [0.3, 0.6], size: [0.06, 0.12], shape: 'spark', orbit: { center: pos, angular: 9, radial: -2.5 } });
+      vfx.burst(pos, { count: heavy ? 6 : 3, color: 0x0c0626, color2: 0x2a1460, speed: [0.5, 1.5], life: [0.4, 0.7], size: [0.25, 0.4], sizeEnd: 0.05, shape: 'puff', additive: false, drag: 3 });
+      break;
+    case 'prism': {
+      const rainbow = [0xff4a4a, 0xffa04a, 0xffe84a, 0x4aff7a, 0x4ac8ff, 0x8a5aff, 0xff5ad8];
+      for (let i = 0; i < (heavy ? 7 : 4); i++) vfx.burst(pos, { count: 2, color: rainbow[i % 7], color2: 0xffffff, speed: [4, 10], life: [0.15, 0.35], size: [0.05, 0.09], shape: 'spark', stretch: 2.5 });
+      break;
+    }
   }
 }
 
@@ -919,6 +944,24 @@ export function elementTrailFx(vfx: VFX, at: THREE.Vector3, element: ElementId |
     case 'earth':
       vfx.burst(at, { count: 1, color: 0x9a8a78, color2: 0x6a5a48, speed: [1, 2.5], gravity: 18, life: [0.4, 0.7], size: [0.08, 0.14], shape: 'cube', additive: false });
       break;
+    case 'plasma':
+      vfx.burst(at, { count: 2, color: 0xffffff, color2: 0xff3ad0, speed: [0.5, 2], life: [0.12, 0.25], size: [0.04, 0.08], shape: 'cube', drag: 3 });
+      break;
+    case 'sound':
+      if (Math.random() < 0.3) vfx.shockwave(at, 0x9affe8, 0.9, 0.18, { normal: back.lengthSq() > 0.01 ? back : undefined, r0: 0.1, opacity: 0.6 });
+      break;
+    case 'crystal':
+      vfx.burst(at, { count: 1, color: 0xf0fbff, color2: 0x8ad8ff, speed: [0.3, 1.2], gravity: 6, life: [0.3, 0.6], size: [0.06, 0.11], shape: 'tetra', additive: false, spin: 12 });
+      break;
+    case 'void':
+      vfx.burst(at, { count: 1, color: 0x1a0c40, color2: 0x0c0626, speed: [0.2, 0.8], life: [0.4, 0.7], size: [0.2, 0.32], sizeEnd: 0.04, shape: 'puff', additive: false, drag: 3 });
+      vfx.burst(at, { count: 1, color: 0xc8b8ff, color2: 0x5a2aff, speed: [0.5, 1.5], life: [0.2, 0.4], size: [0.04, 0.07], shape: 'spark' });
+      break;
+    case 'prism': {
+      const rainbow = [0xff4a4a, 0xffa04a, 0xffe84a, 0x4aff7a, 0x4ac8ff, 0x8a5aff, 0xff5ad8];
+      vfx.burst(at, { count: 2, color: rainbow[Math.floor(Math.random() * 7)], color2: 0xffffff, speed: [0.5, 2], life: [0.2, 0.4], size: [0.05, 0.09], shape: 'spark', dir: back, spread: 0.7 });
+      break;
+    }
     default:
       vfx.burst(at, { count: 2, color: c.light, color2: c.main, speed: [0.5, 2], life: [0.15, 0.3], size: [0.05, 0.1], shape: 'spark', stretch: 2, dir: back, spread: 0.7 });
       break;

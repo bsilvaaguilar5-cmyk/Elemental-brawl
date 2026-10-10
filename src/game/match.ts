@@ -7,6 +7,7 @@ import { buildSky, SUN_DIR } from '../render/sky';
 import { VFX, ELEMENT_COLORS } from '../render/vfx';
 import { CameraRig } from '../render/cameraRig';
 import { CombatSystem } from '../combat/combat';
+import { ProjectileSystem } from '../combat/projectiles';
 import { Fighter } from '../combat/fighter';
 import { settings } from '../core/settings';
 import { input } from '../core/input';
@@ -85,6 +86,7 @@ export class Match {
   readonly dome: Dome;
   readonly camRig: CameraRig;
   readonly combat: CombatSystem;
+  readonly projectiles: ProjectileSystem;
   readonly effects: Effect[] = [];
   readonly fighters: Fighter[] = [];
   player: Fighter | null = null;
@@ -145,6 +147,7 @@ export class Match {
     this.camRig.shakeScale = settings.get('screenShake');
     this.vfx.camera = this.camRig.camera;
     this.combat = new CombatSystem(this);
+    this.projectiles = new ProjectileSystem(this);
 
     if (cfg.mode !== 'attract' && cfg.mode !== 'couch' && cfg.playerChar && !app.autotest) {
       this.playerController = new PlayerController(this);
@@ -466,6 +469,7 @@ export class Match {
       else f.controller?.update(f, dt);
     }
     for (const f of this.fighters) f.update(dt);
+    this.projectiles.update(dt);
     for (let i = this.effects.length - 1; i >= 0; i--) {
       if (!this.effects[i].update(dt)) {
         this.effects[i].dispose?.();
@@ -602,6 +606,7 @@ export class Match {
 
   dispose(): void {
     for (const e of this.effects) e.dispose?.();
+    this.projectiles.clear();
     for (const f of this.fighters) f.dispose();
     this.props.dispose();
     this.vfx.dispose();
