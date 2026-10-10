@@ -153,9 +153,11 @@ export class CombatSystem {
         tgt.guard -= spec.damage * (spec.heavy ? 1.5 : 1);
         const lethal = this.damage(tgt, chip, att, 0xbbbbbb, false);
         const p = tgt.chest().addScaledVector(_v, 0.5);
-        m.vfx.flash(p, 0xcfe8ff, 2.2, 0.12);
-        m.vfx.burst(p, { count: 10, color: 0xe8f4ff, speed: [4, 8], life: [0.1, 0.25], size: [0.05, 0.09], shape: 'spark', dir: _v, spread: 0.6 });
+        // Hex energy shell flashes where the blow lands, sparks skate off it.
+        const guardLow = tgt.guard < G.block.guardMax * 0.35;
+        m.vfx.shieldHit(tgt.chest(), _v, guardLow ? 0xffa060 : 0x9fd8ff, clamp(0.5 + spec.damage * 0.06, 0.5, 1.6));
         m.vfx.shockwave(p, 0xbfe0ff, 1.4, 0.2, { normal: _v, r0: 0.6 });
+        tgt.rig.flinch(0, 0.4, 0.35);
         m.audio.play('block', { pos: tgt.pos });
         if (spec.type !== 'BEAM' && spec.type !== 'GRAB') att.freeze(G.hitstop.light * 0.8);
         if (spec.guardBreak) tgt.guard = 0;

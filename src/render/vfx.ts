@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { toonMaterial } from './toon';
 import { clamp, rand, randomUnit, TAU } from '../core/math';
 import type { QualityProfile } from '../core/settings';
+import { GpuParticlePool, type ParticleSpawn } from './gpuParticles';
 
 export type Shape = 'cube' | 'tetra' | 'spark' | 'puff';
 
@@ -24,23 +25,9 @@ export interface BurstOpts {
   flat?: boolean; // spawn on a horizontal disc
   stretch?: number;
   spin?: number;
+  /** Swirl around a vertical axis through \`center\` (vortex particles). */
+  orbit?: { center: THREE.Vector3; angular: number; radial: number };
 }
-
-interface Pool {
-  mesh: THREE.InstancedMesh;
-  cap: number;
-  n: number;
-  additive: boolean;
-  shape: Shape;
-  f: Float32Array; // packed per-particle floats
-}
-
-// Per-particle layout in the float array.
-const F = {
-  px: 0, py: 1, pz: 2, vx: 3, vy: 4, vz: 5, life: 6, max: 7, s0: 8, s1: 9,
-  r0: 10, g0: 11, b0: 12, r1: 13, g1: 14, b1: 15, grav: 16, drag: 17, rx: 18, ry: 19, spin: 20, stretch: 21,
-};
-const STRIDE = 22;
 
 interface Ring {
   mesh: THREE.Mesh;
@@ -87,6 +74,7 @@ export const GLOW = 2.1;
 
 const _v = new THREE.Vector3();
 const _v2 = new THREE.Vector3();
+const _v3 = new THREE.Vector3();
 const _q = new THREE.Quaternion();
 const _e = new THREE.Euler();
 const _m = new THREE.Matrix4();
@@ -127,24 +115,36 @@ function ringTexture(): THREE.Texture {
   return new THREE.CanvasTexture(c);
 }
 
-/** A camera-facing ribbon that follows a moving point (fists, dashes, projectiles). */
+/**
+ * A camera-facing ribbon that follows a moving point (fists, dashes, fast
+ * attacks). Points live in a recycled ring (no per-frame allocation) and the
+ * color fades from the bright head to the element's darker tail.
+ */
 export class Trail {
   readonly mesh: THREE.Mesh;
-  private pts: THREE.Vector3[] = [];
+  private pts: THREE.Vector3[];
+  private n = 0;
   private geo: THREE.BufferGeometry;
   private pos: Float32Array;
   private col: Float32Array;
   emitting = false;
   color = new THREE.Color();
+  /** Tail color (defaults to the head color). */
+  color2 = new THREE.Color();
   width: number;
+  /** Overall brightness multiplier. */
+  intensity = 1;
   private fade = 0;
   constructor(
     color: number,
     width: number,
     readonly length = 14,
+    color2?: number,
   ) {
     this.width = width;
     this.color.setHex(color);
+    this.color2.setHex(color2 ?? color);
+    this.pts = Array.from({ length }, () => new THREE.Vector3());
     this.geo = new THREE.BufferGeometry();
     this.pos = new Float32Array(length * 2 * 3);
     this.col = new Float32Array(length * 2 * 3);
@@ -170,17 +170,25 @@ export class Trail {
     this.mesh.visible = false;
   }
 
+  /** Newest point (valid while the trail has points). */
+  get head(): THREE.Vector3 {
+    return this.pts[0];
+  }
+
   update(dt: number, head: THREE.Vector3, camPos: THREE.Vector3): void {
     if (this.emitting) {
       this.fade = 1;
-      this.pts.unshift(head.clone());
-      if (this.pts.length > this.length) this.pts.pop();
-    } else if (this.pts.length) {
+      // Shift the ring by one: recycle the oldest vector as the new head.
+      const last = this.pts[this.length - 1];
+      for (let i = this.length - 1; i > 0; i--) this.pts[i] = this.pts[i - 1];
+      this.pts[0] = last.copy(head);
+      this.n = Math.min(this.length, this.n + 1);
+    } else if (this.n) {
       this.fade -= dt * 5;
-      this.pts.pop();
-      if (this.fade <= 0) this.pts.length = 0;
+      this.n--;
+      if (this.fade <= 0) this.n = 0;
     }
-    const n = this.pts.length;
+    const n = this.n;
     this.mesh.visible = n > 1;
     if (n < 2) return;
     for (let i = 0; i < this.length; i++) {
@@ -192,7 +200,7 @@ export class Trail {
       _v2.subVectors(camPos, p);
       _v.cross(_v2).normalize();
       const k = 1 - i / (this.length - 1);
-      const w = this.width * k;
+      const w = this.width * (0.25 + 0.75 * k);
       const o = i * 6;
       this.pos[o] = p.x + _v.x * w;
       this.pos[o + 1] = p.y + _v.y * w;
@@ -200,11 +208,17 @@ export class Trail {
       this.pos[o + 3] = p.x - _v.x * w;
       this.pos[o + 4] = p.y - _v.y * w;
       this.pos[o + 5] = p.z - _v.z * w;
-      const a = k * k * Math.max(0, this.fade) * (i < n ? 1 : 0);
-      for (let s = 0; s < 2; s++) {
-        this.col[o + s * 3] = this.color.r * a;
-        this.col[o + s * 3 + 1] = this.color.g * a;
-        this.col[o + s * 3 + 2] = this.color.b * a;
+      // Fade ribbons that pass close to the camera so they never wash out the view.
+      const cd = Math.sqrt(_v2.lengthSq());
+      const near = cd < 1.6 ? 0 : cd > 5 ? 1 : (cd - 1.6) / 3.4;
+      const a = k * k * Math.max(0, this.fade) * (i < n ? 1 : 0) * near * this.intensity;
+      const cr = this.color2.r + (this.color.r - this.color2.r) * k;
+      const cg = this.color2.g + (this.color.g - this.color2.g) * k;
+      const cb = this.color2.b + (this.color.b - this.color2.b) * k;
+      for (let sd = 0; sd < 2; sd++) {
+        this.col[o + sd * 3] = cr * a;
+        this.col[o + sd * 3 + 1] = cg * a;
+        this.col[o + sd * 3 + 2] = cb * a;
       }
     }
     (this.geo.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true;
@@ -212,7 +226,7 @@ export class Trail {
   }
 
   reset(): void {
-    this.pts.length = 0;
+    this.n = 0;
     this.mesh.visible = false;
   }
 }
@@ -225,11 +239,120 @@ export interface Ripple {
   strength: number;
 }
 
+// ---------------------------------------------------------------------------
+// Energy shell flashed in front of a blocking fighter: hex lattice, fresnel
+// rim and a ring rippling out from the point of impact.
+const SHIELD_VERT = /* glsl */ `
+  varying vec3 vN;
+  varying vec3 vView;
+  varying vec2 vUv;
+  varying float vAng;
+  void main() {
+    vUv = uv;
+    vAng = acos(clamp(normalize(position).z, -1.0, 1.0));
+    vec4 mv = modelViewMatrix * vec4(position, 1.0);
+    vN = normalize(normalMatrix * normal);
+    vView = -mv.xyz;
+    gl_Position = projectionMatrix * mv;
+  }
+`;
+const SHIELD_FRAG = /* glsl */ `
+  uniform vec3 uColor;
+  uniform float uK;
+  varying vec3 vN;
+  varying vec3 vView;
+  varying vec2 vUv;
+  varying float vAng;
+  float hexDist(vec2 p) { p = abs(p); return max(dot(p, normalize(vec2(1.0, 1.732))), p.x); }
+  vec2 hexCell(vec2 uv) {
+    vec2 r = vec2(1.0, 1.732);
+    vec2 h = r * 0.5;
+    vec2 a = mod(uv, r) - h;
+    vec2 b = mod(uv - h, r) - h;
+    return dot(a, a) < dot(b, b) ? a : b;
+  }
+  void main() {
+    vec2 gv = hexCell(vUv * vec2(14.0, 7.0));
+    float lattice = smoothstep(0.38, 0.48, hexDist(gv));
+    float ring = 1.0 - smoothstep(0.0, 0.14, abs(vAng - uK * 1.2));
+    float core = (1.0 - smoothstep(0.0, 0.45, vAng)) * (1.0 - uK);
+    float fres = pow(1.0 - abs(dot(normalize(vN), normalize(vView))), 2.0);
+    float edgeFade = 1.0 - smoothstep(0.85, 1.05, vAng);
+    float a = (lattice * 0.45 + ring * 1.1 + core * 1.6 + fres * 0.5) * (1.0 - uK) * edgeFade;
+    gl_FragColor = vec4(uColor * a, 1.0);
+  }
+`;
+
+// Swirling vortex: a tapered, open tube with spiral bands scrolling around and up.
+const VORTEX_VERT = /* glsl */ `
+  varying vec2 vUv;
+  varying vec3 vN;
+  varying vec3 vView;
+  uniform float uTime;
+  void main() {
+    vUv = uv;
+    vec3 p = position;
+    // Wobble the tube so it never looks rigid.
+    float w = sin(uv.y * 6.0 + uTime * 5.0) * 0.08 * (1.0 - uv.y);
+    p.xz *= 1.0 + w;
+    vec4 mv = modelViewMatrix * vec4(p, 1.0);
+    vN = normalize(normalMatrix * normal);
+    vView = -mv.xyz;
+    gl_Position = projectionMatrix * mv;
+  }
+`;
+const VORTEX_FRAG = /* glsl */ `
+  uniform vec3 uColor;
+  uniform vec3 uColor2;
+  uniform float uTime;
+  uniform float uSpin;
+  uniform float uFade;
+  varying vec2 vUv;
+  varying vec3 vN;
+  varying vec3 vView;
+  void main() {
+    float ang = vUv.x * 6.2831853;
+    float bands = sin(ang * 3.0 + vUv.y * 9.0 - uTime * uSpin * 7.0);
+    float streak = smoothstep(0.35, 1.0, bands);
+    float fine = smoothstep(0.7, 1.0, sin(ang * 9.0 - vUv.y * 20.0 - uTime * uSpin * 11.0));
+    float fres = pow(1.0 - abs(dot(normalize(vN), normalize(vView))), 1.5);
+    float vert = smoothstep(0.0, 0.12, vUv.y) * (1.0 - smoothstep(0.75, 1.0, vUv.y));
+    float a = (streak * 0.75 + fine * 0.45 + fres * 0.35) * vert * uFade;
+    vec3 col = mix(uColor2, uColor, streak);
+    gl_FragColor = vec4(col * a, 1.0);
+  }
+`;
+
+interface ShieldFx {
+  mesh: THREE.Mesh;
+  u: { uColor: { value: THREE.Color }; uK: { value: number } };
+  t: number;
+  life: number;
+  active: boolean;
+}
+
+interface VortexFx {
+  mesh: THREE.Mesh;
+  u: { uColor: { value: THREE.Color }; uColor2: { value: THREE.Color }; uTime: { value: number }; uSpin: { value: number }; uFade: { value: number } };
+  t: number;
+  life: number;
+  active: boolean;
+  center: THREE.Vector3;
+  radius: number;
+  height: number;
+  color: number;
+}
+
 export class VFX {
   readonly group = new THREE.Group();
+  private shields: ShieldFx[] = [];
+  private vortices: VortexFx[] = [];
   /** Active distortion ripples, read by the post pass each frame. */
   readonly ripples: Ripple[] = [];
-  private pools = new Map<string, Pool>();
+  private pools = new Map<string, GpuParticlePool>();
+  /** Particle clock (slow-motion aware); the GPU solves motion against it. */
+  private clock = 0;
+  private spawnScratch: ParticleSpawn = { px: 0, py: 0, pz: 0, vx: 0, vy: 0, vz: 0, life: 1, gravity: 0, drag: 1.5, s0: 0.1, s1: 0, stretch: 1, spin: 0, rx: 0, ry: 0, r0: 1, g0: 1, b0: 1, r1: 1, g1: 1, b1: 1, ox: 0, oz: 0, ow: 0, orr: 0 };
   private rings: Ring[] = [];
   private spheres: Sphere[] = [];
   private flashes: Flash[] = [];
@@ -255,18 +378,12 @@ export class VFX {
       spark: new THREE.BoxGeometry(0.35, 0.35, 1.6),
       puff: new THREE.IcosahedronGeometry(0.62, 0),
     };
+    // GPU pools are cheap to keep large: the CPU never touches live particles.
     const make = (shape: Shape, additive: boolean, frac: number) => {
-      const n = Math.max(32, Math.floor(cap * frac));
-      const mat = additive
-        ? new THREE.MeshBasicMaterial({ blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, toneMapped: false })
-        : toonMaterial(0xffffff);
-      const mesh = new THREE.InstancedMesh(geos[shape], mat, n);
-      mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3);
-      mesh.count = 0;
-      mesh.frustumCulled = false;
-      mesh.castShadow = false;
-      this.group.add(mesh);
-      this.pools.set(shape + (additive ? '+' : ''), { mesh, cap: n, n: 0, additive, shape, f: new Float32Array(n * STRIDE) });
+      const n = Math.max(64, Math.floor(cap * 1.6 * frac));
+      const pool = new GpuParticlePool(geos[shape], n, additive, shape, GLOW);
+      this.group.add(pool.mesh);
+      this.pools.set(shape + (additive ? '+' : ''), pool);
     };
     make('cube', true, 0.3);
     make('spark', true, 0.25);
@@ -319,7 +436,74 @@ export class VFX {
       this.group.add(light);
       this.lights.push({ light, t: 1, life: 1, i0: 0 });
     }
+    // Shield shells: a spherical cap around +z.
+    const capGeo = new THREE.SphereGeometry(1.25, 30, 14, 0, Math.PI * 2, 0, 1.05);
+    capGeo.rotateX(Math.PI / 2);
+    for (let i = 0; i < 8; i++) {
+      const u = { uColor: { value: new THREE.Color() }, uK: { value: 0 } };
+      const mat = new THREE.ShaderMaterial({ uniforms: u, vertexShader: SHIELD_VERT, fragmentShader: SHIELD_FRAG, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
+      const mesh = new THREE.Mesh(capGeo, mat);
+      mesh.visible = false;
+      mesh.renderOrder = 3;
+      this.group.add(mesh);
+      this.shields.push({ mesh, u, t: 0, life: 0.3, active: false });
+    }
+    // Vortex tubes (wider at the top, open ended).
+    const tubeGeo = new THREE.CylinderGeometry(1, 0.32, 1, 28, 10, true);
+    tubeGeo.translate(0, 0.5, 0);
+    for (let i = 0; i < 6; i++) {
+      const u = { uColor: { value: new THREE.Color() }, uColor2: { value: new THREE.Color() }, uTime: { value: 0 }, uSpin: { value: 1 }, uFade: { value: 0 } };
+      const mat = new THREE.ShaderMaterial({ uniforms: u, vertexShader: VORTEX_VERT, fragmentShader: VORTEX_FRAG, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
+      const mesh = new THREE.Mesh(tubeGeo, mat);
+      mesh.visible = false;
+      mesh.renderOrder = 2;
+      this.group.add(mesh);
+      this.vortices.push({ mesh, u, t: 0, life: 1, active: false, center: new THREE.Vector3(), radius: 1, height: 1, color: 0xffffff });
+    }
   }
+
+  /**
+   * Hex-lattice energy shell flashed at a blocked hit: centered on `pos`,
+   * facing `normal` (toward the attacker), with sparks skating off it.
+   */
+  shieldHit(pos: THREE.Vector3, normal: THREE.Vector3, color: number, strength = 1): void {
+    const s = this.shields.find((x) => !x.active) ?? this.shields[0];
+    s.active = true;
+    s.t = 0;
+    s.life = 0.26 + strength * 0.12;
+    s.u.uColor.value.setHex(color).multiplyScalar(GLOW * 0.9);
+    s.mesh.position.copy(pos);
+    _v.copy(normal).normalize();
+    s.mesh.quaternion.setFromUnitVectors(Z, _v);
+    s.mesh.scale.setScalar(0.85 + strength * 0.25);
+    s.mesh.visible = true;
+    // Sparks skating tangentially off the shell.
+    const tangent = _v2.set(-_v.z, 0.4, _v.x);
+    this.burst(_v3.copy(pos).addScaledVector(_v, 1.1), { count: Math.round(10 + strength * 10), color: 0xffffff, color2: color, speed: [5, 12], dir: tangent, spread: 0.9, life: [0.12, 0.3], size: [0.04, 0.08], shape: 'spark', stretch: 3, drag: 4 });
+    this.flash(_v3, color, 1.6 + strength, 0.1);
+  }
+
+  /**
+   * Swirling vortex (wind, void, gravity wells): a spinning tapered tube with
+   * spiral bands, plus particles orbiting inward. `spin` > 0 is counter-clockwise.
+   */
+  vortex(center: THREE.Vector3, radius: number, height: number, color: number, life: number, spin = 1, color2?: number): void {
+    const v = this.vortices.find((x) => !x.active) ?? this.vortices[0];
+    v.active = true;
+    v.t = 0;
+    v.life = life;
+    v.center.copy(center);
+    v.radius = radius;
+    v.height = height;
+    v.color = color;
+    v.u.uColor.value.setHex(color).multiplyScalar(GLOW * 0.55);
+    v.u.uColor2.value.setHex(color2 ?? color).multiplyScalar(GLOW * 0.35);
+    v.u.uSpin.value = spin;
+    v.mesh.position.copy(center);
+    v.mesh.scale.set(radius, height, radius);
+    v.mesh.visible = true;
+  }
+
 
   setScale(s: number): void {
     this.scale = s;
@@ -343,10 +527,8 @@ export class VFX {
     const [l0, l1] = o.life ?? [0.3, 0.7];
     const [z0, z1] = o.size ?? [0.12, 0.25];
     const spread = o.spread ?? 1;
+    const S = this.spawnScratch;
     for (let k = 0; k < count; k++) {
-      if (pool.n >= pool.cap) break;
-      const i = pool.n++ * STRIDE;
-      const f = pool.f;
       randomUnit(_v);
       if (o.flat) _v.y = Math.abs(_v.y) * 0.15;
       if (o.dir) {
@@ -356,38 +538,53 @@ export class VFX {
       const r = o.radius ? Math.random() * o.radius : 0;
       if (o.flat && o.radius) {
         const a = Math.random() * TAU;
-        f[i + F.px] = pos.x + Math.cos(a) * r;
-        f[i + F.py] = pos.y;
-        f[i + F.pz] = pos.z + Math.sin(a) * r;
+        S.px = pos.x + Math.cos(a) * r;
+        S.py = pos.y;
+        S.pz = pos.z + Math.sin(a) * r;
       } else {
-        f[i + F.px] = pos.x + _v.x * r;
-        f[i + F.py] = pos.y + _v.y * r;
-        f[i + F.pz] = pos.z + _v.z * r;
+        S.px = pos.x + _v.x * r;
+        S.py = pos.y + _v.y * r;
+        S.pz = pos.z + _v.z * r;
       }
-      const s = rand(sp0, sp1);
-      f[i + F.vx] = _v.x * s;
-      f[i + F.vy] = _v.y * s + (o.up ?? 0);
-      f[i + F.vz] = _v.z * s;
-      const life = rand(l0, l1);
-      f[i + F.life] = life;
-      f[i + F.max] = life;
+      const sp = rand(sp0, sp1);
+      S.vx = _v.x * sp;
+      S.vy = _v.y * sp + (o.up ?? 0);
+      S.vz = _v.z * sp;
+      S.life = rand(l0, l1);
       const size = rand(z0, z1);
-      f[i + F.s0] = size;
-      f[i + F.s1] = size * (o.sizeEnd ?? 0);
+      S.s0 = size;
+      S.s1 = size * (o.sizeEnd ?? 0);
       const mix = o.color2 !== undefined && !additive ? Math.random() : 0;
-      f[i + F.r0] = c0.r + (c1.r - c0.r) * mix;
-      f[i + F.g0] = c0.g + (c1.g - c0.g) * mix;
-      f[i + F.b0] = c0.b + (c1.b - c0.b) * mix;
-      f[i + F.r1] = additive ? c1.r : f[i + F.r0];
-      f[i + F.g1] = additive ? c1.g : f[i + F.g0];
-      f[i + F.b1] = additive ? c1.b : f[i + F.b0];
-      f[i + F.grav] = o.gravity ?? 0;
-      f[i + F.drag] = o.drag ?? 1.5;
-      f[i + F.rx] = Math.random() * TAU;
-      f[i + F.ry] = Math.random() * TAU;
-      f[i + F.spin] = (o.spin ?? 6) * (Math.random() - 0.5) * 2;
-      f[i + F.stretch] = o.stretch ?? 1;
+      S.r0 = c0.r + (c1.r - c0.r) * mix;
+      S.g0 = c0.g + (c1.g - c0.g) * mix;
+      S.b0 = c0.b + (c1.b - c0.b) * mix;
+      S.r1 = additive ? c1.r : S.r0;
+      S.g1 = additive ? c1.g : S.g0;
+      S.b1 = additive ? c1.b : S.b0;
+      S.gravity = o.gravity ?? 0;
+      S.drag = o.drag ?? 1.5;
+      S.rx = Math.random() * TAU;
+      S.ry = Math.random() * TAU;
+      S.spin = (o.spin ?? 6) * (Math.random() - 0.5) * 2;
+      S.stretch = o.stretch ?? 1;
+      if (o.orbit) {
+        S.ox = o.orbit.center.x;
+        S.oz = o.orbit.center.z;
+        S.ow = o.orbit.angular * (0.8 + Math.random() * 0.4);
+        S.orr = o.orbit.radial;
+      } else {
+        S.ow = 0;
+        S.orr = 0;
+      }
+      pool.spawn(this.clock, S);
     }
+  }
+
+  /** Live particle count across every pool (diagnostics / perf tests). */
+  particleCount(): number {
+    let n = 0;
+    for (const p of this.pools.values()) n += p.aliveCount(this.clock);
+    return n;
   }
 
   /** Expanding ground (or oriented) ring. */
@@ -508,7 +705,40 @@ export class VFX {
 
   // ---------------------------------------------------------------------
   update(dt: number): void {
-    for (const pool of this.pools.values()) this.updatePool(pool, dt);
+    this.clock += dt;
+    for (const pool of this.pools.values()) pool.update(this.clock);
+    for (const sh of this.shields) {
+      if (!sh.active) continue;
+      sh.t += dt;
+      const k = sh.t / sh.life;
+      if (k >= 1) {
+        sh.active = false;
+        sh.mesh.visible = false;
+        continue;
+      }
+      sh.u.uK.value = k;
+    }
+    for (const v of this.vortices) {
+      if (!v.active) continue;
+      v.t += dt;
+      const k = v.t / v.life;
+      if (k >= 1) {
+        v.active = false;
+        v.mesh.visible = false;
+        continue;
+      }
+      v.u.uTime.value = v.t;
+      v.u.uFade.value = Math.min(1, v.t * 6) * Math.min(1, (1 - k) * 4);
+      v.mesh.rotation.y += dt * 4 * v.u.uSpin.value;
+      // Keep feeding particles that spiral inward and up.
+      if (Math.random() < dt * 40) {
+        const a = Math.random() * TAU;
+        const h = Math.random() * v.height * 0.9;
+        const r = v.radius * (0.8 + 0.4 * (h / v.height));
+        _v3.set(v.center.x + Math.cos(a) * r, v.center.y + h, v.center.z + Math.sin(a) * r);
+        this.burst(_v3, { count: 2, color: 0xffffff, color2: v.color, speed: [0, 0.4], up: 1.2, life: [0.5, 0.9], size: [0.05, 0.1], shape: 'spark', stretch: 2.5, orbit: { center: v.center, angular: 5.5 * v.u.uSpin.value, radial: -v.radius * 0.9 } });
+      }
+    }
     for (let i = this.ripples.length - 1; i >= 0; i--) {
       const r = this.ripples[i];
       r.t += dt;
@@ -587,69 +817,8 @@ export class VFX {
     for (const t of this.trails) t.trail.update(dt, t.head(), camPos);
   }
 
-  private updatePool(pool: Pool, dt: number): void {
-    const f = pool.f;
-    const mesh = pool.mesh;
-    let i = 0;
-    while (i < pool.n) {
-      const o = i * STRIDE;
-      f[o + F.life] -= dt;
-      if (f[o + F.life] <= 0) {
-        // swap-remove
-        const last = (pool.n - 1) * STRIDE;
-        if (last !== o) f.copyWithin(o, last, last + STRIDE);
-        pool.n--;
-        continue;
-      }
-      const drag = Math.exp(-f[o + F.drag] * dt);
-      f[o + F.vx] *= drag;
-      f[o + F.vz] *= drag;
-      f[o + F.vy] = f[o + F.vy] * drag - f[o + F.grav] * dt;
-      f[o + F.px] += f[o + F.vx] * dt;
-      f[o + F.py] += f[o + F.vy] * dt;
-      f[o + F.pz] += f[o + F.vz] * dt;
-      if (!pool.additive && f[o + F.py] < 0.05 && f[o + F.grav] > 0 && f[o + F.py] > -1) {
-        f[o + F.py] = 0.05;
-        f[o + F.vy] *= -0.3;
-        f[o + F.vx] *= 0.7;
-        f[o + F.vz] *= 0.7;
-      }
-      const k = 1 - f[o + F.life] / f[o + F.max]; // 0 -> 1
-      const size = f[o + F.s0] + (f[o + F.s1] - f[o + F.s0]) * k;
-      _v.set(f[o + F.px], f[o + F.py], f[o + F.pz]);
-      if (pool.shape === 'spark') {
-        _v2.set(f[o + F.vx], f[o + F.vy], f[o + F.vz]);
-        const sp = _v2.length();
-        if (sp > 1e-3) _q.setFromUnitVectors(Z, _v2.multiplyScalar(1 / sp));
-        const st = f[o + F.stretch] * clamp(sp / 8, 0.4, 2.2);
-        _s.set(size, size, size * st);
-      } else {
-        f[o + F.rx] += f[o + F.spin] * dt;
-        _e.set(f[o + F.rx], f[o + F.ry] + f[o + F.rx] * 0.5, 0);
-        _q.setFromEuler(_e);
-        _s.set(size, size, size);
-      }
-      _m.compose(_v, _q, _s);
-      mesh.setMatrixAt(i, _m);
-      if (pool.additive) {
-        const a = Math.pow(1 - k, 0.7) * 1.25 * GLOW;
-        _c.setRGB(
-          (f[o + F.r0] + (f[o + F.r1] - f[o + F.r0]) * k) * a,
-          (f[o + F.g0] + (f[o + F.g1] - f[o + F.g0]) * k) * a,
-          (f[o + F.b0] + (f[o + F.b1] - f[o + F.b0]) * k) * a,
-        );
-      } else {
-        _c.setRGB(f[o + F.r0], f[o + F.g0], f[o + F.b0]);
-      }
-      mesh.setColorAt(i, _c);
-      i++;
-    }
-    mesh.count = pool.n;
-    mesh.instanceMatrix.needsUpdate = true;
-    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-  }
-
   dispose(): void {
+    for (const p of this.pools.values()) p.dispose();
     this.group.traverse((o) => {
       const m = o as THREE.Mesh;
       if (m.geometry) m.geometry.dispose();
@@ -720,6 +889,38 @@ export function impactFx(vfx: VFX, pos: THREE.Vector3, element: ElementId | 'non
       break;
     case 'force':
       vfx.shockwave(pos, 0xfff4c8, heavy ? 3.2 : 1.8, 0.25, { normal: dir, r0: 0.3 });
+      break;
+  }
+}
+
+/** Small element-flavored particles shed from a moving trail head. */
+export function elementTrailFx(vfx: VFX, at: THREE.Vector3, element: ElementId | 'none', vel: THREE.Vector3): void {
+  const c = ELEMENT_COLORS[element];
+  const back = _v3.copy(vel).multiplyScalar(-0.15);
+  switch (element) {
+    case 'fire':
+      vfx.burst(at, { count: 2, color: 0xffd04a, color2: 0xff3a00, speed: [0.5, 2], up: 2.5, life: [0.25, 0.5], size: [0.1, 0.2], sizeEnd: 0.05, shape: 'puff', drag: 2, dir: back, spread: 0.6 });
+      break;
+    case 'water':
+      vfx.burst(at, { count: 2, color: 0xbff6ff, color2: 0x3ac0e0, speed: [1, 3], up: 2, gravity: 16, life: [0.3, 0.5], size: [0.06, 0.12], shape: 'puff', additive: false });
+      break;
+    case 'lightning':
+      vfx.burst(at, { count: 2, color: 0xffffff, color2: 0xffe02a, speed: [3, 7], life: [0.06, 0.14], size: [0.03, 0.06], shape: 'spark', stretch: 3, drag: 6 });
+      break;
+    case 'frost':
+      vfx.burst(at, { count: 1, color: 0xeaf8ff, color2: 0x7cc8ff, speed: [0.5, 2], gravity: 5, life: [0.4, 0.7], size: [0.06, 0.12], shape: 'tetra', additive: false, spin: 10 });
+      break;
+    case 'nature':
+      vfx.burst(at, { count: 1, color: 0x7ad65a, color2: 0x3a9a3a, speed: [0.5, 1.5], up: 0.5, gravity: 2.5, drag: 2, life: [0.6, 1], size: [0.06, 0.1], shape: 'tetra', additive: false, spin: 9 });
+      break;
+    case 'shadow':
+      vfx.burst(at, { count: 1, color: 0x2a1450, color2: 0x140a26, speed: [0.3, 1], life: [0.4, 0.7], size: [0.18, 0.3], sizeEnd: 0.05, shape: 'puff', additive: false, drag: 3 });
+      break;
+    case 'earth':
+      vfx.burst(at, { count: 1, color: 0x9a8a78, color2: 0x6a5a48, speed: [1, 2.5], gravity: 18, life: [0.4, 0.7], size: [0.08, 0.14], shape: 'cube', additive: false });
+      break;
+    default:
+      vfx.burst(at, { count: 2, color: c.light, color2: c.main, speed: [0.5, 2], life: [0.15, 0.3], size: [0.05, 0.1], shape: 'spark', stretch: 2, dir: back, spread: 0.7 });
       break;
   }
 }

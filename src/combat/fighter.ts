@@ -3,7 +3,7 @@ import { RAPIER, GROUP, groups, SOLID_QUERY } from '../world/physics';
 import { GLOBAL as G } from '../config/characters';
 import { BODY_HALF_HEIGHT, type Rig } from '../render/rig';
 import { AnimController, CLIP_DUR, type AnimInput, type AnimName, type ClipName } from '../render/anims';
-import { Trail, ELEMENT_COLORS } from '../render/vfx';
+import { Trail, ELEMENT_COLORS, elementTrailFx } from '../render/vfx';
 import { clamp, forwardFromYaw, rand, turnToward, wrapAngle, yawOf, dampAngle } from '../core/math';
 import type { CharacterDef } from '../characters/types';
 import type { ActiveMove, MoveDef, StatusId } from './types';
@@ -91,7 +91,7 @@ export class Fighter {
   readonly visual = new THREE.Group();
   readonly rig: Rig;
   readonly anim: AnimController;
-  readonly trails: { handL: Trail; handR: Trail; footR: Trail };
+  readonly trails: { handL: Trail; handR: Trail; footR: Trail; body: Trail };
   readonly pos = new THREE.Vector3();
   readonly vel = new THREE.Vector3();
   facing = 0;
@@ -216,15 +216,21 @@ export class Fighter {
     match.scene.add(this.visual);
     this.anim = new AnimController(this.rig);
     const ec = ELEMENT_COLORS[def.element];
+    // Elemental trails: bright head fading to the element's deep color.
     this.trails = {
-      handL: new Trail(ec.light, 0.16),
-      handR: new Trail(ec.light, 0.16),
-      footR: new Trail(ec.light, 0.18),
+      handL: new Trail(ec.light, 0.16, 14, ec.main),
+      handR: new Trail(ec.light, 0.16, 14, ec.main),
+      footR: new Trail(ec.light, 0.18, 14, ec.main),
+      body: new Trail(ec.light, 0.24, 16, ec.dark),
     };
-    const hp = (j: 'handL' | 'handR' | 'footR') => () => this.rig.worldPos(j, _v2).clone();
+    this.trails.body.intensity = 0.55;
+    const tp = new THREE.Vector3();
+    const hp = (j: 'handL' | 'handR' | 'footR') => () => this.rig.worldPos(j, tp);
     match.vfx.addTrail(this.trails.handL, hp('handL'));
     match.vfx.addTrail(this.trails.handR, hp('handR'));
     match.vfx.addTrail(this.trails.footR, hp('footR'));
+    const bp = new THREE.Vector3();
+    match.vfx.addTrail(this.trails.body, () => bp.copy(this.pos).setY(this.pos.y + 0.15));
     this.facing = yawOf(-spawn.x, -spawn.z);
   }
 
@@ -1546,6 +1552,15 @@ export class Fighter {
       else if (ct >= CLIP_DUR[this.clip.name]) this.clip = null;
     }
     const frozenAnim = this.hitstop > 0 && this.state !== 'dead';
+    // Elemental streak behind dashes, lunging attacks and hard launches.
+    const spd = this.vel.length();
+    const fast = (this.state === 'dash' && this.dashKind !== 'slide') || (this.state === 'move' && !!this.move?.lunge && spd > 12) || (this.state === 'ragdoll' && spd > 17);
+    this.trails.body.emitting = fast && this.alive && !this.hidden && this.cloak <= 0;
+    if (!frozenAnim && dt > 0) {
+      for (const t of [this.trails.handL, this.trails.handR, this.trails.footR, this.trails.body]) {
+        if (t.emitting && Math.random() < dt * (t === this.trails.body ? 26 : 14)) elementTrailFx(this.match.vfx, t.head, this.def.element, this.vel);
+      }
+    }
     if (!frozenAnim) {
       const m = this.move;
       const ai: AnimInput = {
