@@ -179,7 +179,7 @@ const cathedral: MoveDef = {
   onStart(f) { f.match.audio.play('ultimate', { pos: f.pos }); f.match.hud.ultimateBanner(f, S.skills.cathedral.name); },
   onActive(f, m) {
     if (m.data.pulses === undefined) m.data.pulses = 0;
-    const pulse = Math.floor(m.t / 4);
+    const pulse = Math.floor(Math.max(0, m.t - m.startup) * 60 / 4);
     if (pulse === m.data.pulses) return; m.data.pulses = pulse;
     f.match.vfx.shockwave(f.chest(), 0x68f6ff, 3 + pulse * 1.4, 0.25);
     radialHit(f, f.pos, 3 + pulse * 1.2, spec(f, { name: S.skills.cathedral.name, type: 'SLAM', damage: 18 / 4, knockback: 12 + pulse * 2, lift: pulse === 3 ? 12 : 2, heavy: true, guardBreak: pulse === 3, noMeter: true }), { hitSet: m.hitSet });
@@ -201,7 +201,7 @@ const facetGuard: MoveDef = {
   startup: 3, active: 26, endlag: 10, cooldown: 10, damage: 6, moveMult: 0,
   counter: { beats: ['STRIKE', 'RUSH', 'LAUNCHER', 'FLURRY', 'SLAM', 'COUNTER', 'BEAM'] },
   armor: true,
-  onStart(f) { f.armorTimer = 1.1; f.match.vfx.blastSphere(f.chest(), 0x77fff0, 1.2, 0.2); },
+  onStart(f) { f.armorTimer = 0.5; f.match.vfx.blastSphere(f.chest(), 0x77fff0, 1.2, 0.2); },
   onCounter(f, attacker) {
     const p = attacker.chest();
     f.match.vfx.burst(p, { count: 26, color: 0xb4fff7, color2: 0x4b8cff, speed: [3, 9], life: [0.2, 0.5], size: [0.07, 0.18], shape: 'tetra' });
@@ -269,7 +269,7 @@ const downforce: MoveDef = {
   startup: 12, active: 8, endlag: 18, cooldown: 13, damage: 12, canAir: true, moveMult: 0,
   onStart(f, m) { m.data.startedY = f.pos.y; m.lunge = new THREE.Vector3(0, 15, 0); m.keepVy = false; },
   onActiveStart(f, m) { m.lunge = new THREE.Vector3(0, -24, 0); m.keepVy = false; },
-  onActive(f, m) { if (!f.grounded) return; radialHit(f, f.pos, 3.5, spec(f, { name: Z.skills.downforce.name, type: 'SLAM', damage: 12, knockback: 7, lift: -8, spike: true, ragdoll: true, heavy: true, status: 'rooted', statusTime: 1 }), { hitSet: m.hitSet }); },
+  onActive(f, m) { if (m.data.done || (!f.grounded && m.t < m.startup + m.active - 1 / 60)) return; m.data.done = true; const impact = f.pos.clone().setY(0); f.match.vfx.shockwave(impact, 0xd49aff, 3.5, 0.28); radialHit(f, impact, 3.5, spec(f, { name: Z.skills.downforce.name, type: 'SLAM', damage: 12, knockback: 7, lift: -8, spike: true, ragdoll: true, heavy: true, status: 'rooted', statusTime: 1 }), { hitSet: m.hitSet }); },
 };
 const singularity: MoveDef = {
   id: 'singularity', name: Z.skills.singularity.name, desc: Z.skills.singularity.desc, type: 'SLAM', anim: 'flipKick',
