@@ -1238,7 +1238,7 @@ export class Fighter {
   /** Attack / ability inputs. Returns true when something started. */
   private tryActions(): boolean {
     const p = this.intent.press;
-    if (p.awaken > 0) {
+    if (p.awaken > 0 && !this.hasStatus('silenced')) {
       this.consume('awaken');
       if (!this.awakened && this.meter >= 100) {
         this.startMove(AWAKEN_MOVE, null);
@@ -1276,7 +1276,7 @@ export class Fighter {
     }
     for (let i = 0; i < 4; i++) {
       const key = `skill${i + 1}` as PressAction;
-      if (p[key] > 0) {
+      if (p[key] > 0 && !this.hasStatus('silenced')) {
         const def = this.def.skills[i];
         const slot = `skill${i + 1}`;
         const airOk = this.grounded || def.canAir || (this.awakened && !!this.def.awakening.hover);
