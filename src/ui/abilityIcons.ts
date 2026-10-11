@@ -875,6 +875,254 @@ const ICONS: Record<CharId, Partial<Record<IconSlot, Draw>>> = {
       P.burst(0, 0, 0.22, 0.5, 8, W, Math.PI / 8);
     },
   },
+  kaelen: {
+    skill1: (P) => {
+      // Phase Blink: a ghost left behind, three Flux charges above
+      person(P, -0.5, 0.25, 0.55, '#5a3a7a');
+      person(P, 0.5, 0.25, 0.55, W);
+      P.speedLines(-0.1, 0.25, 0.3, 3, 0.22, Math.PI, P.accent);
+      for (let i = 0; i < 3; i++) P.ink([[-0.4 + i * 0.4, -0.95], [-0.28 + i * 0.4, -0.78], [-0.4 + i * 0.4, -0.61], [-0.52 + i * 0.4, -0.78]], P.accent, 0.08);
+    },
+    skill2: (P) => {
+      // Plasma Snare: two floating nodes linked by a fence beam
+      ground(P, 0.85);
+      const zig: Pt[] = [];
+      for (let i = 0; i <= 8; i++) zig.push([-0.55 + i * 0.1375, -0.05 + (i % 2 ? -0.12 : 0.12)]);
+      P.stroke(zig, P.accent, 0.08);
+      for (const x of [-0.6, 0.6]) {
+        P.ring(x, -0.05, 0.32, P.accent, 0.05);
+        P.circle(x, -0.05, 0.2, W, 0.1);
+        P.detail([[x, 0.25], [x, 0.65]], 0.04);
+      }
+    },
+    skill3: (P) => {
+      // Ion Lance: a bolt piercing straight through two figures
+      person(P, -0.15, 0.2, 0.45, '#5a3a7a');
+      person(P, 0.3, 0.2, 0.45, '#5a3a7a');
+      arrow(P, [-0.92, 0.0], [0.92, 0.0], P.accent, 0.14, 0.3);
+      P.stroke([[-0.92, 0.0], [0.6, 0.0]], W, 0.05);
+    },
+    skill4: (P) => {
+      // Flux Rupture: a node detonating, dragging everything inward
+      P.burst(0, 0, 0.28, 0.6, 10, P.accent);
+      P.circle(0, 0, 0.2, W, 0.08);
+      for (const a of [0.4, 1.95, 3.5, 5.05]) arrow(P, [Math.cos(a) * 1.0, Math.sin(a) * 1.0], [Math.cos(a) * 0.68, Math.sin(a) * 0.68], W, 0.07, 0.16);
+    },
+    ultimate: (P) => {
+      // Supercollider: two orbs converging on a pinned target
+      person(P, 0, 0.15, 0.55, W);
+      for (const s of [-1, 1]) {
+        P.circle(s * 0.78, -0.1, 0.2, P.accent, 0.1);
+        arrow(P, [s * 0.55, -0.1], [s * 0.25, -0.1], P.accent, 0.08, 0.16);
+      }
+      P.burst(0, -0.1, 0.1, 0.28, 8, '#ffffff');
+    },
+    awaken: (P) => {
+      // Overclock: charges spinning around a hot core
+      P.ring(0, 0, 0.78, P.accent, 0.08);
+      for (let i = 0; i < 3; i++) {
+        const a = (i / 3) * Math.PI * 2 - Math.PI / 2;
+        P.ink([[Math.cos(a) * 0.78, Math.sin(a) * 0.78 - 0.16], [Math.cos(a) * 0.78 + 0.12, Math.sin(a) * 0.78], [Math.cos(a) * 0.78, Math.sin(a) * 0.78 + 0.16], [Math.cos(a) * 0.78 - 0.12, Math.sin(a) * 0.78]], W, 0.08);
+      }
+      P.burst(0, 0, 0.2, 0.42, 6, P.accent);
+    },
+  },
+  sora: {
+    skill1: (P) => {
+      // Sonic Boom: a widening wall of sound shoving a figure away
+      for (const [r, c] of [[0.35, W], [0.62, P.accent], [0.9, W]] as [number, string][]) P.stroke(curve(-0.75, 0.1, r, -0.75, 0.75, 12), c, 0.1);
+      person(P, 0.62, 0.25, 0.42, '#2a5a6a');
+      arrow(P, [0.35, -0.65], [0.88, -0.65], W, 0.07, 0.16);
+    },
+    skill2: (P) => {
+      // Silence Shriek: a shout crossed out
+      const t = T(-0.2, 0, 1);
+      P.ink([t(-0.55, -0.2), t(-0.25, -0.2), t(0.15, -0.5), t(0.15, 0.5), t(-0.25, 0.2), t(-0.55, 0.2)], W);
+      for (const r of [0.35, 0.55]) P.stroke(curve(0.0, 0, r, -0.6, 0.6, 8), P.accent, 0.07);
+      P.ring(0, 0, 0.88, '#ff5a6a', 0.1);
+      P.stroke([[-0.62, 0.62], [0.62, -0.62]], '#ff5a6a', 0.1);
+    },
+    skill3: (P) => {
+      // Resonant Strike: a tuned palm cracking a shield
+      shield(P, 0.3, 0.05, 0.7, '#9fb8c8');
+      P.detail([[0.3, -0.55], [0.18, -0.1], [0.42, 0.15], [0.25, 0.6]], 0.08);
+      P.ink(rrect(T(-0.45, 0.05, 1, 0), -0.28, -0.3, 0.5, 0.6, 0.18), W);
+      for (const r of [0.5, 0.7]) P.stroke(curve(-0.15, 0.05, r, -0.6, 0.6, 8), P.accent, 0.06);
+    },
+    skill4: (P) => {
+      // Doppler Dash: a blur trailing delayed booms
+      person(P, 0.6, 0.15, 0.5);
+      const g = P.g;
+      g.setLineDash([0.12, 0.1]);
+      P.stroke([[-0.9, 0.15], [0.3, 0.15]], W, 0.05);
+      g.setLineDash([]);
+      for (const x of [-0.65, -0.2]) P.burst(x, 0.15, 0.1, 0.26, 7, P.accent);
+    },
+    ultimate: (P) => {
+      // Crescendo: four swelling pulses under a music note
+      ground(P, 0.82);
+      for (const r of [0.3, 0.5, 0.7, 0.9]) P.stroke(curve(0, 0.82, r, Math.PI, Math.PI * 2, 16), r === 0.9 ? W : P.accent, 0.07);
+      P.circle(-0.12, 0.25, 0.12, W, 0.08);
+      P.stroke([[-0.02, 0.25], [-0.02, -0.25], [0.2, -0.15]], W, 0.07);
+    },
+    awaken: (P) => {
+      // Fortissimo: a double note inside a beat ring
+      P.ring(0, 0, 0.82, P.accent, 0.08);
+      P.circle(-0.28, 0.32, 0.15, W, 0.08);
+      P.circle(0.22, 0.22, 0.15, W, 0.08);
+      P.stroke([[-0.15, 0.32], [-0.15, -0.38], [0.35, -0.48], [0.35, 0.22]], W, 0.08);
+    },
+  },
+  magnus: {
+    skill1: (P) => {
+      // Prism Aegis: a hex shell bouncing a projectile back
+      const hex: Pt[] = [];
+      for (let i = 0; i < 6; i++) hex.push([Math.cos((i / 6) * Math.PI * 2) * 0.6 - 0.2, Math.sin((i / 6) * Math.PI * 2) * 0.6]);
+      P.ink(hex, P.accent + 'aa');
+      P.detail([[-0.5, -0.5], [0.1, 0.5]], 0.04);
+      P.circle(0.75, -0.55, 0.12, W, 0.07);
+      arrow(P, [0.45, -0.2], [0.85, -0.5], W, 0.07, 0.16);
+      arrow(P, [0.85, 0.5], [0.45, 0.2], W, 0.07, 0.16);
+    },
+    skill2: (P) => {
+      // Quartz Catapult: a crystal lobbed in an arc
+      ground(P, 0.82);
+      const g = P.g;
+      g.setLineDash([0.1, 0.08]);
+      P.stroke(curve(0, 0.82, 0.78, Math.PI * 1.05, Math.PI * 1.95, 14), W, 0.05);
+      g.setLineDash([]);
+      P.ink([[0.05, -0.62], [0.25, -0.35], [0.05, -0.08], [-0.15, -0.35]], P.accent);
+      P.burst(0.72, 0.82, 0.1, 0.3, 7, P.accent);
+    },
+    skill3: (P) => {
+      // Mirror Shards: crystal armor blasting outward
+      for (let i = 0; i < 8; i++) shard(P, Math.cos((i / 8) * Math.PI * 2) * 0.62, Math.sin((i / 8) * Math.PI * 2) * 0.62, 0.26, (i / 8) * Math.PI * 2, i % 2 ? W : P.accent);
+      P.ink([[0, -0.3], [0.24, 0], [0, 0.3], [-0.24, 0]], W);
+    },
+    skill4: (P) => {
+      // Crystal Lance: a spear piercing an armor plate
+      P.ink(rrect(T(0.45, 0, 1), -0.12, -0.6, 0.24, 1.2, 0.06), '#9a8aa8');
+      P.detail([[0.4, -0.2], [0.5, 0.1]], 0.05);
+      shard(P, 0.0, 0, 0.9, 0, P.accent);
+    },
+    ultimate: (P) => {
+      // Titanform: towering over a normal-sized fighter
+      ground(P, 0.88);
+      person(P, -0.18, 0.12, 1.15, P.accent);
+      person(P, 0.62, 0.62, 0.38, W);
+      arrow(P, [0.62, -0.1], [0.62, -0.75], W, 0.07, 0.16);
+    },
+    awaken: (P) => {
+      // Geode Heart: a gem in a ring
+      P.ring(0, 0, 0.82, P.accent, 0.08);
+      P.ink([[0, -0.55], [0.42, -0.1], [0, 0.55], [-0.42, -0.1]], W);
+      P.detail([[-0.42, -0.1], [0.42, -0.1]], 0.05);
+      P.detail([[0, -0.55], [0, 0.55]], 0.04);
+    },
+  },
+  zephyrine: {
+    skill1: (P) => {
+      // Gravity Well: a vortex dragging things inward
+      swirl(P, 0, 0, 0.62, 1.8, P.accent);
+      P.circle(0, 0, 0.13, '#120d20', 0.08);
+      for (const a of [0.8, 2.9, 4.9]) arrow(P, [Math.cos(a) * 1.0, Math.sin(a) * 1.0], [Math.cos(a) * 0.74, Math.sin(a) * 0.74], W, 0.07, 0.15);
+    },
+    skill2: (P) => {
+      // Void Dive: up into the sky, then a dive bomb
+      ground(P, 0.86);
+      arrow(P, [-0.6, 0.7], [-0.6, -0.65], W, 0.08, 0.18);
+      P.stroke(curve(-0.05, -0.55, 0.55, Math.PI, Math.PI * 1.5, 10).reverse(), P.accent, 0.08);
+      arrow(P, [0.5, -0.55], [0.55, 0.65], P.accent, 0.1, 0.22);
+      P.burst(0.55, 0.86, 0.1, 0.3, 7, P.accent);
+    },
+    skill3: (P) => {
+      // Gravity Crush: a weight slamming a flyer into the floor
+      ground(P, 0.86);
+      P.ink(rrect(T(0, -0.6, 1), -0.32, -0.25, 0.64, 0.4, 0.08), '#3a2a5a');
+      P.detail([[-0.15, -0.6], [0.15, -0.6]], 0.06);
+      person(P, 0, 0.35, 0.42, W);
+      for (const x of [-0.6, 0.6]) arrow(P, [x, -0.5], [x, 0.6], P.accent, 0.08, 0.18);
+    },
+    skill4: (P) => {
+      // Rift Recall: a portal with a return arrow
+      const ring = new Path2D();
+      ring.ellipse(-0.45, 0.2, 0.22, 0.55, 0, 0, Math.PI * 2);
+      P.ink(ring, '#120d20');
+      P.g.lineWidth = 0.06;
+      P.g.strokeStyle = P.accent;
+      P.g.stroke(ring);
+      const back = curve(0.15, 0.0, 0.55, -Math.PI * 0.1, -Math.PI * 0.95, 12);
+      P.stroke(back, W, 0.08);
+      arrow(P, back[back.length - 2], back[back.length - 1], W, 0.08, 0.18);
+      person(P, 0.62, 0.35, 0.4, W);
+    },
+    ultimate: (P) => {
+      // Collapse: a singularity swallowing everyone around it
+      swirl(P, 0, 0, 0.9, 1.2, P.accent);
+      P.circle(0, 0, 0.32, '#0a0612', 0.12);
+      for (const a of [0.3, 2.4, 4.4]) person(P, Math.cos(a) * 0.72, Math.sin(a) * 0.72 + 0.1, 0.24, W);
+    },
+    awaken: (P) => {
+      // Event Horizon: a dark sun ringed with orbiting shards
+      P.ring(0, 0, 0.84, P.accent, 0.07);
+      P.circle(0, 0, 0.45, '#120d20', 0.12);
+      P.ring(0, 0, 0.45, W, 0.04, 0.2, 2.2);
+      for (let i = 0; i < 4; i++) P.circle(Math.cos(i * 1.57 + 0.4) * 0.84, Math.sin(i * 1.57 + 0.4) * 0.84, 0.08, W, 0.05);
+    },
+  },
+  mateo: {
+    skill1: (P) => {
+      // Rainbow Dash: a fist riding a rainbow
+      ['#ff4a4a', '#ff9a2a', '#ffe14a', '#5ae05a', '#4ab0ff', '#8a5aff'].forEach((c, i) => P.stroke([[-0.95, -0.35 + i * 0.13], [0.0, -0.35 + i * 0.13]], c, 0.09));
+      fist(P, 0.35, 0, 0.58);
+    },
+    skill2: (P) => {
+      // Prism Cannon: white light in, seven colours out
+      P.stroke([[-0.95, 0.05], [-0.35, 0.05]], W, 0.1);
+      ['#ff4a4a', '#ff9a2a', '#ffe14a', '#5ae05a', '#4ab0ff', '#8a5aff', '#ff7ab0'].forEach((c, i) => P.stroke([[0.15, 0.05], [0.95, -0.6 + i * 0.2]], c, 0.07));
+      P.ink([[-0.15, -0.55], [0.3, 0.45], [-0.6, 0.45]], '#e8f4ff');
+    },
+    skill3: (P) => {
+      // Element Shift: the six-colour wheel turning
+      ['#ff4a4a', '#4ab0ff', '#ffe14a', '#bff0ff', '#5ae05a', '#8a5aff'].forEach((c, i) => {
+        const a0 = (i / 6) * Math.PI * 2;
+        const a1 = ((i + 1) / 6) * Math.PI * 2;
+        const p = new Path2D();
+        p.moveTo(0, 0);
+        p.arc(0, 0, 0.62, a0, a1);
+        p.closePath();
+        P.ink(p, c, 0.08);
+      });
+      const r = curve(0, 0, 0.88, -0.4, 1.2, 10);
+      P.stroke(r, W, 0.07);
+      arrow(P, r[r.length - 2], r[r.length - 1], W, 0.07, 0.16);
+    },
+    skill4: (P) => {
+      // Spud Meteor: a golden potato bouncing through
+      ground(P, 0.86);
+      const g = P.g;
+      g.setLineDash([0.08, 0.08]);
+      P.stroke(curve(0.35, 0.86, 0.45, Math.PI, Math.PI * 2, 10), W, 0.05);
+      g.setLineDash([]);
+      const pot = new Path2D();
+      pot.ellipse(-0.3, -0.15, 0.48, 0.34, -0.5, 0, Math.PI * 2);
+      P.ink(pot, '#e0b040');
+      for (const [x, y] of [[-0.45, -0.25], [-0.2, 0.0], [-0.1, -0.3]] as Pt[]) P.circle(x, y, 0.045, '#8a6020', 0.03);
+      P.speedLines(-0.55, -0.55, 0.3, 3, 0.18, -Math.PI * 0.72, P.accent);
+    },
+    ultimate: (P) => {
+      // Infinite Spectrum: every colour around one white beam
+      ['#ff4a4a', '#ff9a2a', '#ffe14a', '#5ae05a', '#4ab0ff', '#8a5aff'].forEach((c, i) => {
+        const a = (i / 6) * Math.PI * 2;
+        P.ink([[Math.cos(a - 0.2) * 0.4, Math.sin(a - 0.2) * 0.4], [Math.cos(a) * 0.95, Math.sin(a) * 0.95], [Math.cos(a + 0.2) * 0.4, Math.sin(a + 0.2) * 0.4]], c, 0.08);
+      });
+      P.circle(0, 0, 0.32, W, 0.1);
+    },
+    awaken: (P) => {
+      // Full Spectrum: rainbow rings
+      ['#8a5aff', '#4ab0ff', '#5ae05a', '#ffe14a', '#ff9a2a', '#ff4a4a'].forEach((c, i) => P.ring(0, 0, 0.3 + i * 0.11, c, 0.07));
+    },
+  },
 };
 
 // ---------------------------------------------------------------------------

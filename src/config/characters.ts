@@ -371,6 +371,120 @@ export const CHARACTERS = {
     awakening: { name: 'Unbound', desc: 'Super armor, 40% damage reduction, 50% more speed, every punch sends out a shockwave, and abilities hit harder. Press again for Worldbreaker.', speedMult: 1.5, damageTakenMult: 0.6, shockRadius: 4, shockDamage: 4 },
     ultimate: { name: 'Worldbreaker', type: 'RUSH', desc: 'Charge a single punch, then rocket into the target and split the arena with the impact.', damage: 38, cooldown: 0, startup: 36, active: 14, endlag: 30, speed: 46, length: 34, width: 4.5, knockback: 60, lift: 20 },
   },
+  // --------------------------------------------------------------------------
+  kaelen: {
+    stats: { walkSpeed: 9.0, jump: 13, weight: 0.88, airControl: 1.25, dashCooldown: 1.05, maxHealth: 92 },
+    m1: {
+      damage: [2.6, 2.6, 3, 4.8],
+      startup: [3, 3, 4, 6],
+      active: [3, 3, 3, 4],
+      endlag: [7, 7, 8, 16],
+      anims: ['jabL', 'jabR', 'kick', 'spinKick'],
+      launchKnockback: 14,
+      launchLift: 10,
+    },
+    skills: {
+      phaseBlink: { name: 'Phase Blink', type: 'RUSH', desc: 'Teleport 6 m in the direction you are moving, Ionizing anyone you pass through. Spends one Flux charge (hits restore Flux).', damage: 0, cooldown: 0.4, startup: 2, active: 3, endlag: 8, distance: 6, ionTime: 5 },
+      plasmaSnare: { name: 'Plasma Snare', type: 'PROJECTILE', desc: 'Drop a floating plasma node ahead (two at most). It pops on any enemy who comes close, and two nodes link with a burning fence beam. Nodes fizzle after 3.5 s.', damage: 6, cooldown: 3.5, startup: 6, active: 2, endlag: 10, place: 4, life: 3.5, trigger: 1.6, fenceDamage: 3, fenceTick: 0.35, ionTime: 5 },
+      ionLance: { name: 'Ion Lance', type: 'RUSH', desc: 'Become a bolt of plasma and pierce straight through everyone on an 8 m line, ending up behind them.', damage: 8, cooldown: 9, startup: 6, active: 6, endlag: 14, length: 8, width: 1.2, knockback: 8, lift: 6 },
+      fluxRupture: { name: 'Flux Rupture', type: 'SLAM', desc: 'Detonate every Plasma Snare node at once: each blast drags nearby enemies in and launches them. With no nodes out, Kaelen ruptures around himself.', damage: 9, cooldown: 10, startup: 5, active: 4, endlag: 16, radius: 4, pull: 8, selfRadius: 3, selfDamage: 6, lift: 14 },
+    },
+    awakening: { name: 'Overclock', desc: 'Flux recharges three times faster, nodes last longer, and abilities hit harder. Press again for Supercollider.' },
+    ultimate: { name: 'Supercollider', type: 'PROJECTILE', desc: 'Pin the target in a plasma field and fire two orbs at them from opposite sides; they collide in a blinding detonation.', damage: 26, cooldown: 0, startup: 14, active: 36, endlag: 22, range: 18, knockback: 14, lift: 18 },
+  },
+  // --------------------------------------------------------------------------
+  sora: {
+    stats: { walkSpeed: 8.0, jump: 12.4, weight: 0.96, airControl: 1.05, dashCooldown: 1.25 },
+    m1: {
+      damage: [2.8, 2.8, 3.1, 5],
+      startup: [4, 4, 5, 7],
+      active: [3, 3, 3, 4],
+      endlag: [8, 8, 9, 17],
+      anims: ['palm', 'jabR', 'backfist', 'cartwheelKick'],
+      launchKnockback: 17,
+      launchLift: 8,
+    },
+    skills: {
+      sonicBoom: { name: 'Sonic Boom', type: 'PROJECTILE', desc: 'Clap out a travelling wall of sound that widens as it flies and shoves everyone it hits far back.', damage: 6, cooldown: 7, startup: 7, active: 3, endlag: 12, speed: 18, life: 0.75, radius: 0.9, grow: 2.6, knockback: 24, lift: 4 },
+      silenceShriek: { name: 'Silence Shriek', type: 'BEAM', desc: 'A piercing shriek that Silences everyone within 4.5 m: no abilities and no Awakening for a moment.', damage: 3, cooldown: 12, startup: 8, active: 4, endlag: 14, radius: 4.5, silenceTime: 2.5 },
+      resonantStrike: { name: 'Resonant Strike', type: 'STRIKE', desc: 'A palm tuned to the target’s frequency: it shatters blocks outright and strips super armor.', damage: 9, cooldown: 9, startup: 9, active: 4, endlag: 16, range: 2.5, knockback: 12, lift: 6 },
+      dopplerDash: { name: 'Doppler Dash', type: 'RUSH', desc: 'Break the sound barrier and dash through enemies. Half a second later a delayed boom detonates along the whole path.', damage: 8, cooldown: 10, startup: 4, active: 14, endlag: 10, speed: 30, delay: 0.5, width: 1.8, lift: 13 },
+    },
+    awakening: { name: 'Fortissimo', desc: 'Every action lands on the beat and abilities hit harder. Press again for Crescendo.' },
+    ultimate: { name: 'Crescendo', type: 'BEAM', desc: 'Four ever-louder pulses of sound swell into a dome around Sora; each one Silences, the last launches everyone inside.', damage: 6, cooldown: 0, startup: 18, active: 48, endlag: 20, radius: 8, pulses: 4, finalDamage: 12, lift: 15 },
+  },
+  // --------------------------------------------------------------------------
+  magnus: {
+    stats: { walkSpeed: 6.4, jump: 10.6, weight: 1.6, airControl: 0.7, dashCooldown: 1.6, maxHealth: 130 },
+    m1: {
+      damage: [3.8, 3.8, 4.4, 7],
+      startup: [6, 6, 7, 10],
+      active: [3, 3, 4, 5],
+      endlag: [10, 10, 11, 22],
+      anims: ['hook', 'jabR', 'hammerFist', 'heavyPunch'],
+      launchKnockback: 18,
+      launchLift: 9,
+      heavy: true,
+    },
+    skills: {
+      prismAegis: { name: 'Prism Aegis', type: 'SHIELD', desc: 'Encase yourself in a crystal shell for 1 s: projectiles and beams are reflected back at their owner, and Integrity soaks every blow.', damage: 0, cooldown: 11, startup: 3, active: 60, endlag: 14 },
+      quartzCatapult: { name: 'Quartz Catapult', type: 'PROJECTILE', desc: 'Hurl a crystal boulder in a high arc; it shatters on impact and launches everyone nearby.', damage: 10, cooldown: 9, startup: 14, active: 3, endlag: 16, range: 16, flight: 0.8, radius: 2.8, lift: 13 },
+      mirrorShards: { name: 'Mirror Shards', type: 'SLAM', desc: 'Blast your crystal armor outward. Damage and reach grow with the Integrity spent (needs 20).', damage: 4, cooldown: 12, startup: 8, active: 4, endlag: 18, radius: 3.4, perIntegrity: 0.14, minIntegrity: 20 },
+      crystalLance: { name: 'Crystal Lance', type: 'STRIKE', desc: 'Thrust a crystal spear 4.5 m ahead. It pierces super armor and Crystallizes the target; the next hit shatters them.', damage: 8, cooldown: 10, startup: 11, active: 5, endlag: 18, length: 4.5, width: 0.7, knockback: 4 },
+    },
+    awakening: { name: 'Geode Heart', desc: 'Integrity regenerates three times faster and abilities hit harder. Press again for Titanform.' },
+    ultimate: { name: 'Titanform', type: 'SHIELD', desc: 'Grow to twice your size for 8 s: unstoppable, 40% damage reduction, and every punch sends out a crystal quake.', damage: 0, cooldown: 0, startup: 30, active: 6, endlag: 12, duration: 8, quakeRadius: 3, quakeDamage: 5 },
+  },
+  // --------------------------------------------------------------------------
+  zephyrine: {
+    stats: { walkSpeed: 8.2, jump: 14, weight: 0.9, airControl: 1.35, dashCooldown: 1.2 },
+    m1: {
+      damage: [2.7, 2.7, 3.1, 5],
+      startup: [4, 4, 5, 7],
+      active: [3, 3, 3, 4],
+      endlag: [8, 8, 9, 17],
+      anims: ['clawSwipe', 'kick', 'spin', 'moonsault'],
+      launchKnockback: 14,
+      launchLift: 11,
+    },
+    skills: {
+      gravityWell: { name: 'Gravity Well', type: 'BEAM', desc: 'Open a vortex at the aimed spot that drags every enemy around it inward for 1.4 s, then pops them into the air.', damage: 7, cooldown: 10, startup: 8, active: 3, endlag: 12, range: 11, radius: 5.5, pull: 7, life: 1.4, lift: 11 },
+      voidDive: { name: 'Void Dive', type: 'SLAM', desc: 'Press once to launch high into the air; press again within 2.5 s to dive-bomb the aimed spot, Grounding everyone in the crater.', damage: 12, cooldown: 11, startup: 6, active: 12, endlag: 16, launch: 19, window: 2.5, radius: 3.2, range: 16 },
+      gravityCrush: { name: 'Gravity Crush', type: 'SLAM', desc: 'A gravity pulse around Zephyrine: airborne enemies are slammed into the floor and Grounded (no jumping, heavy gravity).', damage: 7, cooldown: 10, startup: 7, active: 4, endlag: 14, radius: 5, groundTime: 2.5 },
+      riftRecall: { name: 'Rift Recall', type: 'RUSH', desc: 'Press once to tear a rift where you stand; press again within 6 s to snap back to it, bursting out with a shockwave.', damage: 5, cooldown: 12, startup: 3, active: 3, endlag: 8, window: 6, radius: 2.6 },
+    },
+    awakening: { name: 'Event Horizon', desc: 'Void stays full, gravity wells reach further, and abilities hit harder. Press again for Collapse.' },
+    ultimate: { name: 'Collapse', type: 'SLAM', desc: 'Drop a singularity near the target that swallows every enemy within 10 m, crushes them inside, then erupts.', damage: 24, cooldown: 0, startup: 16, active: 70, endlag: 20, range: 14, radius: 10, holdDamage: 1.2, lift: 18 },
+  },
+  // --------------------------------------------------------------------------
+  // Super Mateo Potato: Orion's equal, every element in one. Player-only.
+  mateo: {
+    stats: { walkSpeed: 8.8, jump: 13.5, weight: 1.4, airControl: 1.6, dashCooldown: 1.0, maxHealth: 150 },
+    flight: { riseSpeed: 9.5, airSpeedMult: 1.35, flySpeed: 25, hoverResponse: 4.5, verticalResponse: 5.5, cruiseResponse: 2.6, cruiseTurn: 3.4 },
+    m1: {
+      damage: [4.6, 4.6, 5.4, 9],
+      startup: [4, 4, 5, 7],
+      active: [3, 3, 3, 4],
+      endlag: [7, 7, 8, 15],
+      anims: ['jabL', 'jabR', 'spinKick', 'heavyPunch'],
+      launchKnockback: 32,
+      launchLift: 12,
+      hitKnockback: 6,
+      hitLift: 1.5,
+      lunge: 9,
+      hitstop: 0.065,
+      finisherHitstop: 0.12,
+      heavy: true,
+    },
+    skills: {
+      rainbowDash: { name: 'Rainbow Dash', type: 'RUSH', desc: 'Streak forward on a rainbow and strike with the current element, inflicting its status (Burn, Soaked, Shocked, Frostbite, Rooted or Grounded).', damage: 13, cooldown: 6, startup: 5, active: 14, endlag: 12, dashSpeed: 36, range: 2.2, knockback: 26, lift: 9 },
+      prismCannon: { name: 'Prism Cannon', type: 'PROJECTILE', desc: 'Fire a prism orb that splits into seven homing rainbow shards, one for every colour.', damage: 4, cooldown: 9, startup: 8, active: 3, endlag: 12, speed: 20, split: 0.32, shards: 7, homing: 4.5 },
+      elementShift: { name: 'Element Shift', type: 'SHIELD', desc: 'Rotate to the next element with a nova of it, and take on its stance passive: Fire burns, Water speeds you up, Lightning hastens skills, Frost bites, Nature heals, Void grounds.', damage: 6, cooldown: 4, startup: 4, active: 4, endlag: 8, radius: 3.6 },
+      spudMeteor: { name: 'Spud Meteor', type: 'PROJECTILE', desc: 'Call down a giant golden potato that crashes onto the target and bounces onward three times, flattening everything it lands on.', damage: 12, cooldown: 12, startup: 12, active: 3, endlag: 14, range: 18, radius: 2.6, bounces: 3, lift: 14 },
+    },
+    awakening: { name: 'Full Spectrum', desc: 'Every element at once: all stance passives active, super armor, 40% damage reduction and harder hits. Press again for Infinite Spectrum.', speedMult: 1.4, damageTakenMult: 0.6 },
+    ultimate: { name: 'Infinite Spectrum', type: 'BEAM', desc: 'Strike the target with every element in turn, then unite them into a prism beam that splits the sky.', damage: 6, cooldown: 0, startup: 16, active: 54, endlag: 20, range: 16, finalDamage: 16, knockback: 40, lift: 18 },
+  },
 } satisfies Record<CharId, CharacterNumbers>;
 
 /** Bot difficulty tuning. Lower difficulties react slower and make more mistakes. */

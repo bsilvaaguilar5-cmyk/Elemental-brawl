@@ -17,6 +17,11 @@ const POSES: Record<CharId, { anim: AnimName; k: number; yaw: number }> = {
   vesper: { anim: 'clawSwipe', k: 0.75, yaw: -0.6 },
   briar: { anim: 'hammerFist', k: 0.7, yaw: -0.5 },
   paragon: { anim: 'dashPunch', k: 0.8, yaw: -0.5 },
+  kaelen: { anim: 'dashPunch', k: 0.7, yaw: -0.75 },
+  sora: { anim: 'castTwo', k: 0.8, yaw: -0.5 },
+  magnus: { anim: 'hammerFist', k: 0.75, yaw: -0.45 },
+  zephyrine: { anim: 'castForward', k: 0.8, yaw: -0.6 },
+  mateo: { anim: 'heavyPunch', k: 0.8, yaw: -0.55 },
 };
 
 let renderer: THREE.WebGLRenderer | null = null;

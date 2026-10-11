@@ -67,7 +67,7 @@ export function makeM1Moves(n: CharacterNumbers, element: ElementId): MoveDef[] 
         else if (variant === 'uppercut') s = spec(f, { name: 'Uppercut', type: 'LAUNCHER', damage: n.m1.damage[i], knockback: FIN.uppercut.knockback, lift: FIN.uppercut.lift, hitstun: FIN.uppercut.hitstun, airLaunch: FIN.uppercut.hang, heavy: true, hitstop: n.m1.finisherHitstop, isM1: true, m1Index: i });
         else if (variant === 'downslam') s = spec(f, { name: 'Downslam', type: 'SLAM', damage: n.m1.damage[i] * 1.1, knockback: FIN.downslam.knockback, lift: FIN.downslam.lift, ragdoll: true, ragdollTime: FIN.downslam.ragdollTime, spike: true, heavy: true, hitstop: n.m1.finisherHitstop, isM1: true, m1Index: i });
         else s = spec(f, { name: 'Basic Combo', type: 'STRIKE', damage: n.m1.damage[i], knockback: n.m1.launchKnockback, lift: n.m1.launchLift, ragdoll: true, heavy: true, hitstop: n.m1.finisherHitstop, isM1: true, m1Index: i });
-        const hits = meleeSweep(f, m, { range: G.m1.range, arc, height: variant === 'downslam' ? 2.6 : undefined, spec: s });
+        const hits = meleeSweep(f, m, { range: G.m1.range * ((f.kit.reachMult as number) ?? 1), arc, height: variant === 'downslam' ? 2.6 : undefined, spec: s });
         // The uppercut carries the attacker up after the target for an air combo.
         if (hits.length && variant === 'uppercut' && !m.data.rose) {
           m.data.rose = true;
