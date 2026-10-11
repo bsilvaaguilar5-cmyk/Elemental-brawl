@@ -288,6 +288,7 @@ export class Match {
     if (ringOut) this.hud.popup('RING OUT!', victim.pos.clone().setY(Math.max(-2, victim.pos.y)), 0xffffff, 'big');
     const involved = victim.isPlayer || killer?.isPlayer;
     if (involved) {
+      if (this.locals.length < 2) this.hud.banner(victim.isPlayer ? 'K.O.' : 'KNOCKOUT!', victim.isPlayer ? 0xff5040 : 0xffd04a, 0.9);
       this.slowmo(0.25, 0.7);
       this.camRig.addTrauma(0.6);
       if (victim.isPlayer) this.hud.flash(0xff2020, 0.35);

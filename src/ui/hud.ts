@@ -415,7 +415,10 @@ export class Hud {
   }
 
   banner(text: string, color: number, duration: number): void {
-    this.bannerEl.textContent = text;
+    // A slash band sweeps in behind the text.
+    this.bannerEl.innerHTML = `<i class="band"></i><span></span>`;
+    this.bannerEl.querySelector('span')!.textContent = text;
+    this.bannerEl.style.setProperty('--bc', hexToCss(color));
     this.bannerEl.style.color = hexToCss(color);
     this.bannerEl.className = 'hud-banner';
     void this.bannerEl.offsetWidth;

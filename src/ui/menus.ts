@@ -20,6 +20,30 @@ import { COUCH_INPUTS, connectedPads, kbmSource, type InputKind } from '../core/
 type ScreenId = 'title' | 'chars' | 'settings' | 'controls' | 'pause' | 'results';
 type HubTab = 'home' | 'play' | 'fighters' | 'customise';
 
+/** Display first name ("Super Mateo Potato" goes by Mateo). */
+function shortName(c: CharacterDef): string {
+  const w = c.name.split(' ');
+  return w[0] === 'Super' ? w[1] : w[0];
+}
+
+/** One-line explanation of each fighter's unique meter (fighter select). */
+const RESOURCE_DESC: Partial<Record<CharId, string>> = {
+  vesta: 'Fills with every hit. At 100 she Overheats for 5 s: Burn ticks twice as fast, harder hits, faster cooldowns.',
+  nerissa: 'Builds from hits and from damage Still Water absorbs. Full Tide turns Tide Lash into a Tidal Wave.',
+  gorran: 'Builds as he takes punishment. More Grit means less damage taken and harder hits.',
+  juno: 'Three Static pips from landing hits, each a little extra speed. Volt Flurry spends them all.',
+  tamsin: 'Fills while airborne, drains on the ground. Speeds her up; past half it grants a third Tailwind.',
+  halvard: 'While it holds, his abilities have super armor. Hits chip it; it regrows when left alone.',
+  vesper: 'Builds while untouched and pays out on her next ability hit for up to 30% more damage.',
+  briar: 'Grows through Sprout, Bloom, Thicket and Ancient: tougher bark and longer roots. Heavy hits knock a stage off.',
+  paragon: 'Soaked up while airborne. Powers every blow; when full, Rocket Punch recharges twice as fast.',
+  kaelen: 'Three blink charges for Phase Blink. They recharge on their own, faster with every hit landed.',
+  sora: 'A beat ticks every 0.6 s. Abilities started on the beat hit 25% harder and refund a second.',
+  magnus: 'A crystal coat that soaks 40% of physical damage (all of it inside Prism Aegis) and fuels Mirror Shards.',
+  zephyrine: 'Builds from hits and widens her gravity: wells reach further and pull harder.',
+  mateo: 'The element wheel: Fire, Water, Lightning, Frost, Nature, Void. Each grants its own stance passive.',
+};
+
 interface Tile {
   title: string;
   desc: string;
@@ -269,12 +293,12 @@ export class Menus {
     const idx = ROSTER.findIndex((c) => c.id === this.selectedChar);
     const [a, b, c2, d] = this.rosterFor(idx + 1, 4);
     // Spotlight cycles the roster, starting past the fighters already shown on this tab.
-    const spot = this.rosterFor(idx + 4, ROSTER.length).map((c) => ({ title: `SPOTLIGHT: ${c.name.split(' ')[0].toUpperCase()}`, desc: `${c.title}. ${/^[aeiou]/i.test(c.playstyle) ? 'An' : 'A'} ${c.playstyle.toLowerCase()} fighter of ${c.element}.`, art: portrait(c), onSelect: () => this.goChars(this.mode === 'couch' || this.mode === 'training' ? 'ffa' : this.mode, c.id) }));
+    const spot = this.rosterFor(idx + 4, ROSTER.length).map((c) => ({ title: `SPOTLIGHT: ${shortName(c).toUpperCase()}`, desc: `${c.title}. ${/^[aeiou]/i.test(c.playstyle) ? 'An' : 'A'} ${c.playstyle.toLowerCase()} fighter of ${c.element}.`, art: portrait(c), onSelect: () => this.goChars(this.mode === 'couch' || this.mode === 'training' ? 'ffa' : this.mode, c.id) }));
     const diffLabel = () => this.difficulty.toUpperCase();
     switch (tab) {
       case 'home':
         return [
-          { title: 'QUICK FIGHT', desc: `Free-for-all brawl as ${me.name.split(' ')[0]}.`, art: portrait(me), onSelect: () => this.goChars('ffa') },
+          { title: 'QUICK FIGHT', desc: `Free-for-all brawl as ${shortName(me)}.`, art: portrait(me), onSelect: () => this.goChars('ffa') },
           { title: spot[0].title, desc: spot[0].desc, art: spot[0].art, tall: true, slides: spot, onSelect: () => spot[0].onSelect() },
           { title: '1v1 DUEL', desc: 'Best of three against a bot. One life per round, no second chances.', art: portrait(a), tint: this.tint(a), onSelect: () => this.goChars('duel') },
           { title: 'LOCAL 1v1', desc: 'Split-screen with a friend.', art: portrait(b), tint: this.tint(b), onSelect: () => this.goChars('couch') },
@@ -297,7 +321,7 @@ export class Menus {
         return [
           { title: 'ROSTER', desc: `${ROSTER.length} elemental brawlers.`, onSelect: () => this.goChars(this.mode === 'training' || this.mode === 'couch' ? 'ffa' : this.mode), extra: (t) => this.rosterStrip(t) },
           { title: spot[0].title, desc: spot[0].desc, art: spot[0].art, tall: true, slides: spot, onSelect: () => spot[0].onSelect() },
-          { title: `MOVE LIST: ${f.name.split(' ')[0].toUpperCase()}`, desc: `${f.blurb}`, art: portrait(f), tint: this.tint(f), onSelect: () => this.goChars('ffa', f.id), extra: (t) => this.moveStrip(t, f) },
+          { title: `MOVE LIST: ${shortName(f).toUpperCase()}`, desc: `${f.blurb}`, art: portrait(f), tint: this.tint(f), onSelect: () => this.goChars('ffa', f.id), extra: (t) => this.moveStrip(t, f) },
           { title: 'RANDOM FIGHTER', desc: 'Let fate pick.', art: portrait(b), tint: this.tint(b), onSelect: () => this.goChars('ffa', ROSTER[Math.floor(Math.random() * ROSTER.length)].id) },
           { title: 'NEXT FIGHTER', desc: 'Browse the move lists.', art: portrait(ROSTER[(this.spotlight + 1) % ROSTER.length]), tint: this.tint(ROSTER[(this.spotlight + 1) % ROSTER.length]), onSelect: () => {
               this.spotlight = (this.spotlight + 1) % ROSTER.length;
@@ -484,7 +508,7 @@ export class Menus {
     for (const c of ROSTER) {
       const card = h('div', 'char-card');
       card.style.setProperty('--c', hexToCss(c.color));
-      card.innerHTML = `<img class="cc-port" src="${portrait(c)}"/><img class="cc-el" src="${elementIcon(c.element, 48)}"/><div class="cc-name">${c.name.split(' ')[0].toUpperCase()}</div><div class="cc-style">${c.playstyle}</div>${c.overpowered ? '<div class="cc-op">OP</div>' : ''}`;
+      card.innerHTML = `<img class="cc-port" src="${portrait(c)}"/><img class="cc-el" src="${elementIcon(c.element, 48)}"/><div class="cc-name">${shortName(c).toUpperCase()}</div><div class="cc-style">${c.playstyle}</div>${c.overpowered ? '<div class="cc-op">OP</div>' : ''}`;
       if (c.overpowered) card.classList.add('op');
       card.dataset.nav = '';
       // Moving the focus over a card previews that fighter.
@@ -557,7 +581,8 @@ export class Menus {
     const skill = (key: string, name: string, type: string, desc: string, icon: string, extra = '') =>
       `<div class="skill"><img src="${icon}"/><div><div class="sk-head"><kbd>${key}</kbd> <b>${name}</b> <span class="tag" style="background:${TYPE_COLORS[type as keyof typeof TYPE_COLORS] ?? '#888'}">${type}</span>${extra}</div><div class="sk-desc">${desc}</div></div></div>`;
     const extra = (d: MoveDef) => (d.counter ? ` <span class="beats">catches everything but grabs</span>` : '');
-    return `<div class="blurb">${c.blurb}</div>
+    const res = c.resource ? `<div class="cd-res" style="--res:${hexToCss(c.resource.color)}"><b>${c.resource.name.toUpperCase()}</b> · ${RESOURCE_DESC[c.id] ?? ''}</div>` : '';
+    return `<div class="blurb">${c.blurb}</div>${res}
       <div class="ratings">${bar('Power', r.power)}${bar('Speed', r.speed)}${bar('Range', r.range)}${bar('Defense', r.defense)}${bar('Difficulty', r.difficulty)}</div>
       <div class="skills">
         ${c.skills.map((s, i) => skill(String(i + 1), s.name, s.type, s.desc, abilityIcon(c, `skill${i + 1}` as 'skill1', 64), extra(s))).join('')}

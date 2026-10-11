@@ -2535,3 +2535,88 @@ input[type='range'].nav-focus {
   color: var(--gold);
 }
 .screen-controls { overflow-y: auto; }
+
+/* 14-fighter roster: a compact 3-column grid that fits without scrolling. */
+.char-layout {
+  grid-template-columns: 300px 1fr 400px;
+}
+.char-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  padding: 6px 10px 6px 6px;
+}
+.char-card {
+  min-width: 0;
+}
+.char-card,
+.char-card.op {
+  grid-column: auto;
+  display: block;
+  padding: 4px 4px 5px;
+  border-radius: 10px;
+}
+.char-card img.cc-port {
+  height: 50px;
+}
+.char-card img.cc-el {
+  top: 4px;
+  left: 4px;
+  width: 16px;
+  height: 16px;
+}
+.char-card .cc-name {
+  font-size: 13px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.char-card .cc-style {
+  font-size: 9px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.char-card.op .cc-op {
+  top: -8px;
+  right: -6px;
+  font-size: 10px;
+  padding: 0 5px;
+}
+.cd-res {
+  margin: 4px 0 8px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.07);
+  border-left: 4px solid var(--res, #fff);
+  font-size: 13px;
+  line-height: 1.35;
+}
+.cd-res b {
+  color: var(--res, #fff);
+  letter-spacing: 0.06em;
+}
+
+/* Banner slash band: a skewed stripe sweeps across behind the text. */
+.hud-banner span {
+  position: relative;
+}
+.hud-banner .band {
+  position: absolute;
+  left: -5%;
+  right: -5%;
+  top: 50%;
+  height: 0.62em;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--bc, #fff) 35%, #140a10) 18%, color-mix(in srgb, var(--bc, #fff) 55%, #140a10) 50%, color-mix(in srgb, var(--bc, #fff) 35%, #140a10) 82%, transparent);
+  border-top: 4px solid var(--ink);
+  border-bottom: 4px solid var(--ink);
+  transform: translateY(-46%) skewY(-3deg) scaleX(0);
+  transform-origin: left center;
+}
+.hud-banner.show .band {
+  animation: bandIn 0.32s cubic-bezier(0.2, 0.9, 0.3, 1) forwards;
+}
+@keyframes bandIn {
+  to {
+    transform: translateY(-46%) skewY(-3deg) scaleX(1);
+  }
+}
