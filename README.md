@@ -2,7 +2,7 @@
 
 A fast, close-range 3D battlegrounds brawler with elemental powers. Fights are built on acrobatic combo
 strings, directional dashes, blocking, grabs, air juggles and big knockback finishers that slam rivals into the
-floor and the arena dome. Nine original fighters battle on a floating stone plaza above the clouds at sunset.
+floor and the arena dome. Fourteen original fighters battle on a floating stone plaza above the clouds at sunset.
 Every model, texture, icon and sound is generated in code; the project needs zero asset downloads.
 
 Built with **Vite + TypeScript + Three.js + Rapier**, wrapped as a native macOS app with **Electron**.
@@ -81,32 +81,58 @@ Pick each player's input on the **Local 1v1** panel (Play tab): the left or righ
 
 ## The roster
 
-Every fighter has four melee abilities and an ultimate. Abilities hit through hitboxes on the fighter and
-resolve on contact; nothing lingers on the floor after the animation.
+Every fighter has a **unique resource meter**, a **signature status** and five abilities built around its own
+mechanic; no two abilities work the same way. The full design sheet, with each ability's role, is in
+[`docs/ROSTER.md`](docs/ROSTER.md).
 
-| Fighter | Element | Style | Abilities | Ultimate |
-| --- | --- | --- | --- | --- |
-| Vesta Ashgrove, *The Kindler* | Fire | Rushdown | Flare Jab, Rising Flame, Blaze Barrage, Phoenix Drop | Meteor Dive |
-| Nerissa Vale, *The Undertow* | Water | Control | Riptide, Tide Lash, Undertow Kick, Still Water | Tidal Crush |
-| Gorran Flint, *The Bulwark* | Earth | Tank | Landslide Charge, Quake Slam, Rock Bottom, Bedrock | Avalanche |
-| Juno Voss, *The Livewire* | Lightning | Speed | Blink Strike, Chain Strike, Thunder Knee, Volt Flurry | Thousand Volts |
-| Tamsin Reed, *The Crosswind* | Wind | Aerial | Tailwind, Updraft, Cyclone Kick, Skyfall | Tempest Rush |
-| Halvard Rime, *The Stillpoint* | Frost | Grappler | Frost Rush, Glacier Uppercut, Frost Grip, Frozen Mirror | Glacial Execution |
-| Vesper Kade, *The Eclipse* | Shadow | Trickster | Shade Step, Night Rend, Shadow Grasp, Fade | Eclipse Execution |
-| Briar Thornwood, *The Overgrowth* | Nature | Bruiser | Briar Rush, Bramble Uppercut, Strangle Vine, Thornskin | Worldroot Crush |
-| Orion Vance, *The Paragon* | Force | **Overpowered** | Rocket Punch, Searing Gaze, Piston Barrage, Planet Breaker | Worldbreaker |
+| Fighter | Element | Style | Resource | Abilities | Ultimate |
+| --- | --- | --- | --- | --- | --- |
+| Vesta Ashgrove, *The Kindler* | Fire | Rushdown | Heat → Overheat | Flare Jab, Rising Flame, Blaze Barrage, Flame Wheel | Supernova |
+| Nerissa Vale, *The Undertow* | Water | Control | Tide | Riptide, Tide Lash, Undertow Kick, Still Water | Tidal Crush |
+| Gorran Flint, *The Bulwark* | Earth | Tank | Grit | Landslide Charge, Quake Wave, Rock Bottom, Bedrock | Avalanche |
+| Juno Voss, *The Livewire* | Lightning | Speed | Static pips | Arc Dash, Overload Palm, Thunder Knee, Volt Flurry | Thunderhead |
+| Tamsin Reed, *The Crosswind* | Wind | Aerial | Gale | Tailwind, Updraft, Cyclone Kick, Downburst | Tempest Rush |
+| Halvard Rime, *The Stillpoint* | Frost | Defender | Glacier Armor | Shield Bash, Ice Pillar, Glacial Lock, Frozen Mirror | Blizzard Prison |
+| Vesper Kade, *The Eclipse* | Shadow | Trickster | Umbra | Shadow Swap, Night Rend, Shadow Grasp, Fade | Eclipse Execution |
+| Briar Thornwood, *The Overgrowth* | Nature | Controller | Growth stages | Grapple Vine, Root Eruption, Strangle Vine, Thornskin | Worldroot Crush |
+| Kaelen Voss, *The Phase Runner* | Plasma | Striker | Flux charges | Phase Blink, Plasma Snare, Ion Lance, Flux Rupture | Supercollider |
+| Sora Vance, *The Resonant* | Sound | Disruptor | Tempo (beat) | Sonic Boom, Silence Shriek, Resonant Strike, Doppler Dash | Crescendo |
+| Magnus Golem, *The Prism Bastion* | Crystal | Juggernaut | Crystal Integrity | Prism Aegis, Quartz Catapult, Mirror Shards, Crystal Lance | Titanform |
+| Zephyrine Nightshade, *The Gravity Weaver* | Void | Technical | Void | Gravity Well, Void Dive, Gravity Crush, Rift Recall | Collapse |
+| Orion Vance, *The Paragon* | Force | **Overpowered** | Solar | Rocket Punch, Searing Gaze, Piston Barrage, Planet Breaker | Worldbreaker |
+| Super Mateo Potato, *The Spectrum* | Prism (all) | **Overpowered** | Element wheel | Rainbow Dash, Prism Cannon, Element Shift, Spud Meteor | Infinite Spectrum |
 
-Ability types: **Rush** (gap closer), **Launcher**, **Grab** (goes through blocks and counters), **Flurry**,
-**Slam** and **Counter** (catches anything except grabs; a whiffed counter is punishable).
+Ability types: **Rush**, **Launcher**, **Grab** (goes through blocks and counters), **Flurry**, **Slam**,
+**Counter** (a whiffed counter is punishable), **Beam**, **Projectile** (reflectable by Prism Aegis) and
+**Shield** (barriers, absorbs and buffs).
 
-The **Ultimate meter** fills as you deal and take damage. Full meter → Awaken for a powered-up state where
-every ability hits harder, recharges faster and gains extra effects; press again to unleash the ultimate.
-
-**Orion Vance** is a deliberately overpowered flying hero built around punches. Hold **Space** to rise,
-**C/Ctrl** to descend, and sprint while airborne to fly along your aim. He is player-only, so bots never pick
-him at random.
+**Statuses:** Burn (stacking damage ticks) · Soaked (extra knockback) · Cracked (extra damage taken) ·
+Shocked (next hit stuns; Overload stuns longer) · Chilled (slow) · Frostbite (three stacks freeze solid) ·
+Winded (no jumping) · Hexed (half meter gain) · Rooted (no movement) · Silenced (no abilities) ·
+Grounded (heavy gravity, no jumping or dashing) · Crystallized (encased; the next hit shatters for bonus
+damage) · Ionized (the next hit deals bonus damage).
 
 **Reactions:** Soaked + Lightning = Conduct · Chilled + Fire = Thaw · Burn + Wind = Flare · Cracked + Earth = Shatter.
+
+The **Ultimate meter** fills as you deal and take damage. Full meter → Awaken for a powered-up state; press
+again to unleash the ultimate (with slow motion, a camera punch-in and a distortion ripple).
+
+**Orion Vance** and **Super Mateo Potato** are deliberately overpowered flying heroes. Hold **Space** to rise,
+**C/Ctrl** to descend, and sprint while airborne to fly along your aim. They are player-only, so bots never
+pick them at random. Mateo leaves a rainbow contrail and rotates through six elemental stances.
+
+### Combat feel
+
+- **Input buffer:** attack, ability, dash and block presses made during recovery or hit-stop are held and
+  fire on the first possible frame.
+- **Burst Cancel:** block + dash during a move spends a quarter of the Ultimate meter to cancel its recovery.
+- **Combo scaling:** long strings deal a little less damage and leave less hitstun, so juggles end.
+- **Procedural animation:** spring-driven squash and stretch, hit flinches, acceleration lean and a
+  mesh-jiggle shader on impacts, layered over the animation blend.
+- **Impact feedback:** screen shake and camera recoil scale with damage; launched fighters crashing into the
+  floor, props and each other make sounds sized by the actual Rapier contact force.
+- **VFX:** GPU-instanced particles simulated in the vertex shader, gradient elemental trails, hex-lattice
+  shield sparks, swirling vortex shaders and screen-space distortion ripples on ultimates.
 
 ## Modes
 
@@ -135,7 +161,7 @@ src/
   config/characters.ts     all balance numbers
   characters/<name>/       one folder per fighter (model.ts + index.ts kit)
   characters/registry.ts   roster list (add new fighters here)
-  combat/                  shared combat system: fighter, hits, melee ability builders, counters, statuses
+  combat/                  shared combat system: fighter, hits, ability builders, projectiles, statuses
   render/                  toon shading, rig/animation, VFX, camera, sky
   world/                   physics, arena, destructible props
   ai/  game/  ui/  core/   bots, modes/match, menus/HUD, app/input/audio/settings
@@ -144,3 +170,5 @@ scripts/                   icon generator and DMG build pipeline
 ```
 
 To add another character, copy a character folder, give it numbers in `characters.ts` and list it in `registry.ts`.
+A kit can define a `resource` meter (gains, decay and hooks into damage, cooldowns and speed) and an
+`absorbHit` hook for barriers and soaks; draw its icons in `src/ui/abilityIcons.ts`.
