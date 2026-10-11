@@ -289,9 +289,9 @@ export const MAGNUS: CharacterDef = {
       f.kit.soakAt = f.match.time;
       return 0;
     }
-    // Integrity soaks 40% of physical blows.
+    // Integrity soaks 30% of physical blows.
     if (f.res > 0 && s.type !== 'BEAM' && s.type !== 'PROJECTILE') {
-      const soak = Math.min(dmg * 0.4, f.res / 2);
+      const soak = Math.min(dmg * 0.3, f.res / 2);
       f.res -= soak * 2;
       f.kit.soakAt = f.match.time;
       if (soak > 1) crystalBurst(f.match.vfx, f.chest(), 0.25);

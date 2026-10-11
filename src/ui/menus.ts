@@ -39,7 +39,7 @@ const RESOURCE_DESC: Partial<Record<CharId, string>> = {
   paragon: 'Soaked up while airborne. Powers every blow; when full, Rocket Punch recharges twice as fast.',
   kaelen: 'Three blink charges for Phase Blink. They recharge on their own, faster with every hit landed.',
   sora: 'A beat ticks every 0.6 s. Abilities started on the beat hit 25% harder and refund a second.',
-  magnus: 'A crystal coat that soaks 40% of physical damage (all of it inside Prism Aegis) and fuels Mirror Shards.',
+  magnus: 'A crystal coat that soaks 30% of physical damage (all of it inside Prism Aegis) and fuels Mirror Shards.',
   zephyrine: 'Builds from hits and widens her gravity: wells reach further and pull harder.',
   mateo: 'The element wheel: Fire, Water, Lightning, Frost, Nature, Void. Each grants its own stance passive.',
 };

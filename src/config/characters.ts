@@ -176,9 +176,9 @@ export interface CharacterNumbers {
 export const CHARACTERS = {
   // --------------------------------------------------------------------------
   vesta: {
-    stats: { walkSpeed: 8.0, jump: 12.5, weight: 1.0, airControl: 1.05, dashCooldown: 1.3 },
+    stats: { walkSpeed: 7.7, jump: 12.5, weight: 1.0, airControl: 1.05, dashCooldown: 1.35 },
     m1: {
-      damage: [2.8, 2.8, 3.2, 5],
+      damage: [2.6, 2.6, 3, 4.6],
       startup: [4, 4, 5, 7],
       active: [3, 3, 3, 4],
       endlag: [8, 8, 9, 18],
@@ -187,19 +187,19 @@ export const CHARACTERS = {
       launchLift: 10,
     },
     skills: {
-      flareJab: { name: 'Flare Jab', type: 'RUSH', desc: 'Rocket forward on a jet of flame and drive a burning punch through the first enemy. Hitting a target that was already Burning refunds half the cooldown.', damage: 8, cooldown: 9.5, startup: 7, active: 12, endlag: 15, speed: 27, range: 1.9, knockback: 12, lift: 4, hitstun: 0.5, burnTime: 4, refund: 0.5 },
-      risingFlame: { name: 'Rising Flame', type: 'LAUNCHER', desc: 'Reversal: an invulnerable blazing uppercut that launches the target and carries Vesta up after them.', damage: 9, cooldown: 12, startup: 6, active: 8, endlag: 20, range: 2.6, knockback: 3, lift: 18, selfLift: 13, burnTime: 3 },
-      blazeBarrage: { name: 'Blaze Barrage', type: 'FLURRY', desc: 'A storm of fiery punches. The finishing hook detonates every Burn stack on the target for a burst of bonus damage.', damage: 1.1, cooldown: 13, startup: 6, active: 32, endlag: 16, range: 2.6, hitInterval: 0.06, finisherDamage: 6, knockback: 17, lift: 8, detonate: 5 },
-      flameWheel: { name: 'Flame Wheel', type: 'RUSH', desc: 'Cartwheel forward wrapped in fire, steering with your aim and scorching everyone you roll through, then burst outward.', damage: 1.5, cooldown: 12.5, startup: 7, active: 46, endlag: 16, speed: 12.5, radius: 1.9, hitInterval: 0.15, finisherDamage: 6, knockback: 14, lift: 8 },
+      flareJab: { name: 'Flare Jab', type: 'RUSH', desc: 'Rocket forward on a jet of flame and drive a burning punch through the first enemy. Hitting a target that was already Burning refunds half the cooldown.', damage: 7, cooldown: 10, startup: 7, active: 12, endlag: 16, speed: 27, range: 1.9, knockback: 12, lift: 4, hitstun: 0.5, burnTime: 4, refund: 0.4 },
+      risingFlame: { name: 'Rising Flame', type: 'LAUNCHER', desc: 'Reversal: an invulnerable blazing uppercut that launches the target and carries Vesta up after them.', damage: 8, cooldown: 13.5, startup: 6, active: 8, endlag: 22, range: 2.5, knockback: 3, lift: 18, selfLift: 13, burnTime: 3 },
+      blazeBarrage: { name: 'Blaze Barrage', type: 'FLURRY', desc: 'A storm of fiery punches. The finishing hook detonates every Burn stack on the target for a burst of bonus damage.', damage: 1.1, cooldown: 13, startup: 6, active: 32, endlag: 16, range: 2.6, hitInterval: 0.06, finisherDamage: 5, knockback: 17, lift: 8, detonate: 4 },
+      flameWheel: { name: 'Flame Wheel', type: 'RUSH', desc: 'Cartwheel forward wrapped in fire, steering with your aim and scorching everyone you roll through, then burst outward.', damage: 1.4, cooldown: 14, startup: 7, active: 46, endlag: 16, speed: 12.5, radius: 1.9, hitInterval: 0.15, finisherDamage: 6, knockback: 14, lift: 8 },
     },
     awakening: { name: 'Wildfire', desc: 'Every hit sets enemies ablaze and your abilities strike harder and recharge faster. Press again for Supernova.' },
     ultimate: { name: 'Supernova', type: 'STRIKE', desc: 'Become a star: gather heat, then explode in a nova that engulfs everything nearby in max-stack Burn and sends Vesta into Overheat.', damage: 24, cooldown: 0, startup: 30, active: 22, endlag: 26, radius: 9, knockback: 22, lift: 14 },
   },
   // --------------------------------------------------------------------------
   nerissa: {
-    stats: { walkSpeed: 7.9, jump: 12, weight: 1.0, airControl: 1.0, dashCooldown: 1.3 },
+    stats: { walkSpeed: 8.3, jump: 12.3, weight: 1.05, airControl: 1.05, dashCooldown: 1.25 },
     m1: {
-      damage: [3, 3, 3.5, 5.5],
+      damage: [3.3, 3.3, 3.8, 6],
       startup: [4, 4, 5, 8],
       active: [3, 3, 3, 4],
       endlag: [8, 8, 9, 18],
@@ -208,7 +208,7 @@ export const CHARACTERS = {
       launchLift: 10,
     },
     skills: {
-      riptide: { name: 'Riptide', type: 'GRAB', desc: 'Fire a water tether at the first enemy within 9 m and yank them right to your feet, Soaked and open for a follow-up.', damage: 5, cooldown: 8.5, startup: 8, active: 6, endlag: 14, range: 9, pullTime: 0.22, stun: 0.5, soakTime: 5 },
+      riptide: { name: 'Riptide', type: 'GRAB', desc: 'Fire a water tether at the first enemy within 9 m and yank them right to your feet, Soaked and open for a follow-up.', damage: 5, cooldown: 8.5, startup: 8, active: 6, endlag: 14, range: 9, pullTime: 0.22, stun: 0.75, soakTime: 5 },
       tideLash: { name: 'Tide Lash', type: 'STRIKE', desc: 'A long whip of pressurized water. The tip is the sweet spot and hits twice as hard. With a full Tide meter it also unleashes a travelling Tidal Wave.', damage: 7, cooldown: 8, startup: 8, active: 5, endlag: 14, range: 6, arc: 60, tipFrom: 4.2, knockback: 10, lift: 4, soakTime: 4, waveDamage: 10, waveSpeed: 15 },
       undertowKick: { name: 'Undertow Kick', type: 'STRIKE', desc: 'Low-profile surf slide that ducks under high attacks and projectiles and sweeps the legs out from under everyone it touches.', damage: 8, cooldown: 9, startup: 5, active: 16, endlag: 14, speed: 14, range: 2.3, knockback: 5, lift: 7, soakTime: 4 },
       stillWater: { name: 'Still Water', type: 'SHIELD', desc: 'Become still water for 1.2 s: every hit is absorbed into Tide, then the stored force bursts outward.', damage: 5, cooldown: 11, startup: 3, active: 72, endlag: 16, radius: 4.2, absorbScale: 0.6, maxDamage: 18, knockback: 14, lift: 8, soakTime: 5 },
@@ -262,10 +262,10 @@ export const CHARACTERS = {
   tamsin: {
     stats: { walkSpeed: 8.7, jump: 13.5, weight: 0.92, airControl: 1.4, dashCooldown: 1.25 },
     m1: {
-      damage: [2.8, 2.8, 3, 5],
+      damage: [3.2, 3.2, 3.4, 5.6],
       startup: [4, 4, 5, 7],
       active: [3, 3, 3, 4],
-      endlag: [8, 8, 9, 18],
+      endlag: [7, 7, 8, 17],
       anims: ['kick', 'jabR', 'spinKick', 'dropKick'],
       launchKnockback: 14,
       launchLift: 12,
@@ -415,7 +415,7 @@ export const CHARACTERS = {
   },
   // --------------------------------------------------------------------------
   magnus: {
-    stats: { walkSpeed: 6.4, jump: 10.6, weight: 1.6, airControl: 0.7, dashCooldown: 1.6, maxHealth: 130 },
+    stats: { walkSpeed: 6.2, jump: 10.6, weight: 1.6, airControl: 0.7, dashCooldown: 1.65, maxHealth: 120 },
     m1: {
       damage: [3.8, 3.8, 4.4, 7],
       startup: [6, 6, 7, 10],
