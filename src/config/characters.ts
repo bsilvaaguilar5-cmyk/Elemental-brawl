@@ -64,9 +64,11 @@ export const GLOBAL = {
   status: {
     /** Burn stacks (up to 3): each stack ticks its own damage. */
     burn: { duration: 4, tick: 0.5, damage: 1, maxStacks: 3 },
-    soaked: { duration: 5, speedMult: 0.72 },
+    /** Waterlogged: takes extra knockback (and conducts lightning). */
+    soaked: { duration: 5, knockbackMult: 1.25 },
     cracked: { duration: 5, damageTakenMult: 1.15 },
-    shocked: { duration: 5, stun: 0.5 },
+    /** The next hit stuns; two stacks (Overload) stun for much longer. */
+    shocked: { duration: 5, stun: 0.5, maxStacks: 2, overloadStun: 1.1 },
     /** Frost slow: slower walking, dashing and cooldowns. */
     chilled: { duration: 4, cooldownRate: 0.6, dashMult: 0.65, speedMult: 0.72 },
     /** Frostbite stacks: the third freezes the target solid. */
@@ -79,6 +81,7 @@ export const GLOBAL = {
     crystallized: { duration: 0.9, shatterMult: 1.5 },
     /** The next hit taken deals bonus damage and discharges. */
     ionized: { duration: 5, bonus: 1.25 },
+    /** Knocked breathless: cannot jump or double jump. */
     winded: { duration: 4 },
     /** Awakening meter builds at half speed; shadow attacks deal bonus damage. */
     hexed: { duration: 4, meterGainMult: 0.5, shadowBonus: 1.1 },
@@ -184,13 +187,13 @@ export const CHARACTERS = {
       launchLift: 10,
     },
     skills: {
-      flareJab: { name: 'Flare Jab', type: 'RUSH', desc: 'Rocket forward on a jet of flame and drive a burning punch through the first enemy in your path.', damage: 8, cooldown: 9.5, startup: 7, active: 12, endlag: 15, speed: 27, range: 1.9, knockback: 12, lift: 4, hitstun: 0.5, burnTime: 3 },
-      risingFlame: { name: 'Rising Flame', type: 'LAUNCHER', desc: 'A blazing uppercut that launches the target skyward and carries Vesta up after them for an air combo.', damage: 9, cooldown: 11, startup: 8, active: 7, endlag: 18, range: 2.5, knockback: 3, lift: 18, selfLift: 13, burnTime: 2 },
-      blazeBarrage: { name: 'Blaze Barrage', type: 'FLURRY', desc: 'A storm of fiery punches that pins the target in place, ending in a burning hook.', damage: 1.2, cooldown: 13, startup: 6, active: 34, endlag: 16, range: 2.6, hitInterval: 0.06, finisherDamage: 8, knockback: 17, lift: 8, burnTime: 3 },
-      phoenixDrop: { name: 'Phoenix Drop', type: 'SLAM', desc: 'Leap onto the target and crash down heel-first in an eruption of flame.', damage: 13, cooldown: 14, startup: 18, active: 8, endlag: 20, range: 12, radius: 3.2, knockback: 12, lift: 12, burnTime: 3 },
+      flareJab: { name: 'Flare Jab', type: 'RUSH', desc: 'Rocket forward on a jet of flame and drive a burning punch through the first enemy. Hitting a target that was already Burning refunds half the cooldown.', damage: 8, cooldown: 9.5, startup: 7, active: 12, endlag: 15, speed: 27, range: 1.9, knockback: 12, lift: 4, hitstun: 0.5, burnTime: 4, refund: 0.5 },
+      risingFlame: { name: 'Rising Flame', type: 'LAUNCHER', desc: 'Reversal: an invulnerable blazing uppercut that launches the target and carries Vesta up after them.', damage: 9, cooldown: 12, startup: 6, active: 8, endlag: 20, range: 2.6, knockback: 3, lift: 18, selfLift: 13, burnTime: 3 },
+      blazeBarrage: { name: 'Blaze Barrage', type: 'FLURRY', desc: 'A storm of fiery punches. The finishing hook detonates every Burn stack on the target for a burst of bonus damage.', damage: 1.1, cooldown: 13, startup: 6, active: 32, endlag: 16, range: 2.6, hitInterval: 0.06, finisherDamage: 6, knockback: 17, lift: 8, detonate: 5 },
+      flameWheel: { name: 'Flame Wheel', type: 'RUSH', desc: 'Cartwheel forward wrapped in fire, steering with your aim and scorching everyone you roll through, then burst outward.', damage: 1.8, cooldown: 12, startup: 7, active: 46, endlag: 16, speed: 12.5, radius: 1.9, hitInterval: 0.15, finisherDamage: 6, knockback: 14, lift: 8 },
     },
-    awakening: { name: 'Wildfire', desc: 'Every hit sets enemies ablaze and your abilities strike harder and recharge faster. Press again for Meteor Dive.' },
-    ultimate: { name: 'Meteor Dive', type: 'SLAM', desc: 'Leap high and crash down on the nearest enemy as a living meteor.', damage: 24, cooldown: 0, startup: 30, active: 6, endlag: 24, radius: 5, range: 16, knockback: 18, lift: 16 },
+    awakening: { name: 'Wildfire', desc: 'Every hit sets enemies ablaze and your abilities strike harder and recharge faster. Press again for Supernova.' },
+    ultimate: { name: 'Supernova', type: 'STRIKE', desc: 'Become a star: gather heat, then explode in a nova that engulfs everything nearby in max-stack Burn and sends Vesta into Overheat.', damage: 24, cooldown: 0, startup: 30, active: 22, endlag: 26, radius: 9, knockback: 22, lift: 14 },
   },
   // --------------------------------------------------------------------------
   nerissa: {
@@ -205,12 +208,12 @@ export const CHARACTERS = {
       launchLift: 10,
     },
     skills: {
-      riptide: { name: 'Riptide', type: 'GRAB', desc: 'Lash a water tether at a nearby enemy, reel them in and smash them into the ground. Applies Soaked.', damage: 3, cooldown: 10, startup: 8, active: 8, endlag: 16, range: 4.6, slamDamage: 9, soakTime: 4 },
-      tideLash: { name: 'Tide Lash', type: 'STRIKE', desc: 'A long whip of pressurized water that cracks across everything in front of you. Applies Soaked.', damage: 8, cooldown: 9, startup: 9, active: 5, endlag: 15, range: 5.8, arc: 60, knockback: 11, lift: 4, soakTime: 3 },
-      undertowKick: { name: 'Undertow Kick', type: 'LAUNCHER', desc: 'A backflipping kick wrapped in surf that launches the target and lifts Nerissa after them.', damage: 8, cooldown: 11, startup: 8, active: 8, endlag: 18, range: 2.6, knockback: 4, lift: 17, selfLift: 11, soakTime: 4 },
-      stillWater: { name: 'Still Water', type: 'COUNTER', desc: 'Counter stance: absorb an incoming strike and answer with a crashing palm of water. Applies Soaked.', damage: 11, cooldown: 13, startup: 3, active: 28, endlag: 34, knockback: 15, lift: 10, soakTime: 4 },
+      riptide: { name: 'Riptide', type: 'GRAB', desc: 'Fire a water tether at the first enemy within 9 m and yank them right to your feet, Soaked and open for a follow-up.', damage: 4, cooldown: 10, startup: 8, active: 6, endlag: 14, range: 9, pullTime: 0.22, stun: 0.5, soakTime: 5 },
+      tideLash: { name: 'Tide Lash', type: 'STRIKE', desc: 'A long whip of pressurized water. The tip is the sweet spot and hits twice as hard. With a full Tide meter it also unleashes a travelling Tidal Wave.', damage: 6, cooldown: 9, startup: 9, active: 5, endlag: 15, range: 6, arc: 55, tipFrom: 4.2, knockback: 10, lift: 4, soakTime: 4, waveDamage: 10, waveSpeed: 15 },
+      undertowKick: { name: 'Undertow Kick', type: 'STRIKE', desc: 'Low-profile surf slide that ducks under high attacks and projectiles and sweeps the legs out from under everyone it touches.', damage: 7, cooldown: 10, startup: 5, active: 16, endlag: 16, speed: 14, range: 2.2, knockback: 5, lift: 7, soakTime: 4 },
+      stillWater: { name: 'Still Water', type: 'SHIELD', desc: 'Become still water for 1.2 s: every hit is absorbed into Tide, then the stored force bursts outward.', damage: 4, cooldown: 13, startup: 3, active: 72, endlag: 18, radius: 3.8, absorbScale: 0.6, maxDamage: 18, knockback: 14, lift: 8, soakTime: 5 },
     },
-    awakening: { name: 'Maelstrom', desc: 'Every hit Soaks and drags enemies toward you, and your abilities strike harder and recharge faster. Press again for Tidal Crush.', pull: 3 },
+    awakening: { name: 'Maelstrom', desc: 'Every hit Soaks and drags enemies toward you, Tide builds twice as fast, and your abilities strike harder and recharge faster. Press again for Tidal Crush.', pull: 3 },
     ultimate: { name: 'Tidal Crush', type: 'GRAB', desc: 'Surge forward, seize the target in a whirlpool and blast them skyward on a towering geyser.', damage: 22, cooldown: 0, startup: 12, active: 14, endlag: 30, range: 3.2, speed: 22, lift: 24 },
   },
   // --------------------------------------------------------------------------
@@ -226,13 +229,13 @@ export const CHARACTERS = {
       launchLift: 9,
     },
     skills: {
-      landslideCharge: { name: 'Landslide Charge', type: 'RUSH', desc: 'An armored shoulder rush that bulldozes the first enemy in the way.', damage: 11, cooldown: 13, startup: 11, active: 32, endlag: 18, speed: 18, range: 1.9, knockback: 18, lift: 9 },
-      quakeSlam: { name: 'Quake Slam', type: 'SLAM', desc: 'Bound onto the target and stomp the earth, launching everyone at your feet. Applies Cracked.', damage: 10, cooldown: 12, startup: 16, active: 6, endlag: 18, range: 9, radius: 4, knockback: 6, lift: 11, crackTime: 5 },
-      rockBottom: { name: 'Rock Bottom', type: 'GRAB', desc: 'Seize the enemy in front of you, hoist them overhead and body-slam them into the stone. Applies Cracked.', damage: 3, cooldown: 12, startup: 7, active: 6, endlag: 14, range: 2.4, slamDamage: 13, crackTime: 5 },
-      bedrock: { name: 'Bedrock', type: 'COUNTER', desc: 'Counter stance: shrug off an incoming strike and slam back with a fist of stone. Applies Cracked.', damage: 12, cooldown: 15, startup: 3, active: 28, endlag: 40, knockback: 16, lift: 12, crackTime: 5 },
+      landslideCharge: { name: 'Landslide Charge', type: 'RUSH', desc: 'A super-armored bulldozer charge that scoops up every enemy in the path, carries them along and dumps them all at the end.', damage: 3, cooldown: 13, startup: 11, active: 36, endlag: 18, speed: 17, radius: 1.7, finalDamage: 9, knockback: 20, lift: 9 },
+      quakeWave: { name: 'Quake Wave', type: 'SLAM', desc: 'Stomp a shockwave that rolls along the floor, popping up every grounded enemy it passes. Airborne targets are safe from it. Applies Cracked.', damage: 9, cooldown: 11, startup: 14, active: 4, endlag: 20, speed: 16, life: 1.0, radius: 1.3, lift: 13, crackTime: 5 },
+      rockBottom: { name: 'Rock Bottom', type: 'GRAB', desc: 'Seize the enemy, even through super armor, and suplex them into the stone. Their armor stays broken for 4 s. Applies Cracked.', damage: 3, cooldown: 12, startup: 7, active: 6, endlag: 14, range: 2.4, slamDamage: 13, crackTime: 5, armorBreak: 4 },
+      bedrock: { name: 'Bedrock', type: 'SHIELD', desc: 'Root into the earth for 1.2 s with super armor, taking only a third of incoming damage. Everything you soaked comes back out as a shockwave.', damage: 5, cooldown: 15, startup: 4, active: 72, endlag: 22, takenMult: 0.35, storeScale: 0.9, maxDamage: 26, radius: 4.5, knockback: 12, lift: 10, crackTime: 5 },
     },
-    awakening: { name: 'Mountain Heart', desc: 'Super armor on every move, 20% damage reduction, and harder-hitting abilities. Press again for Avalanche.', damageTakenMult: 0.8 },
-    ultimate: { name: 'Avalanche', type: 'SLAM', desc: 'Leap onto the enemy with a fist the size of a boulder and bring the whole mountain down on them.', damage: 24, cooldown: 0, startup: 26, active: 6, endlag: 26, radius: 5.5, range: 14, knockback: 18, lift: 16 },
+    awakening: { name: 'Mountain Heart', desc: 'Super armor on every move, 20% damage reduction, Grit builds faster, and harder-hitting abilities. Press again for Avalanche.', damageTakenMult: 0.8 },
+    ultimate: { name: 'Avalanche', type: 'SLAM', desc: 'Pound the ground and call a mountain down from the sky: a colossal boulder tracks the target and crushes everything beneath it.', damage: 24, cooldown: 0, startup: 18, active: 40, endlag: 20, radius: 5.5, range: 24, height: 24, knockback: 18, lift: 16 },
   },
   // --------------------------------------------------------------------------
   juno: {
@@ -247,13 +250,13 @@ export const CHARACTERS = {
       launchLift: 10,
     },
     skills: {
-      blinkStrike: { name: 'Blink Strike', type: 'RUSH', desc: 'Flash forward in a streak of lightning and strike the first enemy in your path. Applies Shocked.', damage: 7, cooldown: 7.5, startup: 4, active: 6, endlag: 12, distance: 9, width: 1.4, knockback: 7, lift: 4, shockTime: 4 },
-      chainStrike: { name: 'Chain Strike', type: 'RUSH', desc: 'A lunging strike whose current leaps to a second nearby enemy.', damage: 9, cooldown: 10.5, startup: 8, active: 8, endlag: 14, speed: 23, range: 1.9, chainRange: 7, chainDamage: 5 },
-      thunderKnee: { name: 'Thunder Knee', type: 'LAUNCHER', desc: 'A crackling flying knee that launches the target and carries Juno up after them. Applies Shocked.', damage: 8, cooldown: 11, startup: 7, active: 7, endlag: 17, range: 2.4, knockback: 4, lift: 17, selfLift: 12, shockTime: 4 },
-      voltFlurry: { name: 'Volt Flurry', type: 'FLURRY', desc: 'A blur of lightning-fast kicks that locks the target in place, finished with a thunderclap heel.', damage: 1, cooldown: 12, startup: 5, active: 32, endlag: 15, range: 2.6, hitInterval: 0.05, finisherDamage: 8, knockback: 15, lift: 9, shockTime: 4 },
+      arcDash: { name: 'Arc Dash', type: 'RUSH', desc: 'Pinball through up to three nearby enemies in a chain of lightning hops, Shocking each one and ending behind the last.', damage: 5, cooldown: 9, startup: 4, active: 18, endlag: 12, range: 9, chainRange: 7, hops: 3, distance: 9, knockback: 4, lift: 3, shockTime: 4 },
+      overloadPalm: { name: 'Overload Palm', type: 'STRIKE', desc: 'A crackling palm that Overloads the target: the next hit they take from anyone stuns them for over a second.', damage: 6, cooldown: 8, startup: 6, active: 4, endlag: 14, range: 2.4, knockback: 6, overloadTime: 6 },
+      thunderKnee: { name: 'Thunder Knee', type: 'LAUNCHER', desc: 'A flying knee that crosses 6 m in a flash and launches the target, carrying Juno up after them. Applies Shocked.', damage: 8, cooldown: 11, startup: 6, active: 16, endlag: 17, distance: 6, range: 1.9, knockback: 4, lift: 17, selfLift: 12, shockTime: 4 },
+      voltFlurry: { name: 'Volt Flurry', type: 'FLURRY', desc: 'Dump every Static pip into a blur of kicks: each pip makes it faster and the finisher heavier. At three pips the finisher calls down a thunderbolt.', damage: 1, cooldown: 12, startup: 5, active: 30, endlag: 15, range: 2.6, hitInterval: 0.06, finisherDamage: 6, pipDamage: 4, knockback: 15, lift: 9 },
     },
-    awakening: { name: 'Overcharge', desc: 'Doubled movement speed, M1 hits chain lightning, and harder-hitting abilities. Press again for Thousand Volts.', speedMult: 2, chainDamage: 2, chainRange: 6 },
-    ultimate: { name: 'Thousand Volts', type: 'RUSH', desc: 'Blink around the target striking from every angle, then drive them into the ground with a thunder kick.', damage: 4, cooldown: 0, startup: 10, active: 50, endlag: 22, range: 14, strikes: 6, finalDamage: 10, lift: 12 },
+    awakening: { name: 'Overcharge', desc: 'Doubled movement speed, M1 hits chain lightning, Static never decays, and harder-hitting abilities. Press again for Thunderhead.', speedMult: 2, chainDamage: 2, chainRange: 6 },
+    ultimate: { name: 'Thunderhead', type: 'BEAM', desc: 'Rise into the sky and summon a storm over the whole arena: every enemy, anywhere, is struck by lightning three times, the last bolt launching them.', damage: 6, cooldown: 0, startup: 20, active: 96, endlag: 18, strikes: 3, finalDamage: 9, lift: 15 },
   },
   // --------------------------------------------------------------------------
   tamsin: {
@@ -268,12 +271,12 @@ export const CHARACTERS = {
       launchLift: 12,
     },
     skills: {
-      tailwind: { name: 'Tailwind', type: 'RUSH', desc: 'An air dash usable twice before landing that clips enemies on the way.', damage: 3, cooldown: 3.35, startup: 2, active: 12, endlag: 6, speed: 24, charges: 2 },
-      updraft: { name: 'Updraft', type: 'LAUNCHER', desc: 'A burst of rising wind that launches Tamsin and a nearby enemy skyward.', damage: 6.5, cooldown: 11, startup: 8, active: 4, endlag: 14, radius: 3.3, lift: 17, selfLift: 15 },
-      cycloneKick: { name: 'Cyclone Kick', type: 'FLURRY', desc: 'Spin into a whirlwind of kicks that shreds everyone at arm\'s length, ending in a gale blast. Applies Winded.', damage: 1.3, cooldown: 13, startup: 6, active: 30, endlag: 15, radius: 2.8, hitInterval: 0.08, finisherDamage: 7, knockback: 15, lift: 10, windTime: 3 },
-      skyfall: { name: 'Skyfall', type: 'SLAM', desc: 'Spring into the air and dive feet-first onto the target. Works from the air too.', damage: 11, cooldown: 12, startup: 13, active: 8, endlag: 17, range: 13, radius: 3, knockback: 10, lift: 13 },
+      tailwind: { name: 'Tailwind', type: 'RUSH', desc: 'An air dash with two charges per jump (three with half a Gale meter) that clips enemies on the way.', damage: 3, cooldown: 3.35, startup: 2, active: 12, endlag: 6, speed: 24, charges: 2 },
+      updraft: { name: 'Updraft', type: 'LAUNCHER', desc: 'A burst of rising wind that launches every enemy around Tamsin and lifts her up with them.', damage: 6.5, cooldown: 11, startup: 8, active: 4, endlag: 14, radius: 3.3, lift: 17, selfLift: 15 },
+      cycloneKick: { name: 'Cyclone Kick', type: 'FLURRY', desc: 'Become a steerable whirlwind of kicks that sucks nearby enemies in and drags them along, ending in a gale blast. Applies Winded.', damage: 1.3, cooldown: 13, startup: 6, active: 34, endlag: 15, radius: 2.8, pullRadius: 5, pull: 9, hitInterval: 0.08, finisherDamage: 7, knockback: 15, lift: 10, windTime: 3 },
+      downburst: { name: 'Downburst', type: 'SLAM', desc: 'From the air, blast a column of wind straight down that spikes everyone below into the floor, bouncing Tamsin back up with a Tailwind charge restored. Applies Winded.', damage: 10, cooldown: 11, startup: 10, active: 6, endlag: 14, radius: 2.6, depth: 16, bounce: 13, windTime: 3 },
     },
-    awakening: { name: 'Stormborne', desc: 'Hover and fight freely in the air with harder-hitting abilities. Press again for Tempest Rush.', riseSpeed: 7, hoverFall: 1.5 },
+    awakening: { name: 'Stormborne', desc: 'Hover and fight freely in the air, Gale stays full, and abilities hit harder. Press again for Tempest Rush.', riseSpeed: 7, hoverFall: 1.5 },
     ultimate: { name: 'Tempest Rush', type: 'GRAB', desc: 'Catch the target in a cyclone, spin them high into the sky and spike them back down.', damage: 20, cooldown: 0, startup: 10, active: 12, endlag: 34, range: 3.4, speed: 20 },
   },
   // --------------------------------------------------------------------------
@@ -289,13 +292,13 @@ export const CHARACTERS = {
       launchLift: 10,
     },
     skills: {
-      frostRush: { name: 'Frost Rush', type: 'RUSH', desc: 'Skate forward on a trail of frost and drive an ice-gauntlet punch into the first enemy. Applies Chilled.', damage: 8, cooldown: 9.5, startup: 8, active: 12, endlag: 15, speed: 25, range: 1.9, knockback: 11, lift: 4, chillTime: 4 },
-      glacierUppercut: { name: 'Glacier Uppercut', type: 'LAUNCHER', desc: 'An ice-encased uppercut that launches the target and lifts Halvard after them. Applies Chilled.', damage: 10, cooldown: 12, startup: 9, active: 7, endlag: 18, range: 2.5, knockback: 3, lift: 18, selfLift: 10, chillTime: 3 },
-      frostGrip: { name: 'Frost Grip', type: 'GRAB', desc: 'Grab the enemy, freeze them solid in your fist and shatter them across the arena. Applies Chilled.', damage: 3, cooldown: 13, startup: 7, active: 6, endlag: 14, range: 2.4, slamDamage: 11, chillTime: 4 },
-      frozenMirror: { name: 'Frozen Mirror', type: 'COUNTER', desc: 'Counter stance: encase yourself in ice, then shatter outward into the attacker. Applies Chilled.', damage: 11, cooldown: 13, startup: 3, active: 28, endlag: 36, knockback: 15, lift: 11, chillTime: 4 },
+      shieldBash: { name: 'Shield Bash', type: 'RUSH', desc: 'Slam forward behind a shield of ice, shoving everyone in front far away. Applies Chilled and a stack of Frostbite.', damage: 7, cooldown: 8, startup: 7, active: 10, endlag: 16, speed: 14, range: 2.4, arc: 140, knockback: 24, lift: 3, chillTime: 3 },
+      icePillar: { name: 'Ice Pillar', type: 'LAUNCHER', desc: 'Mark a spot up to 11 m away; a pillar of ice erupts there a moment later and launches whoever stands on it. Adds Frostbite.', damage: 9, cooldown: 11, startup: 21, active: 4, endlag: 16, range: 11, radius: 1.7, lift: 19 },
+      glacialLock: { name: 'Glacial Lock', type: 'GRAB', desc: 'Grab the enemy, freeze them into a block of ice and kick it across the floor, bowling over everyone in the way.', damage: 3, cooldown: 13, startup: 7, active: 6, endlag: 16, range: 2.4, slamDamage: 7, slideSpeed: 20, slideTime: 0.75, bowlDamage: 8 },
+      frozenMirror: { name: 'Frozen Mirror', type: 'COUNTER', desc: 'A split-second parry. Catch any attack, even a projectile, and the attacker is frozen solid on the spot.', damage: 4, cooldown: 12, startup: 2, active: 12, endlag: 30, knockback: 2, lift: 0 },
     },
-    awakening: { name: 'Absolute Zero', desc: 'Every hit Chills, you take 15% less damage, and your abilities strike harder. Press again for Glacial Execution.', damageTakenMult: 0.85 },
-    ultimate: { name: 'Glacial Execution', type: 'GRAB', desc: 'Seize the target, freeze them in a block of glacier ice and shatter it with one colossal punch.', damage: 24, cooldown: 0, startup: 10, active: 10, endlag: 36, range: 3, speed: 18 },
+    awakening: { name: 'Absolute Zero', desc: 'Every hit Chills, you take 15% less damage, Glacier Armor regenerates twice as fast, and your abilities strike harder. Press again for Blizzard Prison.', damageTakenMult: 0.85 },
+    ultimate: { name: 'Blizzard Prison', type: 'SLAM', desc: 'Raise a dome of glacier ice around yourself that freezes everyone inside, then shatter it outward.', damage: 20, cooldown: 0, startup: 16, active: 60, endlag: 24, radius: 7, freeze: 1.3, knockback: 16, lift: 15 },
   },
   // --------------------------------------------------------------------------
   vesper: {
@@ -310,13 +313,13 @@ export const CHARACTERS = {
       launchLift: 11,
     },
     skills: {
-      shadeStep: { name: 'Shade Step', type: 'RUSH', desc: 'Sink into the shadows and burst out behind the aimed enemy with a rending slash.', damage: 6, cooldown: 11, startup: 7, active: 6, endlag: 15, range: 14, fallback: 7, knockback: 9, lift: 5, hitstun: 0.45 },
-      nightRend: { name: 'Night Rend', type: 'FLURRY', desc: 'A frenzy of shadow-claw slashes that holds the target in place, ending in a raking blow. Applies Hexed.', damage: 1.1, cooldown: 12, startup: 5, active: 30, endlag: 15, range: 2.6, hitInterval: 0.06, finisherDamage: 7, knockback: 14, lift: 8, hexTime: 3 },
-      shadowGrasp: { name: 'Shadow Grasp', type: 'GRAB', desc: 'Shadow hands snatch an enemy within reach and drag them down into a crushing slam. Applies Hexed.', damage: 3, cooldown: 13, startup: 7, active: 8, endlag: 14, range: 3.4, slamDamage: 10, hexTime: 3 },
-      fade: { name: 'Fade', type: 'COUNTER', desc: 'Counter stance: melt into shadow beneath an incoming strike and erupt behind the attacker. Applies Hexed.', damage: 10, cooldown: 14, startup: 3, active: 26, endlag: 36, knockback: 13, lift: 10, hexTime: 3 },
+      shadowSwap: { name: 'Shadow Swap', type: 'GRAB', desc: 'Trade places with an enemy up to 12 m away through the shadows. They come out disoriented, turned around and Hexed.', damage: 3, cooldown: 11, startup: 8, active: 4, endlag: 12, range: 12, fallback: 6, stun: 0.6, hexTime: 3 },
+      nightRend: { name: 'Night Rend', type: 'FLURRY', desc: 'A frenzy of shadow-claw slashes that drinks the target: every hit heals Vesper for part of the damage. Applies Hexed.', damage: 1.1, cooldown: 12, startup: 5, active: 30, endlag: 15, range: 2.6, hitInterval: 0.06, finisherDamage: 7, knockback: 14, lift: 8, hexTime: 3, lifesteal: 0.35 },
+      shadowGrasp: { name: 'Shadow Grasp', type: 'GRAB', desc: 'Send a shadow hand crawling along the floor. It seizes the first grounded enemy within 9 m, drags them under, then hurls them out of the dark. Applies Hexed.', damage: 3, cooldown: 13, startup: 8, active: 4, endlag: 14, range: 9, speed: 17, slamDamage: 9, hexTime: 3 },
+      fade: { name: 'Fade', type: 'COUNTER', desc: 'Phase out of reality and drift back. If any attack passes through you, reappear behind the attacker and strike. Applies Hexed.', damage: 10, cooldown: 14, startup: 2, active: 30, endlag: 30, drift: 7, knockback: 13, lift: 10, hexTime: 3 },
     },
-    awakening: { name: 'Total Eclipse', desc: 'Every hit Hexes and returns 15% of its damage as health, Shade Step recharges twice as fast, and abilities hit harder. Press again for Eclipse Execution.', lifesteal: 0.15, hexTime: 3 },
-    ultimate: { name: 'Eclipse Execution', type: 'RUSH', desc: 'Vanish, then tear into the target from five directions at once before a final crushing slash.', damage: 4, cooldown: 0, startup: 12, active: 46, endlag: 22, range: 14, strikes: 5, finalDamage: 10, lift: 14, hexTime: 5 },
+    awakening: { name: 'Total Eclipse', desc: 'Every hit Hexes and returns 15% of its damage as health, Shadow Swap recharges twice as fast, and abilities hit harder. Press again for Eclipse Execution.', lifesteal: 0.15, hexTime: 3 },
+    ultimate: { name: 'Eclipse Execution', type: 'RUSH', desc: 'Vanish and blink between every enemy within 14 m, cutting each of them down, then finish them all with one crushing slash.', damage: 4, cooldown: 0, startup: 12, active: 50, endlag: 22, range: 14, strikes: 6, maxTargets: 5, finalDamage: 10, lift: 14, hexTime: 5 },
   },
   // --------------------------------------------------------------------------
   briar: {
@@ -331,12 +334,12 @@ export const CHARACTERS = {
       launchLift: 10,
     },
     skills: {
-      briarRush: { name: 'Briar Rush', type: 'RUSH', desc: 'An armored shoulder charge bristling with thorns that tangles the first enemy hit. Applies Rooted.', damage: 8, cooldown: 10, startup: 9, active: 14, endlag: 16, speed: 21, range: 1.9, knockback: 12, lift: 5, rootTime: 0.6 },
-      brambleUppercut: { name: 'Bramble Uppercut', type: 'LAUNCHER', desc: 'A vine-wrapped uppercut that hurls the target skyward and lifts Briar after them.', damage: 9, cooldown: 12, startup: 9, active: 7, endlag: 19, range: 2.5, knockback: 3, lift: 17, selfLift: 9 },
-      strangleVine: { name: 'Strangle Vine', type: 'GRAB', desc: 'Lash a thorned vine at an enemy within reach, reel them in and slam them down. Applies Rooted.', damage: 3, cooldown: 13, startup: 9, active: 8, endlag: 14, range: 5, slamDamage: 10, rootTime: 0.8 },
-      thornskin: { name: 'Thornskin', type: 'COUNTER', desc: 'Counter stance: bark armor bristles with thorns that impale the attacker. Applies Rooted.', damage: 11, cooldown: 14, startup: 3, active: 28, endlag: 36, knockback: 12, lift: 9, rootTime: 0.7 },
+      grappleVine: { name: 'Grapple Vine', type: 'RUSH', desc: 'Hook a vine onto an enemy up to 12 m away, or onto the floor ahead, and haul yourself there. Arriving on an enemy ends in a thorned kick.', damage: 6, cooldown: 9, startup: 6, active: 6, endlag: 12, range: 12, floorDist: 10, pullTime: 0.3, knockback: 9, lift: 6 },
+      rootEruption: { name: 'Root Eruption', type: 'SLAM', desc: 'Roots burst out of the ground in a line ahead, Rooting everyone they pass. Roots last longer at higher Growth.', damage: 5, cooldown: 11, startup: 10, active: 4, endlag: 16, length: 12, width: 1.4, travel: 0.42, rootTime: 1.2 },
+      strangleVine: { name: 'Strangle Vine', type: 'GRAB', desc: 'Leash an enemy within 7 m for 3 s. If they stray more than 5 m away, the vine yanks them back with a lash.', damage: 3, cooldown: 13, startup: 8, active: 6, endlag: 12, range: 7, leash: 5, duration: 3, yankDamage: 2.5, tick: 1 },
+      thornskin: { name: 'Thornskin', type: 'SHIELD', desc: 'Grow thorn armor for 4 s: take 20% less damage, and every melee attacker takes recoil damage and is Rooted.', damage: 3, cooldown: 15, startup: 10, active: 4, endlag: 10, duration: 4, recoil: 0.3, reduce: 0.8, rootTime: 0.6 },
     },
-    awakening: { name: 'Full Bloom', desc: 'Regenerate 1.5 health per second, every hit briefly Roots, and abilities hit harder. Press again for Worldroot Crush.', regen: 1.5, rootTime: 0.3 },
+    awakening: { name: 'Full Bloom', desc: 'Regenerate 1.5 health per second, every hit briefly Roots, Growth climbs faster, and abilities hit harder. Press again for Worldroot Crush.', regen: 1.5, rootTime: 0.3 },
     ultimate: { name: 'Worldroot Crush', type: 'GRAB', desc: 'Giant roots burst up around the target, wrap them tight and slam them into the ground again and again.', damage: 7, cooldown: 0, startup: 14, active: 10, endlag: 44, range: 8, finalDamage: 12, heal: 20 },
   },
   // --------------------------------------------------------------------------

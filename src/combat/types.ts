@@ -5,14 +5,14 @@ import type { Fighter } from './fighter';
 
 export type { ElementId };
 /** Melee attack families. Counters catch everything except grabs; grabs ignore blocks. */
-export type AttackType = 'STRIKE' | 'RUSH' | 'LAUNCHER' | 'GRAB' | 'FLURRY' | 'SLAM' | 'COUNTER' | 'BEAM';
+export type AttackType = 'STRIKE' | 'RUSH' | 'LAUNCHER' | 'GRAB' | 'FLURRY' | 'SLAM' | 'COUNTER' | 'BEAM' | 'PROJECTILE' | 'SHIELD';
 export type StatusId = 'burn' | 'soaked' | 'cracked' | 'shocked' | 'chilled' | 'winded' | 'hexed' | 'rooted' | 'frostbite' | 'silenced' | 'grounded' | 'crystallized' | 'ionized';
-export type CharId = 'vesta' | 'nerissa' | 'gorran' | 'juno' | 'tamsin' | 'halvard' | 'vesper' | 'briar' | 'paragon';
+export type CharId = 'vesta' | 'nerissa' | 'gorran' | 'juno' | 'tamsin' | 'halvard' | 'vesper' | 'briar' | 'paragon' | 'kaelen' | 'sora' | 'magnus' | 'zephyrine' | 'mateo';
 export type ReactionId = 'conduct' | 'thaw' | 'flare' | 'shatter';
 
-export const ATTACK_TYPES: AttackType[] = ['STRIKE', 'RUSH', 'LAUNCHER', 'GRAB', 'FLURRY', 'SLAM', 'COUNTER', 'BEAM'];
+export const ATTACK_TYPES: AttackType[] = ['STRIKE', 'RUSH', 'LAUNCHER', 'GRAB', 'FLURRY', 'SLAM', 'COUNTER', 'BEAM', 'PROJECTILE', 'SHIELD'];
 /** What a counter stance catches: every attack except a grab. */
-export const COUNTERABLE: AttackType[] = ['STRIKE', 'RUSH', 'LAUNCHER', 'FLURRY', 'SLAM', 'COUNTER', 'BEAM'];
+export const COUNTERABLE: AttackType[] = ['STRIKE', 'RUSH', 'LAUNCHER', 'FLURRY', 'SLAM', 'COUNTER', 'BEAM', 'PROJECTILE', 'SHIELD'];
 
 export interface HitSpec {
   name: string;
@@ -38,6 +38,10 @@ export interface HitSpec {
   guardBreak?: boolean;
   noCounter?: boolean;
   armorPierce?: boolean;
+  /** Strips super armor and interrupts an armored move (Resonant Strike, Rock Bottom). */
+  breakArmor?: boolean;
+  /** Sweeps low: low-profile moves cannot duck it. */
+  low?: boolean;
   heavy?: boolean;
   isM1?: boolean;
   m1Index?: number;

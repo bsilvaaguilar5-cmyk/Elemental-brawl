@@ -31,6 +31,8 @@ export interface ProjectileOpts {
   /** Radius growth per second (expanding wave fronts). */
   grow?: number;
   reflectable?: boolean;
+  /** Skip targets this returns false for (e.g. ground waves miss airborne fighters). */
+  filter?(p: Projectile, target: Fighter): boolean;
   /** Visual; positioned and oriented every frame, removed on expiry. */
   mesh?: THREE.Object3D;
   onUpdate?(p: Projectile, dt: number): void;
@@ -147,6 +149,7 @@ export class ProjectileSystem {
       const dx = p.pos.x - f.pos.x;
       const dz = p.pos.z - f.pos.z;
       if (dx * dx + dz * dz + dy * dy > (p.radius + G.capsule.radius) ** 2) continue;
+      if (o.filter && !o.filter(p, f)) continue;
       p.hitSet.add(f);
       if (f.reflecting > 0 && o.reflectable !== false) {
         this.reflect(p, f);
@@ -199,8 +202,9 @@ export class ProjectileSystem {
 function disposeObject(o: THREE.Object3D): void {
   o.traverse((c) => {
     const m = c as THREE.Mesh;
-    if (m.geometry && !m.geometry.userData.shared) m.geometry.dispose();
+    // fxmesh flags cached geometry/materials on the mesh; never dispose those.
+    if (m.geometry && !m.userData.sharedGeo) m.geometry.dispose();
     const mat = m.material as THREE.Material | undefined;
-    if (mat && !Array.isArray(mat) && !mat.userData.shared) mat.dispose();
+    if (mat && !Array.isArray(mat) && !m.userData.sharedMat) mat.dispose();
   });
 }

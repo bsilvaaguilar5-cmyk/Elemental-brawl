@@ -322,6 +322,15 @@ function crack(P: Pen, x: number, y: number, s: number): void {
   ]);
 }
 
+function ellipse(P: Pen, x: number, y: number, rx: number, ry: number, color = W, lw = 0.08): void {
+  const pts: Pt[] = [];
+  for (let i = 0; i <= 32; i++) {
+    const a = (i / 32) * Math.PI * 2;
+    pts.push([x + Math.cos(a) * rx, y + Math.sin(a) * ry]);
+  }
+  P.stroke(pts, color, lw);
+}
+
 function person(P: Pen, x: number, y: number, s: number, fill = W): void {
   P.circle(x, y - 0.55 * s, 0.22 * s, fill, 0.1);
   const t = T(x, y, s);
@@ -441,18 +450,27 @@ const ICONS: Record<CharId, Partial<Record<IconSlot, Draw>>> = {
       P.speedLines(-0.55, 0.52, 0.35, 1, 0.3, Math.PI);
     },
     skill4: (P) => {
-      // Phoenix Drop: a flaming heel diving to the ground
-      ground(P, 0.82);
-      crack(P, 0.1, 0.82, 0.9);
-      flame(P, -0.2, -0.35, 0.55, Math.PI + 0.35, P.accent);
-      wing(P, -0.05, -0.25, 0.5, -1, P.accent);
-      wing(P, 0.05, -0.25, 0.5, 1, P.accent);
-      arrow(P, [0.15, -0.35], [0.15, 0.62], W, 0.12, 0.26);
+      // Flame Wheel: a burning cartwheel rolling forward
+      ground(P, 0.88);
+      P.ring(0.15, 0.08, 0.6, P.accent, 0.16);
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2 + 0.3;
+        flame(P, 0.15 + Math.cos(a) * 0.62, 0.08 + Math.sin(a) * 0.62, 0.2, a + Math.PI / 2, i % 2 ? W : P.accent);
+      }
+      P.ink([[0.15, -0.2], [0.35, 0.08], [0.15, 0.36], [-0.05, 0.08]], W, 0.1);
+      P.speedLines(-0.62, 0.1, 0.3, 3, 0.3, Math.PI);
     },
     ultimate: (P) => {
-      for (let i = 0; i < 3; i++) flame(P, 0.35 + i * 0.18, -0.55 - i * 0.12, 0.34 - i * 0.06, Math.PI * 0.78, P.accent);
-      rock(P, -0.1, 0.05, 0.42, 0, W);
-      P.burst(-0.5, 0.65, 0.18, 0.42, 8, P.accent);
+      // Supernova: a sun exploding outward in rings of fire
+      P.ring(0, 0, 0.94, P.accent, 0.06, 0.2, 1.4);
+      P.ring(0, 0, 0.94, P.accent, 0.06, 2.3, 3.6);
+      P.ring(0, 0, 0.94, P.accent, 0.06, 4.4, 5.7);
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        flame(P, Math.cos(a) * 0.62, Math.sin(a) * 0.62, 0.22, a + Math.PI / 2, i % 2 ? W : P.accent);
+      }
+      P.circle(0, 0, 0.36, '#fff2b0', 0.12);
+      P.circle(0, 0, 0.15, W, 0.06);
     },
     awaken: (P) => {
       for (let i = 0; i < 6; i++) {
@@ -481,25 +499,21 @@ const ICONS: Record<CharId, Partial<Record<IconSlot, Draw>>> = {
       drop(P, 0.8, -0.05, 0.22, Math.PI / 2, P.accent);
     },
     skill3: (P) => {
-      // Undertow Kick: a rising kick in a curl of water
-      ground(P, 0.8);
-      P.stroke(curve(0, 0.15, 0.7, Math.PI * 0.75, Math.PI * 2.1), P.accent, 0.16);
-      const t = T(0.05, 0.05, 0.85, -1.1);
+      // Undertow Kick: a low surf slide under an attack passing overhead
+      ground(P, 0.75);
+      const t = T(0.2, 0.42, 0.62, 0);
       P.ink([t(-0.4, -0.8), t(0.15, -0.8), t(0.15, 0.05), t(0.8, 0.2), t(0.85, 0.55), t(-0.45, 0.55)], W);
-      drop(P, -0.62, 0.45, 0.2, 0, P.accent);
-      drop(P, 0.62, 0.4, 0.17, 0, P.accent);
+      P.stroke(curve(-0.5, 0.35, 0.36, Math.PI * 0.15, Math.PI * 1.55), P.accent, 0.14);
+      drop(P, -0.15, 0.55, 0.13, 0, P.accent);
+      arrow(P, [-0.85, -0.55], [0.85, -0.55], W, 0.08, 0.2);
+      P.detail([[-0.6, -0.3], [0.6, -0.3]], 0.04);
     },
     skill4: (P) => {
-      for (const r of [0.35, 0.6, 0.85]) {
-        const pts: Pt[] = [];
-        for (let i = 0; i <= 32; i++) {
-          const a = (i / 32) * Math.PI * 2;
-          pts.push([Math.cos(a) * r, 0.55 + Math.sin(a) * r * 0.28]);
-        }
-        P.stroke(pts, P.accent, 0.06);
-      }
-      drop(P, 0, -0.2, 0.55);
-      arrow(P, [0.55, -0.1], [0.6, -0.8], W, 0.08, 0.2);
+      // Still Water: a bubble barrier drinking incoming blows
+      P.circle(0, 0.05, 0.6, P.accent + '99', 0.12);
+      P.ring(0, 0.05, 0.42, W, 0.05, Math.PI * 1.1, Math.PI * 1.5);
+      for (const a of [0.4, 2.5, 4.3]) arrow(P, [Math.cos(a) * 1.02, 0.05 + Math.sin(a) * 1.02], [Math.cos(a) * 0.72, 0.05 + Math.sin(a) * 0.72], W, 0.07, 0.16);
+      drop(P, 0, 0.08, 0.3, 0, W);
     },
     ultimate: (P) => {
       ground(P, 0.8);
@@ -526,20 +540,13 @@ const ICONS: Record<CharId, Partial<Record<IconSlot, Draw>>> = {
       P.speedLines(-0.6, 0.0, 0.45, 3, 0.35, Math.PI, P.accent);
     },
     skill2: (P) => {
-      ground(P, 0.6);
-      const t = T(0, -0.05, 0.75);
+      // Quake Wave: a stomp sends a shockwave rolling along the floor
+      ground(P, 0.8);
+      const t = T(-0.5, 0.2, 0.55);
       P.ink([t(-0.45, -0.95), t(0.1, -0.95), t(0.1, 0.0), t(0.75, 0.15), t(0.8, 0.6), t(-0.5, 0.6)], W);
-      for (const s of [-1, 1]) {
-        P.stroke(
-          [
-            [s * 0.65, 0.5],
-            [s * 0.92, 0.25],
-          ],
-          P.accent,
-          0.08,
-        );
-        crack(P, s * 0.5, 0.75, 0.6);
-      }
+      for (const r of [0.5, 0.8, 1.1]) P.stroke(curve(-0.3, 0.8, r, -Math.PI * 0.42, -Math.PI * 0.06, 10), P.accent, 0.09);
+      rock(P, 0.55, 0.42, 0.15, 0.3);
+      rock(P, 0.8, 0.12, 0.11, -0.5);
     },
     skill3: (P) => {
       // Rock Bottom: hoist overhead and slam down
@@ -556,12 +563,13 @@ const ICONS: Record<CharId, Partial<Record<IconSlot, Draw>>> = {
       P.ink([[-0.48, 0.42], [-0.12, -0.35], [0.05, -0.05], [0.22, -0.48], [0.5, 0.42]], P.accent, 0.1);
     },
     ultimate: (P) => {
-      // Avalanche: a colossal stone fist crashing down
-      ground(P, 0.85);
-      rock(P, -0.7, 0.62, 0.22, 0.3);
-      rock(P, 0.72, 0.6, 0.2, -0.4);
-      fist(P, 0, -0.05, 0.85, Math.PI / 2, P.accent);
-      for (const [x, y] of [[-0.6, -0.75], [0.62, -0.7]] as Pt[]) rock(P, x, y, 0.16);
+      // Avalanche: a mountain falling from the sky onto a marked spot
+      ground(P, 0.86);
+      ellipse(P, 0, 0.86, 0.75, 0.16, P.accent, 0.07);
+      rock(P, 0, -0.18, 0.6, 0.3, P.accent);
+      P.speedLines(0, -0.92, 0.28, 3, 0.36, -Math.PI / 2);
+      crack(P, -0.55, 0.86, 0.45);
+      crack(P, 0.55, 0.86, 0.45);
     },
     awaken: (P) => {
       P.ink([[0, 0.85], [-0.85, -0.05], [-0.6, -0.65], [-0.2, -0.75], [0, -0.45], [0.2, -0.75], [0.6, -0.65], [0.85, -0.05]], P.accent);
@@ -570,22 +578,19 @@ const ICONS: Record<CharId, Partial<Record<IconSlot, Draw>>> = {
   },
   juno: {
     skill1: (P) => {
-      const g = P.g;
-      g.setLineDash([0.12, 0.1]);
-      P.ring(-0.5, -0.1, 0.35, P.accent, 0.08);
-      g.setLineDash([]);
-      person(P, 0.45, 0.05, 0.75);
-      bolt(P, -0.02, -0.55, 0.3, Math.PI / 2);
+      // Arc Dash: a lightning path pinballing through three targets
+      const pts: Pt[] = [[-0.85, 0.6], [-0.38, -0.42], [0.12, 0.45], [0.72, -0.52]];
+      P.stroke(pts, P.accent, 0.12);
+      P.stroke(pts, W, 0.04);
+      for (const [x, y] of pts.slice(1)) P.circle(x, y, 0.17, W, 0.08);
+      bolt(P, -0.72, 0.62, 0.2, 0.5, P.accent);
     },
     skill2: (P) => {
-      const link = (x: number, y: number, rot: number) => {
-        const t = T(x, y, 0.55, rot);
-        const pts = rrect(t, -0.6, -0.32, 1.2, 0.64, 0.3);
-        P.stroke([...pts, pts[0]], W, 0.14);
-      };
-      link(-0.4, 0.25, -0.5);
-      link(0.35, -0.2, -0.5);
-      bolt(P, 0.0, 0.0, 0.42, 0.4, P.accent);
+      // Overload Palm: a charged palm wrapped in rings of current
+      for (const r of [0.95, 0.76]) P.ring(0, 0.05, r, P.accent, 0.05);
+      P.ink(rrect(T(0, 0, 1), -0.38, -0.3, 0.76, 0.8, 0.24), W);
+      for (const x of [-0.26, -0.09, 0.08, 0.25]) P.stroke([[x, -0.25], [x, -0.62]], W, 0.13);
+      bolt(P, 0, 0.12, 0.34, 0.2, P.accent);
     },
     skill3: (P) => {
       // Thunder Knee: a rising knee wrapped in lightning
@@ -604,12 +609,9 @@ const ICONS: Record<CharId, Partial<Record<IconSlot, Draw>>> = {
       P.speedLines(-0.72, -0.1, 0.3, 3, 0.45, Math.PI);
     },
     ultimate: (P) => {
-      // Thousand Volts: strikes from every side at once
-      person(P, 0, 0.1, 0.6);
-      for (let i = 0; i < 6; i++) {
-        const a = (i / 6) * Math.PI * 2 + 0.3;
-        bolt(P, Math.cos(a) * 0.7, Math.sin(a) * 0.7, 0.24, a + Math.PI / 2, i % 2 ? W : P.accent);
-      }
+      // Thunderhead: a storm cloud raining bolts over everything
+      cloud(P, 0, -0.45, 0.78, '#5a5470');
+      for (const x of [-0.5, 0, 0.5]) bolt(P, x, 0.42, 0.36, 0, x === 0 ? W : P.accent);
     },
     awaken: (P) => {
       P.ink(rrect(T(0, 0.05, 1), -0.42, -0.7, 0.84, 1.45, 0.1), W);
@@ -654,13 +656,11 @@ const ICONS: Record<CharId, Partial<Record<IconSlot, Draw>>> = {
         P.circle(x, y, 0.07, P.accent, 0.05);
     },
     skill4: (P) => {
-      // Skyfall: a diving kick from the clouds
-      cloud(P, -0.45, -0.62, 0.42);
-      ground(P, 0.85);
-      const t = T(0.2, 0.1, 0.8, 0.9);
-      P.ink([t(-0.4, -0.8), t(0.15, -0.8), t(0.15, 0.05), t(0.8, 0.2), t(0.85, 0.55), t(-0.45, 0.55)], W);
-      P.speedLines(-0.25, -0.15, 0.55, 3, 0.22, -Math.PI * 0.72, P.accent);
-      P.burst(0.45, 0.78, 0.12, 0.3, 6, P.accent);
+      // Downburst: a column of wind slammed straight down
+      ground(P, 0.86);
+      for (const x of [-0.36, 0, 0.36]) arrow(P, [x, -0.62], [x, 0.52], x === 0 ? P.accent : W, 0.1, 0.22);
+      P.burst(0, 0.86, 0.12, 0.32, 7, P.accent);
+      arrow(P, [0.76, -0.1], [0.76, -0.82], W, 0.07, 0.16);
     },
     ultimate: (P) => {
       funnel(P, 0, 0.05, 1.0, W);
@@ -675,12 +675,12 @@ const ICONS: Record<CharId, Partial<Record<IconSlot, Draw>>> = {
   },
   halvard: {
     skill1: (P) => {
-      // Frost Rush: an ice-armored shoulder charge
-      shard(P, -0.45, -0.45, 0.4, 0, P.accent);
-      shard(P, -0.55, 0.0, 0.48, 0, P.accent);
-      shard(P, -0.45, 0.45, 0.4, 0, P.accent);
-      shield(P, 0.35, 0, 0.6);
-      snowflake(P, 0.35, 0, 0.28, P.accent);
+      // Shield Bash: an ice shield shoving forward
+      shield(P, -0.28, 0, 0.82, P.accent);
+      snowflake(P, -0.28, -0.04, 0.3);
+      P.burst(0.55, 0, 0.16, 0.4, 8, W);
+      arrow(P, [0.3, -0.66], [0.9, -0.66], W, 0.08, 0.18);
+      arrow(P, [0.3, 0.66], [0.9, 0.66], W, 0.08, 0.18);
     },
     skill2: (P) => {
       ground(P, 0.75);
@@ -689,13 +689,12 @@ const ICONS: Record<CharId, Partial<Record<IconSlot, Draw>>> = {
       P.ink([[0.28, 0.75], [0.55, -0.15], [0.8, 0.75]], P.accent);
     },
     skill3: (P) => {
-      // Frost Grip: a freezing hand clamps down
-      P.ink(rrect(T(0, 0, 1), -0.42, -0.05, 0.84, 0.72, 0.2), P.accent);
-      for (const x of [-0.3, -0.06, 0.18]) P.stroke([[x, 0.05], [x - 0.02, -0.7]], P.accent, 0.16);
-      P.stroke([[0.36, 0.2], [0.72, -0.25]], P.accent, 0.16);
-      snowflake(P, 0, 0.3, 0.26);
-      shard(P, -0.72, -0.65, 0.22, 0.6);
-      shard(P, 0.7, 0.68, 0.2, -0.6);
+      // Glacial Lock: a frozen enemy kicked like a bowling ball
+      ground(P, 0.82);
+      P.ink(rrect(T(0, 0, 1), -0.6, -0.4, 0.86, 1.12, 0.1), P.accent + 'cc');
+      person(P, -0.17, 0.22, 0.42, W);
+      P.speedLines(-0.78, 0.2, 0.28, 3, 0.3, Math.PI);
+      for (const [x, r] of [[0.55, 0.35], [0.82, -0.25]] as Pt[]) P.ink(rrect(T(x, 0.42, 1, r), -0.08, -0.32, 0.16, 0.64, 0.06), W, 0.08);
     },
     skill4: (P) => {
       const pts: Pt[] = [];
@@ -709,11 +708,17 @@ const ICONS: Record<CharId, Partial<Record<IconSlot, Draw>>> = {
       arrow(P, [0.2, 0.3], [-0.45, 0.3], W, 0.09, 0.2);
     },
     ultimate: (P) => {
-      const t = T(0, 0.05, 1);
-      P.ink([t(-0.55, -0.35), t(0.05, -0.75), t(0.75, -0.45), t(0.75, 0.45), t(0.15, 0.85), t(-0.55, 0.55)], P.accent + 'cc');
-      P.detail([t(-0.55, -0.35), t(0.15, 0.0), t(0.75, -0.45)], 0.06);
-      P.detail([t(0.15, 0.0), t(0.15, 0.85)], 0.06);
-      snowflake(P, 0.05, 0.25, 0.32);
+      // Blizzard Prison: a dome of ice freezing everyone inside
+      ground(P, 0.72);
+      const dome = new Path2D();
+      dome.arc(0, 0.72, 0.92, Math.PI, 0);
+      dome.closePath();
+      P.ink(dome, P.accent + 'aa');
+      P.detail([[-0.65, 0.72], [-0.32, 0.0]], 0.05);
+      P.detail([[0.32, 0.0], [0.65, 0.72]], 0.05);
+      snowflake(P, 0, 0.2, 0.3);
+      person(P, -0.48, 0.48, 0.26);
+      person(P, 0.48, 0.48, 0.26);
     },
     awaken: (P) => {
       P.ring(0, 0, 0.88, P.accent, 0.08);
@@ -722,10 +727,15 @@ const ICONS: Record<CharId, Partial<Record<IconSlot, Draw>>> = {
   },
   vesper: {
     skill1: (P) => {
-      cloud(P, -0.5, 0.25, 0.5, '#3a2a5a');
-      person(P, 0.25, 0.12, 0.85, '#2e2244');
-      P.stroke(curve(0.25, 0.05, 0.72, -1.1, 1.0), P.accent, 0.12);
-      P.speedLines(-0.15, -0.45, 0.4, 2, 0.24, Math.PI * 1.1, P.accent);
+      // Shadow Swap: two figures trading places through the dark
+      person(P, -0.52, 0.25, 0.6, '#2e2244');
+      person(P, 0.52, 0.25, 0.6, W);
+      const top = curve(0, 0.0, 0.55, Math.PI * 1.15, Math.PI * 1.85, 12);
+      P.stroke(top, P.accent, 0.09);
+      arrow(P, top[top.length - 2], top[top.length - 1], P.accent, 0.09, 0.2);
+      const bot = curve(0, 0.2, 0.55, Math.PI * 0.15, Math.PI * 0.85, 12);
+      P.stroke(bot, P.accent, 0.09);
+      arrow(P, bot[bot.length - 2], bot[bot.length - 1], P.accent, 0.09, 0.2);
     },
     skill2: (P) => {
       // Night Rend: three shadow claws tearing past
@@ -775,11 +785,18 @@ const ICONS: Record<CharId, Partial<Record<IconSlot, Draw>>> = {
   },
   briar: {
     skill1: (P) => {
-      // Briar Rush: a thorny shoulder charge
-      for (let i = 0; i < 3; i++) thorn(P, -0.75 + i * 0.32, 0.55 - i * 0.12, 0.14, 0.36);
-      shield(P, 0.3, -0.05, 0.62, '#8a5a32');
-      leaf(P, 0.3, -0.05, 0.32, -0.7, P.accent);
-      P.speedLines(-0.4, -0.35, 0.5, 2, 0.3, Math.PI);
+      // Grapple Vine: a vine hook hauling Briar across the arena
+      const pts: Pt[] = [];
+      for (let i = 0; i <= 20; i++) {
+        const k = i / 20;
+        pts.push([-0.55 + k * 1.3, 0.3 - k * 0.68 + Math.sin(k * Math.PI * 3) * 0.07]);
+      }
+      P.stroke(pts, '#6e4a26', 0.1);
+      leaf(P, 0.0, -0.05, 0.16, 0.6, P.accent);
+      leaf(P, 0.36, -0.24, 0.14, -0.4, P.accent);
+      P.stroke(curve(0.8, -0.24, 0.17, -Math.PI * 0.5, Math.PI * 0.9), W, 0.1);
+      person(P, -0.64, 0.45, 0.5);
+      arrow(P, [-0.86, -0.25], [-0.32, -0.66], W, 0.07, 0.16);
     },
     skill2: (P) => {
       ground(P, 0.75);

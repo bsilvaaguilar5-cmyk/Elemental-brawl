@@ -9,7 +9,7 @@ type Params = (typeof AI_DIFFICULTY)[Difficulty];
 
 interface Planned {
   at: number;
-  act: 'block' | 'counter' | 'dodge';
+  act: 'block' | 'counter' | 'dodge' | 'shield';
   dur: number;
 }
 
@@ -120,6 +120,9 @@ export class BotController implements Controller {
       if (pl.act === 'block') this.blockT = pl.dur;
       else if (pl.act === 'counter') {
         const slot = counterSlot(f);
+        if (slot >= 0 && f.cooldown(`skill${slot + 1}`) <= 0) I.press[`skill${slot + 1}` as 'skill1'] = 0.15;
+      } else if (pl.act === 'shield') {
+        const slot = shieldSlot(f);
         if (slot >= 0 && f.cooldown(`skill${slot + 1}`) <= 0) I.press[`skill${slot + 1}` as 'skill1'] = 0.15;
       }
       else if (pl.act === 'dodge' && f.cooldown('dash') <= 0) {
@@ -270,14 +273,16 @@ export class BotController implements Controller {
       const ai = s.ai;
       if (!ai || f.cooldown(`skill${i + 1}`) > 0) return;
       if (!f.grounded && !s.canAir) return;
-      if (ai.kind === 'self') return;
+      // Self buffs and barriers: mostly reactive (see respond), sometimes proactive up close.
+      if (ai.kind === 'self' && (dist > ai.max || !chance(0.25))) return;
       let w = ai.weight ?? 1;
       if (ai.kind === 'mobility') {
         if (dist > 9) w *= 1.5;
         else if (f.health < 35 && dist < 4) w *= 1.2;
         else return;
-      } else if (dist < ai.min || dist > ai.max) return;
+      } else if (ai.kind !== 'self' && (dist < ai.min || dist > ai.max)) return;
       if (s.counter) return;
+      if (ai.needsGround && !f.grounded) return;
       if (t.state === 'ragdoll' && ai.kind === 'melee') w *= 1.5;
       if (t.blocking && s.type === 'GRAB') w *= 2.5;
       if (t.state === 'stun' && (s.type === 'LAUNCHER' || s.type === 'FLURRY')) w *= 1.8;
@@ -332,6 +337,12 @@ export class BotController implements Controller {
       this.plans.push({ at: Math.max(at, ideal), act: 'counter', dur: 0 });
       return;
     }
+    // Barriers (absorb, armor, reflect) soak the hit instead of blocking it.
+    const sh = shieldSlot(f);
+    if (sh >= 0 && type !== 'GRAB' && f.cooldown(`skill${sh + 1}`) <= 0 && chance(this.p.counterChance * 1.3)) {
+      this.plans.push({ at: Math.max(at, this.time + Math.max(0, timeToHit - 0.2)), act: 'shield', dur: 0 });
+      return;
+    }
     // Grabs go through blocks, so step out of them instead.
     if (type !== 'GRAB' && chance(this.p.blockChance)) {
       this.plans.push({ at, act: 'block', dur: rand(0.35, 0.7) });
@@ -377,6 +388,11 @@ export class BotController implements Controller {
     f.intent.move.set(d.x, d.z);
     f.intent.aimYaw = yawOf(d.x, d.z);
   }
+}
+
+/** Index of the character's barrier skill (absorb, armor, reflect), or -1. */
+function shieldSlot(f: Fighter): number {
+  return f.def.skills.findIndex((s) => s.type === 'SHIELD' && s.ai?.kind === 'self');
 }
 
 /** Index of the character's counter skill, or -1. */

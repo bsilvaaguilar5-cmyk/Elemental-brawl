@@ -1,13 +1,13 @@
 import * as THREE from 'three';
-import { CHARACTERS } from '../../config/characters';
+import { CHARACTERS, GLOBAL as G } from '../../config/characters';
 import { makeM1Moves } from '../../combat/common';
-import { spec } from '../../combat/actions';
-import { rush, launcher, grab, counter, counterHit, animSeg, type Flavor } from '../../combat/melee';
+import { meleeSweep, radialHit, spec, targetPoint } from '../../combat/actions';
+import { grab, counter, type Flavor } from '../../combat/melee';
 import { box, merge, SHARED } from '../../render/toon';
 import { TAU } from '../../core/math';
 import { emitFrom } from '../shared';
 import { buildHalvardRig } from './model';
-import type { CharacterDef } from '../types';
+import type { CharacterDef, ResourceDef } from '../types';
 import type { Fighter } from '../../combat/fighter';
 import type { MoveDef } from '../../combat/types';
 import type { VFX } from '../../render/vfx';
@@ -47,32 +47,146 @@ function gauntletFrost(f: Fighter): void {
 }
 
 // ---------------------------------------------------------------------------
-const frostRush = rush('frostRush', S.frostRush, frost(S.frostRush.chillTime), {
-  anim: 'dashPunch',
-  trail: (f) => {
-    gauntletFrost(f);
-    // Skating frost trail (pure particles, fades on its own)
-    f.match.vfx.burst(f.pos.clone().setY(f.groundY + 0.05), { count: 2, color: 0xeaf8ff, color2: ICE, speed: [0.2, 0.8], life: [0.4, 0.7], size: [0.15, 0.25], shape: 'tetra', additive: false, flat: true, radius: 0.3 });
+// Glacier Armor: while it holds (25+), his abilities have super armor. Every
+// armored hit chips it; it regrows after a few seconds without being hit. If
+// it shatters, the frost bursts outward.
+// ---------------------------------------------------------------------------
+const ARMOR_MIN = 25;
+const GLACIER: ResourceDef = {
+  name: 'Glacier Armor',
+  max: 100,
+  start: 100,
+  color: 0x9fe0ff,
+  onBlock: 1,
+  label: (f) => (f.res >= ARMOR_MIN ? `Glacier ${Math.floor(f.res)} · skill armor` : `Glacier ${Math.floor(f.res)} · cracked`),
+  barColor: (f) => (f.res >= ARMOR_MIN ? 0x9fe0ff : 0x5a7a9a),
+  update(f, dt) {
+    const since = f.match.time - ((f.kit.armorHit as number) ?? -99);
+    if (since > 3) f.res = Math.min(100, f.res + (f.awakened ? 20 : 10) * dt);
+    // Skills are armored while the glacier holds.
+    if (f.state === 'move' && f.move?.slot?.startsWith('skill') && f.res >= ARMOR_MIN) f.armorTimer = Math.max(f.armorTimer, 0.05);
   },
-});
-
-const glacierUppercut = launcher('glacierUppercut', S.glacierUppercut, frost(S.glacierUppercut.chillTime), {
-  anim: 'uppercut',
-  trail: (f) => gauntletFrost(f),
-  onHit: (f, t) => {
-    // An ice spike bursts from his fist with the hit (attached to the hand, gone in a blink).
-    frostBurst(f.match.vfx, t.chest(), 1.2);
-    f.match.audio.play('ice', { pos: t.pos, vol: 1.2 });
+  reset(f) {
+    f.kit.armorHit = -99;
   },
-});
+};
 
-const frostGrip = grab('frostGrip', S.frostGrip, frost(S.frostGrip.chillTime), {
+// ---------------------------------------------------------------------------
+/** Spacing push: shove everyone in front far away. */
+const SB = S.shieldBash;
+const shieldBash: MoveDef = {
+  id: 'shieldBash',
+  name: SB.name,
+  type: 'RUSH',
+  desc: SB.desc,
+  anim: 'shoulder',
+  startup: SB.startup,
+  active: SB.active,
+  endlag: SB.endlag,
+  cooldown: SB.cooldown,
+  damage: SB.damage,
+  canAir: true,
+  track: true,
+  moveMult: 0,
+  ai: { min: 0, max: 3.5, kind: 'melee', weight: 1.2 },
+  onStart(f) {
+    f.match.audio.play('ice', { pos: f.pos, pitch: 0.8 });
+  },
+  onActiveStart(f, m) {
+    m.lunge = f.forward(new THREE.Vector3()).multiplyScalar(SB.speed);
+    m.keepVy = true;
+  },
+  onActive(f, m) {
+    const mt = f.match;
+    const fwd = f.forward(new THREE.Vector3());
+    mt.vfx.shieldHit(f.chest().addScaledVector(fwd, 0.7), fwd, ICE, 0.5);
+    mt.vfx.burst(f.pos.clone().setY(f.groundY + 0.05), { count: 2, color: 0xeaf8ff, color2: ICE, speed: [0.2, 0.8], life: [0.4, 0.7], size: [0.15, 0.25], shape: 'tetra', additive: false, flat: true, radius: 0.3 });
+    const hits = meleeSweep(f, m, { range: SB.range, arc: SB.arc, height: 2.4, spec: spec(f, { name: SB.name, type: 'RUSH', damage: SB.damage * (f.awakened ? 1.25 : 1), knockback: SB.knockback, lift: SB.lift, hitstun: 0.6, heavy: true, status: 'frostbite', dir: fwd.clone() }) });
+    for (const h of hits) {
+      h.addStatus('chilled', SB.chillTime, f);
+      frostBurst(mt.vfx, h.chest(), 0.8);
+    }
+    if (hits.length) mt.audio.play('shatter', { pos: f.pos, vol: 0.7, pitch: 0.9 });
+  },
+  onEndlagStart(_f, m) {
+    m.lunge = null;
+  },
+};
+
+/** Ranged launcher: a telegraphed pillar erupts under the aimed spot. */
+const IP = S.icePillar;
+const icePillar: MoveDef = {
+  id: 'icePillar',
+  name: IP.name,
+  type: 'LAUNCHER',
+  desc: IP.desc,
+  anim: 'castDown',
+  startup: IP.startup,
+  active: IP.active,
+  endlag: IP.endlag,
+  cooldown: IP.cooldown,
+  damage: IP.damage,
+  canAir: true,
+  track: true,
+  moveMult: 0,
+  ai: { min: 3, max: IP.range, kind: 'ranged', weight: 1.2 },
+  onStart(f, m) {
+    const tp = targetPoint(f, IP.range, 7);
+    m.data.at = tp.pos;
+    m.data.tf = tp.target;
+    f.match.vfx.marker(tp.pos.clone().setY(tp.pos.y + 0.05), IP.radius, ICE, m.startup + 0.05);
+    f.match.audio.play('ice', { pos: tp.pos, vol: 0.6, pitch: 1.3 });
+  },
+  onUpdate(f, m) {
+    if (m.phase !== 'startup') return;
+    const at = m.data.at as THREE.Vector3;
+    // Frost creeps across the floor at the mark.
+    if (Math.random() < 0.6) f.match.vfx.burst(at.clone().setY(at.y + 0.05), { count: 1, color: 0xeaf8ff, color2: ICE2, speed: [0.3, 1], life: [0.3, 0.5], size: [0.1, 0.2], shape: 'tetra', additive: false, flat: true, radius: IP.radius * 0.8 });
+  },
+  onActiveStart(f, m) {
+    const mt = f.match;
+    const at = m.data.at as THREE.Vector3;
+    const pillar = iceSpire();
+    pillar.position.copy(at);
+    pillar.scale.set(1, 0.01, 1);
+    mt.scene.add(pillar);
+    let t = 0;
+    mt.addEffect({
+      update(dt) {
+        t += dt;
+        pillar.scale.set(1, Math.min(1, t / 0.1), 1);
+        if (t > 0.5) pillar.scale.setScalar(Math.max(0.01, 1 - (t - 0.5) / 0.12));
+        return t < 0.62;
+      },
+      dispose() {
+        pillar.removeFromParent();
+        pillar.geometry.dispose();
+        frostBurst(mt.vfx, at.clone().setY(at.y + 1.5), 0.8);
+      },
+    });
+    frostBurst(mt.vfx, at.clone().setY(at.y + 0.5), 1.4);
+    mt.vfx.shockwave(at.clone().setY(at.y + 0.05), ICE, IP.radius * 2.2, 0.35);
+    mt.audio.play('shatter', { pos: at, vol: 1.1 });
+    radialHit(f, at, IP.radius, spec(f, { name: IP.name, type: 'LAUNCHER', damage: IP.damage * (f.awakened ? 1.25 : 1), knockback: 1.5, lift: IP.lift, ragdoll: true, ragdollTime: 1, heavy: true, status: 'frostbite' }), { height: 2.6 });
+  },
+};
+
+function iceSpire(): THREE.Mesh {
+  const geo = merge([box(1.1, 3.4, 1.1, 0xbfe8ff, { y: 1.7, ry: 0.4 }), box(0.6, 1.6, 0.6, 0xdff6ff, { x: 0.55, y: 0.8, rz: 0.35 }), box(0.5, 1.2, 0.5, 0xdff6ff, { x: -0.5, y: 0.6, rz: -0.3 })], true);
+  const mesh = new THREE.Mesh(geo, SHARED.toonVC);
+  mesh.add(new THREE.Mesh(geo, SHARED.outline));
+  mesh.userData.ownsGeo = true;
+  return mesh;
+}
+
+/** Grab and bowl: freeze them into a block and kick it through the crowd. */
+const GL = S.glacialLock;
+const glacialLock = grab('glacialLock', GL, frost(), {
   finish: 'throw',
-  hold: 0.55,
-  throwSpeed: 24,
-  finishAnim: 'heavyPunch',
+  hold: 0.45,
+  throwSpeed: 6,
+  finishAnim: 'kick',
   holding: (f, e, k, m) => {
-    // Freeze the held enemy solid in his grip.
     let block = m.data.block as THREE.Mesh | undefined;
     if (!block) {
       block = iceBlock(0.85);
@@ -84,10 +198,42 @@ const frostGrip = grab('frostGrip', S.frostGrip, frost(S.frostGrip.chillTime), {
     block.scale.setScalar(0.85 * Math.min(1, k * 4));
   },
   onFinish: (f, e, m) => {
-    disposeBlock(m.data.block as THREE.Mesh | undefined);
+    const block = m.data.block as THREE.Mesh | undefined;
     m.data.block = undefined;
-    frostBurst(f.match.vfx, e.chest(), 1.8);
-    f.match.audio.play('shatter', { pos: e.pos, vol: 1.3 });
+    const mt = f.match;
+    const dir = f.forward(new THREE.Vector3());
+    e.stun('frozen', GL.slideTime + 0.1);
+    const hit = new Set<Fighter>([e, f]);
+    let t = 0;
+    mt.audio.play('ice', { pos: e.pos, vol: 1.3, pitch: 0.8 });
+    mt.addEffect({
+      update(dt) {
+        t += dt;
+        if (!e.alive) return false;
+        const next = e.pos.clone().addScaledVector(dir, GL.slideSpeed * dt * (1 - t / (GL.slideTime * 1.6)));
+        const r = Math.hypot(next.x, next.z);
+        const stop = r > 27 || t >= GL.slideTime;
+        if (!stop) e.teleport(next.setY(Math.max(e.pos.y, Math.max(0, e.groundY) + 1.02)));
+        if (block) block.position.copy(e.pos);
+        mt.vfx.burst(e.pos.clone().setY(Math.max(0, e.groundY) + 0.05), { count: 2, color: 0xeaf8ff, color2: ICE, speed: [1, 3], up: 1, life: [0.3, 0.5], size: [0.12, 0.2], shape: 'tetra', additive: false });
+        for (const o of mt.fighters) {
+          if (hit.has(o) || !o.alive || o.pos.distanceTo(e.pos) > 1.7) continue;
+          hit.add(o);
+          mt.combat.applyHit(f, o, spec(f, { name: GL.name, type: 'GRAB', damage: GL.bowlDamage * (f.awakened ? 1.25 : 1), knockback: 16, lift: 8, ragdoll: true, heavy: true, status: 'frostbite', dir: dir.clone() }), e.pos);
+          frostBurst(mt.vfx, o.chest(), 0.9);
+        }
+        return !stop;
+      },
+      dispose() {
+        disposeBlock(block);
+        frostBurst(mt.vfx, e.chest(), 1.6);
+        mt.audio.play('shatter', { pos: e.pos, vol: 1.2 });
+        if (e.alive && e.state === 'stun' && e.stunKind === 'frozen') {
+          e.stunTime = 0.01;
+          mt.combat.applyHit(f, e, spec(f, { name: GL.name, type: 'GRAB', damage: 3, knockback: 4, lift: 7, ragdoll: true, unblockable: true, noCounter: true, armorPierce: true, silent: true, status: 'chilled', statusTime: 3 }), e.pos);
+        }
+      },
+    });
   },
   onRelease: (_f, m) => {
     disposeBlock(m.data.block as THREE.Mesh | undefined);
@@ -95,31 +241,31 @@ const frostGrip = grab('frostGrip', S.frostGrip, frost(S.frostGrip.chillTime), {
   },
 });
 
-const frozenMirror = counter('frozenMirror', S.frozenMirror, frost(S.frozenMirror.chillTime), (f, att) => {
+/** Parry: a tight window that freezes the attacker solid. */
+const frozenMirror = counter('frozenMirror', S.frozenMirror, frost(), (f, att) => {
   const mt = f.match;
   const c = f.chest();
-  frostBurst(mt.vfx, c, 2.2);
-  mt.vfx.shockwave(f.pos.clone().setY(f.groundY), ICE, 5, 0.45);
-  mt.vfx.blastSphere(c, ICE, 3, 0.3);
+  frostBurst(mt.vfx, c, 2);
+  mt.vfx.shieldHit(c, att.pos.clone().sub(f.pos).setY(0).normalize(), ICE, 1.6);
+  mt.vfx.blastSphere(c, ICE, 2.4, 0.25);
   mt.audio.play('shatter', { pos: f.pos, vol: 1.4 });
-  for (let i = 0; i < 12; i++) {
-    const a = (i / 12) * TAU;
-    mt.vfx.burst(c, { count: 1, color: 0xffffff, color2: ICE2, speed: [14, 18], dir: new THREE.Vector3(Math.cos(a), 0.1, Math.sin(a)), spread: 0.05, life: [0.25, 0.35], size: [0.12, 0.2], shape: 'spark', stretch: 2 });
-  }
   if (!att.alive) return;
+  mt.vfx.bolt(c, att.chest(), ICE, { width: 0.1, segments: 6, branches: 1, life: 0.2 });
   const dir = att.pos.clone().sub(f.pos).setY(0).normalize();
-  mt.combat.applyHit(f, att, counterHit(f, S.frozenMirror, frost(S.frozenMirror.chillTime), dir), f.pos);
+  mt.combat.applyHit(f, att, spec(f, { name: S.frozenMirror.name, type: 'COUNTER', damage: S.frozenMirror.damage, knockback: 1, hitstun: 0.2, unblockable: true, noCounter: true, dir }), f.pos);
+  att.removeStatus('frostbite');
+  att.addStatus('frostbite', 4, f, G.status.frostbite.maxStacks);
 });
 
 // ---------------------------------------------------------------------------
-// Glacial Execution: seize the target, freeze them in glacier ice and shatter it with one punch.
+// Blizzard Prison: an ice dome freezes everyone around him, then shatters.
 const U = C.ultimate;
-const glacialExecution: MoveDef = {
-  id: 'glacialExecution',
+const blizzardPrison: MoveDef = {
+  id: 'blizzardPrison',
   name: U.name,
-  type: 'GRAB',
+  type: 'SLAM',
   desc: U.desc,
-  anim: 'grab',
+  anim: 'stomp',
   startup: U.startup,
   active: U.active,
   endlag: U.endlag,
@@ -130,71 +276,87 @@ const glacialExecution: MoveDef = {
   moveMult: 0,
   isUltimate: true,
   noCancel: true,
-  ai: { min: 0, max: 5, kind: 'melee' },
-  onStart(f, m) {
-    m.lunge = f.forward(new THREE.Vector3()).multiplyScalar(U.speed);
-    m.keepVy = true;
+  ai: { min: 0, max: U.radius * 0.85, kind: 'area' },
+  onStart(f) {
     f.match.audio.play('ultimate', { pos: f.pos });
     f.match.hud.ultimateBanner(f, U.name);
   },
-  onActive(f, m) {
-    if (m.data.held) return;
-    const e = f.match.combat.aimTarget(f, U.range + 0.5, 1.0);
-    if (!e || e.pos.distanceTo(f.pos) > U.range + 0.6) return;
-    const r = f.match.combat.applyHit(f, e, spec(f, { name: U.name, type: 'GRAB', damage: 2, hitstun: 1.4, stunKind: 'grabbed', unblockable: true, noCounter: true, armorPierce: true }), f.pos);
-    if (r !== 'hit') return;
-    m.data.held = e;
-    m.t = m.startup + m.active;
-    m.lunge = null;
-    const block = iceBlock(1.25);
-    f.match.scene.add(block);
-    m.data.block = block;
-    f.match.audio.play('ice', { pos: e.pos, vol: 1.5 });
-  },
   onUpdate(f, m) {
-    const e = m.data.held as Fighter | undefined;
-    const block = m.data.block as THREE.Mesh | undefined;
-    if (!e || m.phase !== 'endlag') return;
-    const mt = f.match;
-    const ht = m.t - m.startup - m.active;
-    if (ht < 0.65) {
-      // Freeze: the block grows over them while Halvard winds up.
-      animSeg(m, 'heavyPunch', 'startup', ht / 0.65);
-      e.teleport(f.forward(_v).multiplyScalar(1.6).add(f.pos));
-      e.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
-      if (block) {
-        block.position.copy(e.pos);
-        block.scale.setScalar(1.25 * Math.min(1, ht * 5));
+    if (m.phase === 'startup') {
+      f.match.vfx.burst(f.pos.clone().setY(f.groundY + 0.1), { count: 3, color: 0xffffff, color2: ICE2, speed: [-8, -4], radius: U.radius, life: [0.4, 0.6], size: [0.08, 0.16], shape: 'tetra', flat: true });
+    }
+    const dome = m.data.dome as THREE.Mesh | undefined;
+    if (dome && m.phase === 'active') {
+      const k = (m.t - m.startup) / m.active;
+      dome.scale.setScalar(U.radius * Math.min(1, k * 6));
+      if (Math.random() < 0.5) {
+        const a = Math.random() * TAU;
+        f.match.vfx.burst(f.pos.clone().add(new THREE.Vector3(Math.cos(a) * U.radius * 0.7, Math.random() * 4, Math.sin(a) * U.radius * 0.7)), { count: 2, color: 0xffffff, color2: ICE, speed: [2, 5], dir: new THREE.Vector3(-Math.sin(a), -0.2, Math.cos(a)), spread: 0.2, life: [0.4, 0.7], size: [0.05, 0.1], shape: 'spark', stretch: 2 });
       }
-      if (Math.random() < 0.6) frostBurst(mt.vfx, e.chest(), 0.25);
-    } else if (!m.data.shattered) {
-      m.data.shattered = true;
-      animSeg(m, 'heavyPunch', 'active', 0.7);
-      disposeBlock(block);
-      m.data.block = undefined;
-      const c = e.chest();
-      frostBurst(mt.vfx, c, 3.5);
-      mt.vfx.flash(c, 0xffffff, 10, 0.3);
-      mt.vfx.blastSphere(c, ICE, 3.2, 0.35);
-      mt.vfx.shockwave(c, ICE, 6, 0.45, { normal: f.forward(_v) });
-      mt.vfx.light(c, ICE2, 150, 0.5);
-      mt.audio.play('shatter', { pos: e.pos, vol: 1.6 });
-      mt.audio.play('bigExplosion', { pos: e.pos, vol: 0.7 });
-      mt.camRig.addTrauma(f.isPlayer || e.isPlayer ? 0.85 : 0.35);
-      mt.combat.applyHit(f, e, spec(f, { name: U.name, type: 'GRAB', damage: U.damage, knockback: 30, lift: 12, ragdoll: true, ragdollTime: 1.4, heavy: true, unblockable: true, noCounter: true, armorPierce: true, status: 'chilled', statusTime: 5, dir: f.forward(new THREE.Vector3()) }), f.pos);
-    } else {
-      animSeg(m, 'heavyPunch', 'endlag', (ht - 0.65) / Math.max(0.05, m.endlag - 0.65));
     }
   },
-  onEnd(_f, m) {
-    disposeBlock(m.data.block as THREE.Mesh | undefined);
+  onActiveStart(f, m) {
+    const mt = f.match;
+    const g = f.pos.clone().setY(f.groundY);
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 14, 0, TAU, 0, Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xbfeaff, transparent: true, opacity: 0.32, side: THREE.DoubleSide, depthWrite: false }));
+    dome.position.copy(g);
+    dome.scale.setScalar(0.1);
+    mt.scene.add(dome);
+    m.data.dome = dome;
+    frostBurst(mt.vfx, f.chest(), 2.5);
+    mt.vfx.shockwave(g.clone().setY(g.y + 0.05), ICE, U.radius * 2, 0.5);
+    mt.audio.play('ice', { pos: f.pos, vol: 1.6, pitch: 0.7 });
+    const blocks: THREE.Mesh[] = [];
+    m.data.blocks = blocks;
+    for (const e of f.enemies()) {
+      if (Math.hypot(e.pos.x - f.pos.x, e.pos.z - f.pos.z) > U.radius + 0.4 || Math.abs(e.pos.y - f.pos.y) > 4) continue;
+      const r = mt.combat.applyHit(f, e, spec(f, { name: U.name, type: 'SLAM', damage: 4, knockback: 0, hitstun: U.freeze, stunKind: 'frozen', unblockable: true, noCounter: true, armorPierce: true }), f.pos);
+      if (r !== 'hit') continue;
+      const b = iceBlock(0.9);
+      b.position.copy(e.pos);
+      mt.scene.add(b);
+      blocks.push(b);
+    }
   },
-  onCancel(_f, m) {
-    disposeBlock(m.data.block as THREE.Mesh | undefined);
-    const e = m.data.held as Fighter | undefined;
-    if (e && e.state === 'stun' && e.stunKind === 'grabbed') e.stunTime = Math.min(e.stunTime, 0.1);
+  onEndlagStart(f, m) {
+    const mt = f.match;
+    removeDome(f, m.data);
+    const c = f.chest();
+    frostBurst(mt.vfx, c, 4);
+    for (let i = 0; i < 20; i++) {
+      const a = (i / 20) * TAU;
+      mt.vfx.burst(c, { count: 1, color: 0xffffff, color2: ICE2, speed: [16, 22], dir: new THREE.Vector3(Math.cos(a), 0.15, Math.sin(a)), spread: 0.05, life: [0.3, 0.45], size: [0.15, 0.25], shape: 'tetra', additive: false });
+    }
+    mt.vfx.flash(c, 0xffffff, 12, 0.3);
+    mt.vfx.blastSphere(c, ICE, U.radius, 0.35);
+    mt.vfx.shockwave(f.pos.clone().setY(f.groundY + 0.05), ICE, U.radius * 2.3, 0.6);
+    mt.vfx.light(c, ICE2, 160, 0.5);
+    mt.vfx.ripple(c, 1, 0.7);
+    mt.audio.play('shatter', { pos: f.pos, vol: 1.7 });
+    mt.audio.play('bigExplosion', { pos: f.pos, vol: 0.7 });
+    mt.camRig.addTrauma(f.isPlayer ? 0.8 : 0.35);
+    for (const e of f.enemies()) if (e.state === 'stun' && e.stunKind === 'frozen') e.stunTime = 0.01;
+    radialHit(f, f.pos, U.radius + 0.5, spec(f, { name: U.name, type: 'SLAM', damage: U.damage, knockback: U.knockback, lift: U.lift, ragdoll: true, heavy: true, armorPierce: true, noCounter: true, unblockable: true, status: 'chilled', statusTime: 5 }), { height: 4 });
+  },
+  onEnd(f, m) {
+    removeDome(f, m.data);
+  },
+  onCancel(f, m) {
+    removeDome(f, m.data);
   },
 };
+
+function removeDome(_f: Fighter, data: Record<string, unknown>): void {
+  const dome = data.dome as THREE.Mesh | undefined;
+  if (dome) {
+    dome.removeFromParent();
+    dome.geometry.dispose();
+    (dome.material as THREE.Material).dispose();
+  }
+  data.dome = undefined;
+  for (const b of (data.blocks as THREE.Mesh[] | undefined) ?? []) disposeBlock(b);
+  data.blocks = [];
+}
 
 // ---------------------------------------------------------------------------
 export const HALVARD: CharacterDef = {
@@ -202,15 +364,36 @@ export const HALVARD: CharacterDef = {
   name: 'Halvard Rime',
   title: 'The Stillpoint',
   element: 'frost',
-  playstyle: 'Grappler',
-  blurb: 'A calm, methodical grappler with gauntlets of ice. He skates in, freezes you in his grip and shatters you across the arena.',
+  playstyle: 'Defender',
+  blurb: 'A calm, methodical defender. Glacier Armor lets his abilities walk through attacks; he spaces with Shield Bash and Ice Pillar and stacks Frostbite until you freeze solid.',
   color: 0x7cc8ff,
   ratings: { power: 4, speed: 2, range: 2, defense: 4, difficulty: 3 },
   numbers: C,
   buildRig: buildHalvardRig,
   m1: makeM1Moves(C, 'frost'),
-  skills: [frostRush, glacierUppercut, frostGrip, frozenMirror],
-  ultimate: glacialExecution,
+  skills: [shieldBash, icePillar, glacialLock, frozenMirror],
+  ultimate: blizzardPrison,
+  resource: GLACIER,
+  absorbHit(f, _att, _s, dmg) {
+    // Armored skill hits chip the glacier.
+    if (f.armorTimer <= 0 || f.state !== 'move' || !f.move?.slot?.startsWith('skill') || f.res < ARMOR_MIN) {
+      f.kit.armorHit = f.match.time;
+      return undefined;
+    }
+    f.kit.armorHit = f.match.time;
+    f.res = Math.max(0, f.res - dmg * 3);
+    frostBurst(f.match.vfx, f.chest(), 0.35);
+    if (f.res < ARMOR_MIN) {
+      // The glacier shatters: frost bursts outward.
+      f.res = 0;
+      const mt = f.match;
+      mt.hud.popup('GLACIER SHATTERED', f.pos, ICE, 'small');
+      frostBurst(mt.vfx, f.chest(), 2);
+      mt.audio.play('shatter', { pos: f.pos, vol: 1.2 });
+      for (const e of f.enemies()) if (e.pos.distanceTo(f.pos) < 3.5) e.addStatus('frostbite', 4, f);
+    }
+    return undefined;
+  },
   awakening: {
     name: C.awakening.name,
     desc: C.awakening.desc,

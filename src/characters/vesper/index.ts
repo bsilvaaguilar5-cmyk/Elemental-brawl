@@ -1,15 +1,15 @@
 import * as THREE from 'three';
 import { CHARACTERS } from '../../config/characters';
 import { makeM1Moves } from '../../combat/common';
-import { meleeSweep, spec, groundAhead } from '../../combat/actions';
-import { flurry, grab, counter, counterHit, type Flavor } from '../../combat/melee';
+import { spec, groundAhead } from '../../combat/actions';
+import { flurry, counter, counterHit, type Flavor } from '../../combat/melee';
 import { merge, cone, SHARED } from '../../render/toon';
 import { rand, TAU, yawOf } from '../../core/math';
 import { emitFrom } from '../shared';
 import { buildVesperRig } from './model';
-import type { CharacterDef } from '../types';
+import type { CharacterDef, ResourceDef } from '../types';
 import type { Fighter } from '../../combat/fighter';
-import type { ActiveMove, HitSpec, MoveDef } from '../../combat/types';
+import type { HitSpec, MoveDef } from '../../combat/types';
 import type { VFX } from '../../render/vfx';
 
 const C = CHARACTERS.vesper;
@@ -28,7 +28,7 @@ function smoke(vfx: VFX, p: THREE.Vector3, scale = 1): void {
 const shadow = (hexTime?: number): Flavor => ({ element: 'shadow', status: hexTime ? 'hexed' : undefined, statusTime: hexTime, fx: (f, at, power) => smoke(f.match.vfx, at, 0.4 + power * 0.5) });
 
 /** Claw-like shadow hands that rise around a point; they belong to the grab and vanish with it. */
-function shadowHands(f: Fighter, p: THREE.Vector3, m: ActiveMove): void {
+function shadowHandsMesh(): THREE.Mesh {
   const parts: THREE.BufferGeometry[] = [];
   const n = 5;
   for (let i = 0; i < n; i++) {
@@ -41,84 +41,79 @@ function shadowHands(f: Fighter, p: THREE.Vector3, m: ActiveMove): void {
   const geo = merge(parts, true);
   const mesh = new THREE.Mesh(geo, SHARED.toonVC);
   mesh.add(new THREE.Mesh(geo, SHARED.outline));
-  mesh.position.copy(p);
-  mesh.scale.set(1, 0.01, 1);
-  f.match.scene.add(mesh);
-  m.data.hands = mesh;
-}
-
-function disposeHands(m: ActiveMove): void {
-  const mesh = m.data.hands as THREE.Mesh | undefined;
-  if (!mesh) return;
-  mesh.removeFromParent();
-  mesh.geometry.dispose();
-  m.data.hands = undefined;
+  return mesh;
 }
 
 // ---------------------------------------------------------------------------
-const SS = S.shadeStep;
-const shadeStep: MoveDef = {
-  id: 'shadeStep',
-  name: SS.name,
-  type: 'RUSH',
-  desc: SS.desc,
-  anim: 'clawSwipe',
-  startup: SS.startup,
-  active: SS.active,
-  endlag: SS.endlag,
-  cooldown: SS.cooldown,
-  damage: SS.damage,
+// Umbra: builds while she goes untouched and pays out on her next ability
+// hit (up to +30% damage). Taking damage bleeds it away.
+// ---------------------------------------------------------------------------
+const UMBRA: ResourceDef = {
+  name: 'Umbra',
+  max: 100,
+  color: 0xa86cff,
+  onHit: 3,
+  onHurt: -2.5,
+  damageMult: (f) => 1 + 0.3 * f.resFrac,
+  label: (f) => `Umbra ×${(1 + 0.3 * f.resFrac).toFixed(2)}`,
+  update(f, dt) {
+    if (f.match.time - f.lastAttackTime > 2) f.res = Math.min(100, f.res + 7 * dt);
+  },
+};
+
+// ---------------------------------------------------------------------------
+/** Position swap: trade places with an enemy and leave them disoriented. */
+const SW = S.shadowSwap;
+const shadowSwap: MoveDef = {
+  id: 'shadowSwap',
+  name: SW.name,
+  type: 'GRAB',
+  desc: SW.desc,
+  anim: 'blink',
+  startup: SW.startup,
+  active: SW.active,
+  endlag: SW.endlag,
+  cooldown: SW.cooldown,
+  damage: SW.damage,
   canAir: true,
   track: true,
   moveMult: 0,
-  ai: { min: 3, max: 14, kind: 'melee', weight: 1.3 },
+  ai: { min: 3, max: SW.range, kind: 'ranged', weight: 1.1 },
   onStart(f, m) {
-    m.data.target = f.match.combat.aimTarget(f, SS.range, 0.8);
+    m.data.target = f.match.combat.aimTarget(f, SW.range, 0.8);
     f.match.audio.play('shade', { pos: f.pos });
     smoke(f.match.vfx, f.chest(), 0.6);
   },
   onActiveStart(f, m) {
     const mt = f.match;
-    const from = f.pos.clone();
     const t = m.data.target as Fighter | null;
-    let dest: THREE.Vector3;
-    if (t && t.alive) {
-      // Come out on the far side of the target, facing its back.
-      const through = _v.subVectors(t.pos, f.pos).setY(0);
-      if (through.lengthSq() < 1e-4) through.set(Math.sin(t.facing), 0, Math.cos(t.facing));
-      through.normalize();
-      dest = t.pos.clone().addScaledVector(through, 1.25);
-      dest.y = Math.max(t.pos.y, 1);
-      f.facing = yawOf(-through.x, -through.z);
-    } else {
-      dest = groundAhead(f, SS.fallback).setY(Math.max(1, f.pos.y));
+    const mine = f.pos.clone();
+    if (!t || !t.alive || t.invuln > 0) {
+      const dest = groundAhead(f, SW.fallback).setY(Math.max(1, f.pos.y));
+      f.teleport(dest);
+      smoke(mt.vfx, mine, 1);
+      smoke(mt.vfx, f.chest(), 1);
+      return;
     }
-    f.teleport(dest);
+    const theirs = t.pos.clone();
+    const r = mt.combat.applyHit(f, t, spec(f, { name: SW.name, type: 'GRAB', damage: SW.damage, hitstun: SW.stun, unblockable: true, noCounter: true, status: 'hexed', statusTime: SW.hexTime, silent: true }), f.pos);
+    if (r !== 'hit' && r !== 'armored') return;
+    f.teleport(theirs);
+    t.teleport(mine);
+    t.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+    // Face each other's old spot: they come out turned around.
+    f.facing = yawOf(mine.x - theirs.x, mine.z - theirs.z);
+    t.facing = yawOf(mine.x - theirs.x, mine.z - theirs.z);
     f.invuln = Math.max(f.invuln, 0.15);
-    f.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
-    smoke(mt.vfx, from.setY(from.y + 0.3), 1.1);
-    smoke(mt.vfx, f.chest(), 1.2);
-    mt.audio.play('shade', { pos: dest, pitch: 1.3 });
-    // Ultimate: she stays veiled for a moment after stepping.
-    if (f.awakened) f.cloak = Math.max(f.cloak, 0.8);
-  },
-  onActive(f, m) {
-    if (m.connected) return;
-    const hits = meleeSweep(f, m, {
-      range: 2.3,
-      arc: 140,
-      height: 2.4,
-      max: 1,
-      spec: spec(f, { name: SS.name, type: 'RUSH', damage: SS.damage * (f.awakened ? 1.25 : 1), knockback: SS.knockback, lift: SS.lift, hitstun: SS.hitstun, heavy: true }),
-    });
-    if (hits.length) {
-      const c = hits[0].chest();
-      f.match.vfx.shockwave(c, PALE, 2.4, 0.22, { normal: f.forward(new THREE.Vector3()), r0: 0.3 });
-      f.match.vfx.burst(c, { count: 14, color: PALE, color2: VIOLET, speed: [6, 12], dir: f.forward(new THREE.Vector3()), spread: 0.5, life: [0.12, 0.3], size: [0.05, 0.1], shape: 'spark', stretch: 3 });
-    }
+    for (const p of [mine, theirs]) smoke(mt.vfx, p.clone().setY(p.y + 0.3), 1.2);
+    mt.vfx.bolt(mine, theirs, VIOLET, { width: 0.1, segments: 8, branches: 0, life: 0.2, jag: 0.4 });
+    mt.audio.play('shade', { pos: theirs, pitch: 1.3 });
+    mt.hud.popup('SWAPPED', t.pos, PALE, 'small');
+    m.connected = true;
   },
 };
 
+/** Sustain flurry: heals her for part of every hit (see onHitDealt). */
 const nightRend = flurry('nightRend', S.nightRend, shadow(S.nightRend.hexTime), {
   anims: ['clawSwipe', 'backfist'],
   finisherAnim: 'clawSwipe',
@@ -127,29 +122,99 @@ const nightRend = flurry('nightRend', S.nightRend, shadow(S.nightRend.hexTime), 
   },
 });
 
-const shadowGrasp = grab('shadowGrasp', S.shadowGrasp, shadow(S.shadowGrasp.hexTime), {
-  finish: 'slam',
-  reach: 8,
-  hold: 0.4,
-  anim: 'grab',
-  finishAnim: 'slamDown',
-  holding: (f, e, k, m) => {
-    if (!m.data.hands) {
-      shadowHands(f, e.pos.clone().setY(Math.max(0, e.groundY)), m);
-      f.match.audio.play('shade', { pos: e.pos, pitch: 0.7 });
-    }
-    const hands = m.data.hands as THREE.Mesh;
-    hands.position.set(e.pos.x, Math.max(0, f.groundY), e.pos.z);
-    hands.scale.y = Math.min(1, k * 4);
-    hands.rotation.y += 0.05;
-    if (Math.random() < 0.5) smoke(f.match.vfx, e.pos, 0.2);
+/** Ranged grab: a hand crawls along the floor and drags its catch under. */
+const SG = S.shadowGrasp;
+const shadowGrasp: MoveDef = {
+  id: 'shadowGrasp',
+  name: SG.name,
+  type: 'GRAB',
+  desc: SG.desc,
+  anim: 'castDown',
+  startup: SG.startup,
+  active: SG.active,
+  endlag: SG.endlag,
+  cooldown: SG.cooldown,
+  damage: SG.damage,
+  canAir: false,
+  track: true,
+  moveMult: 0,
+  ai: { min: 2, max: SG.range, kind: 'ranged', weight: 1.1, needsGround: true },
+  onActiveStart(f) {
+    const mt = f.match;
+    const fwd = f.forward(new THREE.Vector3());
+    const floor = Math.max(0, f.groundY);
+    mt.audio.play('shade', { pos: f.pos, pitch: 0.7 });
+    mt.projectiles.spawn({
+      owner: f,
+      element: 'shadow',
+      pos: f.pos.clone().addScaledVector(fwd, 0.8).setY(floor + 0.3),
+      vel: fwd.multiplyScalar(SG.speed),
+      radius: 0.8,
+      life: SG.range / SG.speed,
+      reflectable: false,
+      filter: (_p, t) => t.grounded,
+      spec: () => spec(f, { name: SG.name, type: 'GRAB', damage: SG.damage, hitstun: 1.2, stunKind: 'grabbed', unblockable: true, noCounter: true, armorPierce: true, silent: true }),
+      onUpdate: (p) => {
+        mt.vfx.burst(p.pos.clone().setY(floor + 0.05), { count: 2, color: 0x2a1650, color2: 0x0e0818, speed: [0.3, 1], up: 0.5, life: [0.4, 0.7], size: [0.3, 0.5], sizeEnd: 0.1, shape: 'puff', additive: false, flat: true });
+        mt.vfx.burst(p.pos.clone().setY(floor + 0.1), { count: 1, color: PALE, color2: VIOLET, speed: [0.5, 1.5], up: 2, life: [0.2, 0.4], size: [0.05, 0.08], shape: 'spark' });
+      },
+      onHit: (_p, t, r) => {
+        if (r !== 'hit') return;
+        dragUnder(f, t);
+      },
+    });
   },
-  onFinish: (f, e) => smoke(f.match.vfx, e.pos, 1.4),
-  onRelease: (_f, m) => disposeHands(m),
-});
+};
 
-const fade = counter('fade', S.fade, shadow(S.fade.hexTime), (f, att) => {
+/** The grasped target sinks into shadow hands, then is hurled back out. */
+function dragUnder(f: Fighter, t: Fighter): void {
   const mt = f.match;
+  const base = t.pos.clone();
+  const floor = Math.max(0, t.groundY);
+  const hands = shadowHandsMesh();
+  hands.position.set(base.x, floor, base.z);
+  hands.scale.set(1, 0.01, 1);
+  mt.scene.add(hands);
+  smoke(mt.vfx, base, 1);
+  let time = 0;
+  let thrown = false;
+  mt.addEffect({
+    update(dt) {
+      time += dt;
+      hands.scale.y = Math.min(1, time * 5);
+      hands.rotation.y += dt * 3;
+      const holding = t.alive && t.state === 'stun' && t.stunKind === 'grabbed';
+      if (time < 0.55 && holding) {
+        t.teleport(base.clone().setY(base.y - time * 1.1));
+        t.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+        if (Math.random() < 0.5) smoke(mt.vfx, base, 0.25);
+        return true;
+      }
+      if (!thrown) {
+        thrown = true;
+        if (holding) {
+          t.teleport(base);
+          smoke(mt.vfx, base.clone().setY(base.y + 0.4), 1.6);
+          mt.vfx.shockwave(base.clone().setY(floor + 0.05), PALE, 3.2, 0.3);
+          mt.audio.play('bigExplosion', { pos: base, vol: 0.5, pitch: 1.3 });
+          mt.combat.applyHit(f, t, spec(f, { name: SG.name, type: 'GRAB', damage: SG.slamDamage * (f.awakened ? 1.25 : 1), knockback: 4, lift: 16, ragdoll: true, ragdollTime: 1, heavy: true, unblockable: true, noCounter: true, armorPierce: true, status: 'hexed', statusTime: SG.hexTime }), base);
+        }
+      }
+      hands.scale.y = Math.max(0.01, 1 - (time - 0.55) * 5);
+      return time < 0.8;
+    },
+    dispose() {
+      hands.removeFromParent();
+      hands.geometry.dispose();
+    },
+  });
+}
+
+/** Evasion counter: phase out and drift back; anything that passes through gets punished. */
+const FD = S.fade;
+const baseFade = counter('fade', FD, shadow(FD.hexTime), (f, att) => {
+  const mt = f.match;
+  f.visual.visible = true;
   smoke(mt.vfx, f.chest(), 1.4);
   mt.audio.play('shade', { pos: f.pos, vol: 1.2 });
   if (!att.alive) return;
@@ -162,11 +227,36 @@ const fade = counter('fade', S.fade, shadow(S.fade.hexTime), (f, att) => {
   f.facing = yawOf(toMe.x, toMe.z);
   smoke(mt.vfx, f.chest(), 1.2);
   mt.vfx.shockwave(att.chest(), PALE, 3, 0.3, { normal: toMe.clone() });
-  mt.combat.applyHit(f, att, counterHit(f, S.fade, shadow(S.fade.hexTime), toMe.clone()), spot);
+  mt.combat.applyHit(f, att, counterHit(f, FD, shadow(FD.hexTime), toMe.clone()), spot);
 });
+const fade: MoveDef = {
+  ...baseFade,
+  anim: 'blink',
+  onStart(f, m) {
+    baseFade.onStart?.(f, m);
+    smoke(f.match.vfx, f.chest(), 0.8);
+    m.lunge = f.forward(new THREE.Vector3()).multiplyScalar(-FD.drift);
+    m.keepVy = true;
+  },
+  onActive(f, m, dt) {
+    baseFade.onActive?.(f, m, dt);
+    f.visual.visible = Math.floor(m.t * 30) % 3 !== 0;
+  },
+  onEndlagStart(f, m) {
+    m.lunge = null;
+    f.visual.visible = true;
+    baseFade.onEndlagStart?.(f, m);
+  },
+  onEnd(f) {
+    f.visual.visible = true;
+  },
+  onCancel(f) {
+    f.visual.visible = true;
+  },
+};
 
 // ---------------------------------------------------------------------------
-// Eclipse Execution: vanish, strike from five directions, then a final crushing slash.
+// Eclipse Execution: blink between every enemy nearby, then one final slash for all.
 const U = C.ultimate;
 const eclipseExecution: MoveDef = {
   id: 'eclipseExecution',
@@ -186,7 +276,9 @@ const eclipseExecution: MoveDef = {
   noCancel: true,
   ai: { min: 0, max: 12, kind: 'melee' },
   onStart(f, m) {
-    m.data.tf = f.match.combat.aimTarget(f, U.range, 1.2) ?? f.match.combat.nearestEnemy(f, U.range);
+    const list = f.enemies().filter((e) => e.pos.distanceTo(f.pos) <= U.range && !e.hidden);
+    list.sort((a, b) => a.pos.distanceTo(f.pos) - b.pos.distanceTo(f.pos));
+    m.data.targets = list.slice(0, U.maxTargets);
     m.data.n = 0;
     f.match.audio.play('ultimate', { pos: f.pos });
     f.match.hud.ultimateBanner(f, U.name);
@@ -194,39 +286,44 @@ const eclipseExecution: MoveDef = {
     f.cloak = (U.startup + U.active) / 60;
   },
   onActive(f, m) {
-    const t = m.data.tf as Fighter | null;
+    const targets = (m.data.targets as Fighter[]).filter((e) => e.alive);
     const mt = f.match;
-    if (!t || !t.alive) return;
-    const step = m.active / (U.strikes + 1);
+    if (!targets.length) return;
+    const strikes = Math.max(U.strikes, targets.length * 2);
+    const step = m.active / (strikes + 1);
     const n = m.data.n as number;
-    if (m.t - m.startup < n * step || n >= U.strikes) return;
+    if (m.t - m.startup < n * step || n >= strikes) return;
     m.data.n = n + 1;
-    const a = (n / U.strikes) * TAU * 1.4 + rand(-0.3, 0.3);
+    const t = targets[n % targets.length];
+    const a = (n / strikes) * TAU * 1.4 + rand(-0.3, 0.3);
     const p = t.pos.clone().add(new THREE.Vector3(Math.cos(a) * 1.4, 0.15, Math.sin(a) * 1.4));
+    const from = f.pos.clone();
     f.teleport(p);
     f.facing = yawOf(t.pos.x - p.x, t.pos.z - p.z);
     m.data.anim = n % 2 ? 'clawSwipe' : 'backfist';
     smoke(mt.vfx, p, 0.6);
-    // Slash streak across the target
+    mt.vfx.bolt(from, p, VIOLET, { width: 0.08, segments: 6, branches: 0, life: 0.15, jag: 0.3 });
     mt.vfx.burst(t.chest(), { count: 14, color: PALE, color2: VIOLET, speed: [8, 14], dir: f.forward(new THREE.Vector3()), spread: 0.25, life: [0.12, 0.25], size: [0.05, 0.1], shape: 'spark', stretch: 4 });
-    mt.audio.play('shade', { pos: t.pos, pitch: 1.4 + n * 0.1, vol: 0.7 });
+    mt.audio.play('shade', { pos: t.pos, pitch: 1.4 + (n % 5) * 0.1, vol: 0.7 });
     t.body.setLinvel({ x: 0, y: 1.2, z: 0 }, true);
-    mt.combat.applyHit(f, t, spec(f, { name: U.name, type: 'RUSH', damage: U.damage, knockback: 1, hitstun: 0.5, unblockable: true, noCounter: true, armorPierce: true, hitstop: 0.04, silent: true, status: 'hexed', statusTime: U.hexTime }), p);
+    mt.combat.applyHit(f, t, spec(f, { name: U.name, type: 'RUSH', damage: U.damage, knockback: 1, hitstun: 0.6, unblockable: true, noCounter: true, armorPierce: true, hitstop: 0.04, silent: true, status: 'hexed', statusTime: U.hexTime }), p);
   },
   onEndlagStart(f, m) {
-    const t = m.data.tf as Fighter | null;
+    const targets = ((m.data.targets as Fighter[]) ?? []).filter((e) => e.alive);
     const mt = f.match;
     f.cloak = 0;
     m.data.anim = 'clawSwipe';
-    if (!t || !t.alive) return;
+    if (!targets.length) return;
     const dir = f.forward(new THREE.Vector3());
-    smoke(mt.vfx, t.chest(), 2.5);
-    mt.vfx.flash(t.chest(), 0xffffff, 7, 0.25);
-    mt.vfx.blastSphere(t.chest(), VIOLET, 3, 0.3);
-    mt.vfx.shockwave(t.chest(), PALE, 5, 0.4, { normal: dir });
-    mt.audio.play('bigExplosion', { pos: t.pos, vol: 0.7 });
-    mt.camRig.addTrauma(f.isPlayer || t.isPlayer ? 0.75 : 0.3);
-    mt.combat.applyHit(f, t, spec(f, { name: U.name, type: 'RUSH', damage: U.finalDamage, knockback: 20, lift: U.lift, ragdoll: true, heavy: true, unblockable: true, noCounter: true, armorPierce: true, status: 'hexed', statusTime: U.hexTime, dir }), f.pos);
+    for (const t of targets) {
+      smoke(mt.vfx, t.chest(), 2);
+      mt.vfx.flash(t.chest(), 0xffffff, 6, 0.25);
+      mt.vfx.shockwave(t.chest(), PALE, 4, 0.4, { normal: dir });
+      mt.combat.applyHit(f, t, spec(f, { name: U.name, type: 'RUSH', damage: U.finalDamage, knockback: 20, lift: U.lift, ragdoll: true, heavy: true, unblockable: true, noCounter: true, armorPierce: true, status: 'hexed', statusTime: U.hexTime }), f.pos);
+    }
+    mt.vfx.blastSphere(f.chest(), VIOLET, 3, 0.3);
+    mt.audio.play('bigExplosion', { pos: f.pos, vol: 0.7 });
+    mt.camRig.addTrauma(f.isPlayer || targets.some((t) => t.isPlayer) ? 0.75 : 0.3);
   },
 };
 
@@ -237,19 +334,24 @@ export const VESPER: CharacterDef = {
   title: 'The Eclipse',
   element: 'shadow',
   playstyle: 'Trickster',
-  blurb: 'A hooded shadow-dancer who steps behind her prey and shreds them with claw flurries. Hexes slow enemy meter gain and make her blows cut deeper.',
+  blurb: 'A hooded shadow-dancer who builds Umbra while unseen, swaps places with her prey, drinks their health with Night Rend and fades through attacks to strike from behind.',
   color: 0xa86cff,
   ratings: { power: 3, speed: 5, range: 3, defense: 2, difficulty: 4 },
   numbers: C,
   buildRig: buildVesperRig,
   m1: makeM1Moves(C, 'shadow'),
-  skills: [shadeStep, nightRend, shadowGrasp, fade],
+  skills: [shadowSwap, nightRend, shadowGrasp, fade],
   ultimate: eclipseExecution,
+  resource: UMBRA,
   awakening: {
     name: C.awakening.name,
     desc: C.awakening.desc,
   },
   onHitDealt(f, target, s: HitSpec) {
+    // Night Rend drinks the target.
+    if (s.name === S.nightRend.name && s.damage > 0) f.health = Math.min(f.maxHealth, f.health + s.damage * f.damageMult() * S.nightRend.lifesteal);
+    // An ability hit cashes in the Umbra.
+    if (!s.isM1 && !s.silent && f.res > 0) f.res = 0;
     if (f.awakened && s.damage > 0) {
       target.addStatus('hexed', C.awakening.hexTime, f);
       f.health = Math.min(f.maxHealth, f.health + s.damage * C.awakening.lifesteal);

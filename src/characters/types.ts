@@ -54,6 +54,8 @@ export interface ResourceDef {
   update?(f: Fighter, dt: number): void;
   /** Called when the meter reaches max from below. */
   onFull?(f: Fighter): void;
+  /** Clear kit state tied to the meter (called on respawn). */
+  reset?(f: Fighter): void;
 }
 
 export interface CharacterDef {
@@ -80,6 +82,12 @@ export interface CharacterDef {
   awakening: AwakeningDef;
   /** Unique resource meter. */
   resource?: ResourceDef;
+  /**
+   * Barriers and soaks: called before damage. Return the damage left
+   * (0 = fully absorbed, no knockback), 'dodge' to let the hit pass through,
+   * or undefined to leave it alone.
+   */
+  absorbHit?(f: Fighter, attacker: Fighter, spec: HitSpec, dmg: number): number | 'dodge' | undefined;
   /** Called when this fighter is hit (before reactions), e.g. reflect or absorb logic. */
   onHurt?(f: Fighter, attacker: Fighter, spec: HitSpec, dmg: number): void;
   /** Called every tick for passive visuals/effects. */

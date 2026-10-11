@@ -6,7 +6,7 @@ import { beam } from '../../combat/fxmesh';
 import { distPointSegment, rand, randomUnit, TAU, turnToward, yawOf } from '../../core/math';
 import { emitFrom } from '../shared';
 import { buildParagonRig } from './model';
-import type { CharacterDef } from '../types';
+import type { CharacterDef, ResourceDef } from '../types';
 import type { Fighter } from '../../combat/fighter';
 import type { ActiveMove, HitSpec, MoveDef } from '../../combat/types';
 
@@ -405,6 +405,29 @@ function worldbreakerImpact(f: Fighter, m: ActiveMove): void {
 }
 
 // ---------------------------------------------------------------------------
+// Solar: soaked up while airborne. Its charge powers every blow, and a full
+// meter makes Rocket Punch recharge twice as fast.
+// ---------------------------------------------------------------------------
+const SOLAR: ResourceDef = {
+  name: 'Solar',
+  max: 100,
+  color: 0xffd04a,
+  onHit: 2,
+  damageMult: (f) => 1 + 0.15 * f.resFrac,
+  label: (f) => (f.res >= 100 ? 'Solar · supercharged' : `Solar ${Math.floor(f.res)}`),
+  barColor: (f) => (f.res >= 100 ? 0xffffff : 0xffd04a),
+  update(f, dt) {
+    if (!f.grounded) f.res = Math.min(100, f.res + (f.flightFx > 0.2 ? 18 : 10) * dt);
+    else if (f.match.time - f.lastAttackTime < 3) f.res = Math.max(0, f.res - 2 * dt);
+    // Supercharged: Rocket Punch recharges at double speed.
+    if (f.res >= 100) {
+      const cd = f.cooldown('skill1');
+      if (cd > 0) f.cooldowns.set('skill1', cd - dt);
+    }
+  },
+};
+
+// ---------------------------------------------------------------------------
 export const PARAGON: CharacterDef = {
   id: 'paragon',
   name: 'Orion Vance',
@@ -419,6 +442,7 @@ export const PARAGON: CharacterDef = {
   m1: makeM1Moves(C, 'force'),
   skills: [rocketPunch, searingGaze, pistonBarrage, planetBreaker],
   ultimate: worldbreaker,
+  resource: SOLAR,
   awakening: {
     name: C.awakening.name,
     desc: C.awakening.desc,

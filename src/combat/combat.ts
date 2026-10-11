@@ -193,6 +193,29 @@ export class CombatSystem {
     if (tgt.hasStatus('hexed') && spec.element === 'shadow') dmg *= G.status.hexed.shadowBonus;
     if (tgt.awakened && tgt.def.awakening.damageTakenMult) dmg *= tgt.def.awakening.damageTakenMult;
     dmg *= tgt.def.resource?.damageTakenMult?.(tgt) ?? 1;
+    // ---- Barriers / soaks / low profiles -----------------------------------
+    if (tgt.def.absorbHit) {
+      const left = tgt.def.absorbHit(tgt, att, spec, dmg);
+      if (left === 'dodge') return 'ignored';
+      if (left !== undefined) {
+        if (left <= 0) {
+          if (spec.type !== 'BEAM' && spec.type !== 'GRAB' && spec.type !== 'PROJECTILE') att.freeze(G.hitstop.light);
+          tgt.rig.flinch(0, 0.25, 0.25);
+          return 'armored';
+        }
+        dmg = left;
+      }
+    }
+    // ---- Armor break ---------------------------------------------------------
+    if (spec.breakArmor && tgt.hasArmor()) {
+      tgt.armorTimer = 0;
+      tgt.armorBreak = Math.max(tgt.armorBreak, 2);
+      if (tgt.state === 'move') tgt.interruptMove();
+      dmg *= 1.25;
+      m.hud.popup('ARMOR BREAK!', tgt.pos, 0xffffff, 'big');
+      m.vfx.burst(tgt.chest(), { count: 18, color: 0xffffff, color2: 0xd8c8a8, speed: [4, 10], life: [0.2, 0.5], size: [0.1, 0.2], shape: 'tetra', additive: false });
+      m.audio.play('guardbreak', { pos: tgt.pos });
+    }
     if (tgt.hasStatus('crystallized') && spec.damage > 0) {
       // Shatter the crystal shell for bonus damage.
       tgt.removeStatus('crystallized');
@@ -208,7 +231,7 @@ export class CombatSystem {
       m.vfx.burst(tgt.chest(), { count: 14, color: 0xffffff, color2: 0xff3ad0, speed: [5, 12], life: [0.08, 0.2], size: [0.03, 0.06], shape: 'spark', stretch: 4 });
       m.audio.play('zap', { pos: tgt.pos, pitch: 1.4 });
     }
-    let kbMult = 1;
+    let kbMult = tgt.hasStatus('soaked') ? G.status.soaked.knockbackMult : 1;
     let forceRagdoll = !!spec.ragdoll;
     let extraStun = 0;
     let reaction: ReactionId | null = null;
@@ -227,14 +250,16 @@ export class CombatSystem {
       } else if (reaction === 'shatter') {
         tgt.removeStatus('cracked');
         dmg += R.shatter.bonus;
-        kbMult = R.shatter.knockbackMult;
+        kbMult *= R.shatter.knockbackMult;
         forceRagdoll = true;
       }
     }
     if (tgt.hasStatus('shocked') && spec.damage > 0) {
+      const overload = tgt.statusStacks('shocked') >= 2;
       tgt.removeStatus('shocked');
-      extraStun = Math.max(extraStun, G.status.shocked.stun);
-      m.hud.popup('SHOCK', tgt.pos, 0xfff27a, 'small');
+      extraStun = Math.max(extraStun, overload ? G.status.shocked.overloadStun : G.status.shocked.stun);
+      m.hud.popup(overload ? 'OVERLOAD!' : 'SHOCK', tgt.pos, 0xfff27a, overload ? 'big' : 'small');
+      if (overload) m.vfx.bolt(tgt.chest().setY(tgt.pos.y + 6), tgt.chest(), 0xfff27a, { width: 0.18, segments: 8, branches: 2, life: 0.25 });
     }
 
     tgt.hurtCombo.hits = chain + 1;
@@ -263,13 +288,14 @@ export class CombatSystem {
     // ---- Knockback ----------------------------------------------------------
     const weight = tgt.weight;
     let kb = ((spec.knockback ?? 0) * kbMult) / weight;
-    let lift = ((spec.lift ?? 0) * (kbMult > 1 ? 1.25 : 1)) / Math.sqrt(weight);
+    const shattered = reaction === 'shatter';
+    let lift = ((spec.lift ?? 0) * (shattered ? 1.25 : 1)) / Math.sqrt(weight);
     if (tgt.state === 'ragdoll') {
       const decay = Math.pow(G.ragdoll.juggleKnockbackDecay, tgt.juggle);
       kb *= decay;
       lift *= decay;
     }
-    if (kbMult > 1 && kb < 10) kb = 10 * kbMult;
+    if (shattered && kb < 10) kb = 10 * kbMult;
     const vel = new THREE.Vector3();
     if (spec.pull) vel.copy(dir).multiplyScalar(-kb);
     else vel.copy(dir).multiplyScalar(kb);

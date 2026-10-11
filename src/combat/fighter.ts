@@ -159,6 +159,8 @@ export class Fighter {
   /** Vanished (Veil): invisible and ignored by auto-targeting. */
   cloak = 0;
   armorTimer = 0;
+  /** While positive, this fighter cannot have super armor (Rock Bottom, Resonant Strike). */
+  armorBreak = 0;
   sprinting = false;
   private dashTime = 0;
   private dashDur = 0;
@@ -278,6 +280,7 @@ export class Fighter {
     return this.state === 'move' && !!this.move?.def.counter && this.move.phase === 'active';
   }
   hasArmor(): boolean {
+    if (this.armorBreak > 0) return false;
     if (this.armorTimer > 0) return true;
     if (this.state === 'move' && this.move) {
       if (this.move.def.armor) return true;
@@ -330,7 +333,7 @@ export class Fighter {
   // ------------------------------------------------------------------------
   addStatus(id: StatusId, duration: number, source: Fighter | null, stacks = 1): void {
     const S = G.status;
-    const maxStacks = id === 'burn' ? S.burn.maxStacks : id === 'frostbite' ? S.frostbite.maxStacks : 1;
+    const maxStacks = id === 'burn' ? S.burn.maxStacks : id === 'frostbite' ? S.frostbite.maxStacks : id === 'shocked' ? S.shocked.maxStacks : 1;
     const cur = this.statuses.get(id);
     if (cur) {
       cur.time = Math.max(cur.time, duration);
@@ -778,6 +781,8 @@ export class Fighter {
   respawn(p: THREE.Vector3): void {
     const R = this.def.resource;
     if (R && !R.persist) this.res = R.start ?? 0;
+    R?.reset?.(this);
+    this.reflecting = 0;
     this.alive = true;
     this.body.setEnabled(true);
     this.body.setTranslation({ x: p.x, y: p.y, z: p.z }, true);
@@ -857,6 +862,7 @@ export class Fighter {
     if (!this.alive) return; // burn could have killed us
     this.updateResource(dt);
     if (this.reflecting > 0) this.reflecting -= dt;
+    if (this.armorBreak > 0) this.armorBreak -= dt;
     if (this.awakenTime > 0) {
       this.awakenTime -= dt;
       this.def.awakening.onUpdate?.(this, dt);
@@ -955,7 +961,6 @@ export class Fighter {
   moveSpeed(): number {
     let s = this.def.numbers.stats.walkSpeed;
     if (this.sprinting) s *= G.movement.sprintMult;
-    if (this.hasStatus('soaked')) s *= G.status.soaked.speedMult;
     if (this.hasStatus('chilled')) s *= G.status.chilled.speedMult;
     if (this.hasStatus('grounded')) s *= G.status.grounded.speedMult;
     s *= this.def.resource?.speedMult?.(this) ?? 1;

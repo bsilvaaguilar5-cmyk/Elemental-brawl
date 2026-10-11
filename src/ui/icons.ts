@@ -343,6 +343,8 @@ export const TYPE_COLORS: Record<AttackType, string> = {
   SLAM: '#d8a060',
   COUNTER: '#6ee0a0',
   BEAM: '#ffe066',
+  PROJECTILE: '#7affd2',
+  SHIELD: '#9fb8ff',
 };
 
 function typeGlyph(g: CanvasRenderingContext2D, type: AttackType): void {
@@ -477,6 +479,32 @@ function typeGlyph(g: CanvasRenderingContext2D, type: AttackType): void {
       g.lineTo(0.88, 0.28);
       g.lineTo(-0.15, 0.16);
       g.closePath();
+      g.fill();
+      return;
+    case 'PROJECTILE':
+      // Orb with a comet tail
+      g.arc(0.35, 0, 0.36, 0, Math.PI * 2);
+      g.fill();
+      g.beginPath();
+      g.moveTo(-0.85, -0.32);
+      g.lineTo(-0.05, -0.22);
+      g.moveTo(-0.95, 0);
+      g.lineTo(-0.1, 0);
+      g.moveTo(-0.85, 0.32);
+      g.lineTo(-0.05, 0.22);
+      g.stroke();
+      return;
+    case 'SHIELD':
+      // Hexagon barrier
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2 + Math.PI / 6;
+        if (i) g.lineTo(Math.cos(a) * 0.8, Math.sin(a) * 0.8);
+        else g.moveTo(Math.cos(a) * 0.8, Math.sin(a) * 0.8);
+      }
+      g.closePath();
+      g.stroke();
+      g.beginPath();
+      g.arc(0, 0, 0.3, 0, Math.PI * 2);
       g.fill();
       return;
   }

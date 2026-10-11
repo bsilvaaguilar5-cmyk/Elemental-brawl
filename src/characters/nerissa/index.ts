@@ -1,13 +1,14 @@
 import * as THREE from 'three';
 import { CHARACTERS } from '../../config/characters';
 import { makeM1Moves } from '../../combat/common';
-import { spec } from '../../combat/actions';
-import { grab, strike, launcher, counter, counterHit, animSeg, type Flavor } from '../../combat/melee';
-import { beam } from '../../combat/fxmesh';
+import { meleeSweep, radialHit, spec } from '../../combat/actions';
+import { grab, animSeg, type Flavor } from '../../combat/melee';
+import { beam, bubble, crescent } from '../../combat/fxmesh';
+import { Tether, dropTether, dragToward } from '../kitfx';
 import { TAU, rand } from '../../core/math';
 import { emitFrom } from '../shared';
 import { buildNerissaRig } from './model';
-import type { CharacterDef } from '../types';
+import type { CharacterDef, ResourceDef } from '../types';
 import type { Fighter } from '../../combat/fighter';
 import type { MoveDef } from '../../combat/types';
 import type { VFX } from '../../render/vfx';
@@ -31,49 +32,303 @@ function handSpray(f: Fighter): void {
 }
 
 // ---------------------------------------------------------------------------
-// Riptide: a water tether that reaches a few meters out, reels the target in and slams them.
-const riptide = grab('riptide', S.riptide, water(S.riptide.soakTime), {
-  finish: 'slam',
-  reach: 9,
-  anim: 'whip',
-  finishAnim: 'slamDown',
-  holding: (f, e) => {
-    const hand = f.rig.worldPos('handR', new THREE.Vector3());
-    f.match.vfx.burst(hand.lerp(e.chest(), Math.random()), { count: 2, color: 0xe0ffff, color2: 0x1fb5c9, speed: [0.2, 1], life: [0.15, 0.3], size: [0.08, 0.14], shape: 'puff' });
+// Tide: builds with every hit (twice as fast in Maelstrom) and from damage
+// absorbed by Still Water. A full meter turns the next Tide Lash into a wave.
+// ---------------------------------------------------------------------------
+const TIDE: ResourceDef = {
+  name: 'Tide',
+  max: 100,
+  color: 0x3ad8f0,
+  onHit: 5,
+  onAbilityHit: 7,
+  regen: -3,
+  delay: 5,
+  label: (f) => (f.res >= 100 ? 'Tidal Wave ready' : `Tide ${Math.floor(f.res)}`),
+  barColor: (f) => (f.res >= 100 ? 0xbff6ff : 0x3ad8f0),
+  onFull(f) {
+    f.match.hud.popup('TIDE FULL', f.pos, 0xbff6ff, 'small');
+    splash(f.match.vfx, f.chest(), 0.6);
   },
-  onFinish: (f, e) => splash(f.match.vfx, e.pos.clone().setY(Math.max(0, e.groundY) + 0.3), 1.4),
-});
+};
 
-const tideLash = strike('tideLash', S.tideLash, water(S.tideLash.soakTime), {
+// ---------------------------------------------------------------------------
+/** Pull: a water tether yanks the first enemy within 9 m to her feet. */
+const R = S.riptide;
+const riptide: MoveDef = {
+  id: 'riptide',
+  name: R.name,
+  type: 'GRAB',
+  desc: R.desc,
   anim: 'whip',
-  trail: (f, m) => {
-    // The whip itself: a short-lived water arc sweeping in front of her.
+  startup: R.startup,
+  active: R.active,
+  endlag: R.endlag,
+  cooldown: R.cooldown,
+  damage: R.damage,
+  canAir: true,
+  track: true,
+  moveMult: 0,
+  ai: { min: 3, max: R.range, kind: 'ranged', weight: 1.2 },
+  onStart(f) {
+    f.match.audio.play('whip', { pos: f.pos, pitch: 0.85 });
+  },
+  onActiveStart(f, m) {
+    const mt = f.match;
+    const tether = new Tether(mt, 0x9ff6ff, 0.13);
+    m.data.tether = tether;
+    m.data.reachT = 0;
+    const t = mt.combat.aimTarget(f, R.range, 0.45);
+    m.data.target = t;
+    const hand = f.rig.worldPos('handR', new THREE.Vector3());
+    m.data.tip = t ? t.chest() : f.forward(new THREE.Vector3()).multiplyScalar(R.range).add(hand);
+  },
+  onUpdate(f, m, dt) {
+    const mt = f.match;
+    const tether = m.data.tether as Tether | undefined;
+    if (!tether) return;
+    const hand = f.rig.worldPos('handR', _v);
+    const pulled = m.data.pulled as Fighter | undefined;
+    if (pulled) {
+      // Reel them in.
+      const k = Math.min(1, (m.data.pullT as number) / R.pullTime);
+      m.data.pullT = (m.data.pullT as number) + dt;
+      const from = m.data.from as THREE.Vector3;
+      const to = f.forward(new THREE.Vector3()).multiplyScalar(1.3).add(f.pos);
+      to.y = f.pos.y;
+      dragToward(pulled, from.clone().lerp(to, k * k), 1);
+      tether.set(hand, pulled.chest(), Math.sin(m.t * 40) * 0.3);
+      mt.vfx.burst(pulled.pos, { count: 2, color: 0xe0ffff, color2: 0x1fb5c9, speed: [0.5, 2], gravity: 10, life: [0.25, 0.45], size: [0.1, 0.18], shape: 'puff', additive: false });
+      if (k >= 1 && !m.data.landed) {
+        m.data.landed = true;
+        tether.dispose();
+        pulled.stun('hit', R.stun);
+        splash(mt.vfx, pulled.chest(), 0.9);
+        mt.audio.play('splash', { pos: pulled.pos });
+      }
+      return;
+    }
+    if (m.phase === 'active') {
+      // The tether shoots out; the hit is checked when it reaches the tip.
+      const k = Math.min(1, (m.t - m.startup) / m.active);
+      const target = m.data.target as Fighter | null;
+      const tip = target && target.alive ? target.chest() : (m.data.tip as THREE.Vector3);
+      tether.set(hand, hand.clone().lerp(tip, k));
+      if (k >= 0.99 && !m.data.checked) {
+        m.data.checked = true;
+        if (target && target.alive && target.pos.distanceTo(f.pos) <= R.range + 0.6) {
+          const r = mt.combat.applyHit(f, target, spec(f, { name: R.name, type: 'GRAB', damage: R.damage, hitstun: R.pullTime + 0.3, stunKind: 'grabbed', unblockable: true, status: 'soaked', statusTime: R.soakTime, hitstop: 0.04 }), f.pos);
+          if (r === 'hit') {
+            m.connected = true;
+            m.data.pulled = target;
+            m.data.pullT = 0;
+            m.data.from = target.pos.clone();
+          }
+        }
+      }
+    } else if (m.phase === 'endlag' && !m.data.landed) {
+      // Missed: the tether snaps back.
+      const k = Math.min(1, (m.t - m.startup - m.active) / 0.15);
+      const tip = m.data.tip as THREE.Vector3;
+      tether.set(hand, tip.clone().lerp(hand, k));
+      if (k >= 1) tether.dispose();
+    }
+  },
+  onEnd(_f, m) {
+    dropTether(m.data);
+  },
+  onCancel(_f, m) {
+    dropTether(m.data);
+    const pulled = m.data.pulled as Fighter | undefined;
+    if (pulled && pulled.state === 'stun' && pulled.stunKind === 'grabbed') pulled.stunTime = Math.min(pulled.stunTime, 0.1);
+  },
+};
+
+/** Spacing poke with a sweet spot at the tip; a full Tide adds a travelling wave. */
+const L = S.tideLash;
+const tideLash: MoveDef = {
+  id: 'tideLash',
+  name: L.name,
+  type: 'STRIKE',
+  desc: L.desc,
+  anim: 'whip',
+  startup: L.startup,
+  active: L.active,
+  endlag: L.endlag,
+  cooldown: L.cooldown,
+  damage: L.damage,
+  canAir: true,
+  track: true,
+  moveMult: 0.1,
+  ai: { min: 2.5, max: L.range, kind: 'melee', weight: 1.2 },
+  onStart(f, m) {
+    m.lunge = f.forward(new THREE.Vector3()).multiplyScalar(2);
+    m.keepVy = true;
+    f.match.audio.play('whip', { pos: f.pos });
+  },
+  onActiveStart(f) {
+    if (f.res < 100) return;
+    f.spendRes(100);
+    const mt = f.match;
+    const fwd = f.forward(new THREE.Vector3());
+    const mesh = crescent(0x9ff6ff, 1.4);
+    mesh.scale.set(1, 1.3, 1);
+    mt.audio.play('splash', { pos: f.pos, vol: 1.3, pitch: 0.8 });
+    mt.hud.popup('TIDAL WAVE!', f.pos, 0xbff6ff, 'big');
+    mt.projectiles.spawn({
+      owner: f,
+      element: 'water',
+      pos: f.pos.clone().addScaledVector(fwd, 1.4).setY(Math.max(0, f.groundY) + 0.7),
+      vel: fwd.clone().multiplyScalar(L.waveSpeed),
+      radius: 1.3,
+      grow: 1.1,
+      life: 1.3,
+      pierce: true,
+      mesh,
+      spec: (p) => spec(f, { name: 'Tidal Wave', type: 'PROJECTILE', damage: L.waveDamage, knockback: 18, lift: 7, ragdoll: true, heavy: true, status: 'soaked', statusTime: L.soakTime, dir: p.vel.clone().normalize() }),
+      onUpdate: (p) => {
+        mesh.scale.setScalar(p.radius / 1.3);
+        mt.vfx.burst(p.pos.clone().setY(Math.max(0.1, p.pos.y - 0.5)), { count: 3, color: 0xe0ffff, color2: 0x1fb5c9, speed: [1, 3], up: 3, gravity: 16, life: [0.3, 0.6], size: [0.15, 0.3], shape: 'puff', additive: false, radius: p.radius * 0.7 });
+      },
+      onHit: (_p, t) => splash(mt.vfx, t.chest(), 0.8),
+      onExpire: (p) => splash(mt.vfx, p.pos, 1),
+    });
+  },
+  onActive(f, m) {
+    const mt = f.match;
+    // The whip arc sweeping in front of her.
     const k = (m.t - m.startup) / Math.max(0.01, m.active);
     const fwd = f.forward(new THREE.Vector3());
     const right = new THREE.Vector3(-fwd.z, 0, fwd.x);
     for (let i = 1; i <= 6; i++) {
       const a = (k - 0.5) * 1.6;
-      const r = (i / 6) * S.tideLash.range;
+      const r = (i / 6) * L.range;
       const p = f.chest().addScaledVector(fwd, Math.cos(a) * r).addScaledVector(right, Math.sin(a) * r);
-      f.match.vfx.burst(p, { count: 1, color: 0xe0ffff, color2: 0x1fb5c9, speed: [0.2, 1], life: [0.12, 0.25], size: [0.12, 0.2], shape: 'puff' });
+      mt.vfx.burst(p, { count: 1, color: i === 6 ? 0xffffff : 0xe0ffff, color2: 0x1fb5c9, speed: [0.2, 1], life: [0.12, 0.25], size: [i === 6 ? 0.24 : 0.12, 0.2], shape: 'puff' });
+    }
+    const half = (L.arc * Math.PI) / 360;
+    const reach = L.range * (f.awakened ? 1.2 : 1);
+    for (const e of f.enemies()) {
+      if (m.hitSet.has(e)) continue;
+      _v.subVectors(e.pos, f.pos);
+      if (Math.abs(_v.y) > 2.2) continue;
+      _v.y = 0;
+      const d = _v.length();
+      if (d > reach + 0.45) continue;
+      if (d > 0.6 && Math.acos(Math.max(-1, Math.min(1, _v.dot(fwd) / d))) > half) continue;
+      m.hitSet.add(e);
+      const tip = d >= L.tipFrom;
+      const r = mt.combat.applyHit(f, e, spec(f, { name: tip ? 'Tide Lash (Tip)' : L.name, type: 'STRIKE', damage: L.damage * (tip ? 2 : 1) * (f.awakened ? 1.25 : 1), knockback: L.knockback * (tip ? 1.5 : 1), lift: L.lift + (tip ? 4 : 0), ragdoll: tip, heavy: tip, status: 'soaked', statusTime: L.soakTime }), f.pos);
+      if (r === 'hit' || r === 'armored') {
+        m.connected = true;
+        splash(mt.vfx, e.chest(), tip ? 1 : 0.5);
+        if (tip) mt.hud.popup('TIPPER!', e.pos, 0xbff6ff, 'small');
+      }
     }
   },
-});
+  onEndlagStart(_f, m) {
+    m.lunge = null;
+  },
+};
 
-const undertowKick = launcher('undertowKick', S.undertowKick, water(S.undertowKick.soakTime), {
-  anim: 'moonsault',
-  trail: (f) => f.match.vfx.burst(f.rig.worldPos('footR', _v), { count: 2, color: 0xe0ffff, color2: 0x1fb5c9, speed: [0.5, 2], life: [0.2, 0.35], size: [0.12, 0.2], shape: 'puff' }),
-});
+/** Low sweep: ducks under high attacks while it slides, trips on contact. */
+const K = S.undertowKick;
+const undertowKick: MoveDef = {
+  id: 'undertowKick',
+  name: K.name,
+  type: 'STRIKE',
+  desc: K.desc,
+  anim: 'slideKick',
+  startup: K.startup,
+  active: K.active,
+  endlag: K.endlag,
+  cooldown: K.cooldown,
+  damage: K.damage,
+  canAir: false,
+  track: true,
+  moveMult: 0,
+  ai: { min: 0, max: 6, kind: 'melee', weight: 1.1, needsGround: true },
+  onStart(f, m) {
+    m.lunge = f.forward(new THREE.Vector3()).multiplyScalar(K.speed * 0.5);
+    m.keepVy = true;
+    f.match.audio.play('splash', { pos: f.pos, vol: 0.6, pitch: 1.3 });
+  },
+  onActiveStart(f, m) {
+    m.lunge = f.forward(new THREE.Vector3()).multiplyScalar(K.speed);
+  },
+  onActive(f, m) {
+    const mt = f.match;
+    mt.vfx.burst(f.pos.clone().setY(f.groundY + 0.1), { count: 3, color: 0xe0ffff, color2: 0x1fb5c9, speed: [1.5, 4], up: 3, gravity: 18, life: [0.3, 0.5], size: [0.12, 0.22], shape: 'puff', additive: false, radius: 0.4 });
+    const hits = meleeSweep(f, m, { range: K.range, arc: 130, height: 1.6, spec: spec(f, { name: K.name, type: 'STRIKE', damage: K.damage * (f.awakened ? 1.25 : 1), knockback: K.knockback, lift: K.lift, ragdoll: true, ragdollTime: 0.9, low: true, status: 'soaked', statusTime: K.soakTime }) });
+    for (const h of hits) splash(mt.vfx, h.pos.clone().setY(h.pos.y - 0.6), 0.6);
+  },
+  onEndlagStart(f, m) {
+    m.lunge = f.forward(new THREE.Vector3()).multiplyScalar(3);
+  },
+};
 
-const stillWater = counter('stillWater', S.stillWater, water(S.stillWater.soakTime), (f, att) => {
-  const mt = f.match;
-  splash(mt.vfx, f.chest(), 1.5);
-  mt.audio.play('splash', { pos: f.pos, vol: 1.3 });
-  if (!att.alive) return;
-  const dir = att.pos.clone().sub(f.pos).setY(0).normalize();
-  mt.vfx.shockwave(att.chest(), 0x9ff6ff, 3.2, 0.3, { normal: dir });
-  mt.combat.applyHit(f, att, counterHit(f, S.stillWater, water(S.stillWater.soakTime), dir), f.pos);
-});
+/** Absorb barrier: hits feed Tide, then everything bursts back out. */
+const W = S.stillWater;
+const stillWater: MoveDef = {
+  id: 'stillWater',
+  name: W.name,
+  type: 'SHIELD',
+  desc: W.desc,
+  anim: 'counter',
+  startup: W.startup,
+  active: W.active,
+  endlag: W.endlag,
+  cooldown: W.cooldown,
+  damage: W.damage,
+  canAir: true,
+  moveMult: 0,
+  ai: { min: 0, max: 4, kind: 'self', weight: 0.9 },
+  onStart(f, m) {
+    m.data.absorbed = 0;
+    f.body.setLinvel({ x: 0, y: Math.min(0, f.vel.y), z: 0 }, true);
+    f.match.audio.play('bubble', { pos: f.pos });
+  },
+  onActiveStart(f, m) {
+    const orb = bubble(1.35);
+    orb.position.copy(f.pos);
+    f.match.scene.add(orb);
+    m.data.orb = orb;
+  },
+  onActive(f, m) {
+    const orb = m.data.orb as THREE.Object3D | undefined;
+    if (orb) {
+      orb.position.copy(f.pos);
+      orb.scale.setScalar(1 + Math.sin(m.t * 9) * 0.04);
+    }
+    m.lunge = new THREE.Vector3(0, 0, 0);
+    m.keepVy = !f.grounded;
+  },
+  onEndlagStart(f, m) {
+    removeOrb(f, m.data);
+    const mt = f.match;
+    const absorbed = m.data.absorbed as number;
+    const c = f.chest();
+    splash(mt.vfx, c, 1.4 + Math.min(2, absorbed / 10));
+    mt.vfx.shockwave(f.pos.clone().setY(f.groundY + 0.05), 0x9ff6ff, W.radius * 2, 0.4);
+    mt.audio.play('splash', { pos: f.pos, vol: 1.2 });
+    const dmg = Math.min(W.maxDamage, W.damage + absorbed * W.absorbScale);
+    radialHit(f, f.pos, W.radius, spec(f, { name: W.name, type: 'SHIELD', damage: dmg * (f.awakened ? 1.25 : 1), knockback: W.knockback + Math.min(10, absorbed * 0.4), lift: W.lift, ragdoll: absorbed > 0, heavy: absorbed > 6, status: 'soaked', statusTime: W.soakTime }));
+    if (absorbed > 0) mt.hud.popup(`RELEASE ${Math.round(absorbed)}`, f.pos, 0xbff6ff, 'small');
+  },
+  onEnd(f, m) {
+    removeOrb(f, m.data);
+  },
+  onCancel(f, m) {
+    removeOrb(f, m.data);
+  },
+};
+
+function removeOrb(f: Fighter, data: Record<string, unknown>): void {
+  const orb = data.orb as THREE.Object3D | undefined;
+  if (orb) f.match.scene.remove(orb);
+  data.orb = undefined;
+}
+
+const DUCKABLE = new Set(['STRIKE', 'RUSH', 'BEAM', 'FLURRY', 'PROJECTILE', 'COUNTER']);
 
 // ---------------------------------------------------------------------------
 // Tidal Crush: surge into the target, hold them in a whirlpool, then launch them on a geyser.
@@ -147,7 +402,7 @@ export const NERISSA: CharacterDef = {
   title: 'The Undertow',
   element: 'water',
   playstyle: 'Control',
-  blurb: 'A fluid grappler who reels enemies in with water tethers, cracks her tide whip across the arena and punishes careless strikes with Still Water.',
+  blurb: 'A fluid controller who yanks enemies in with Riptide, spaces with the tip of her whip, slides under attacks and drinks damage with Still Water to fuel her Tide.',
   color: 0x1fb5c9,
   ratings: { power: 3, speed: 3, range: 4, defense: 3, difficulty: 3 },
   numbers: C,
@@ -155,12 +410,33 @@ export const NERISSA: CharacterDef = {
   m1: makeM1Moves(C, 'water'),
   skills: [riptide, tideLash, undertowKick, stillWater],
   ultimate: tidalCrush,
+  resource: TIDE,
+  absorbHit(f, _att, s, dmg) {
+    const m = f.move;
+    if (!m || f.state !== 'move') return undefined;
+    if (m.def.id === 'stillWater' && m.phase === 'active') {
+      m.data.absorbed = (m.data.absorbed as number) + dmg;
+      f.gainRes(dmg * 4);
+      splash(f.match.vfx, f.chest(), 0.5);
+      f.match.audio.play('bubble', { pos: f.pos, pitch: 1.3 });
+      return 0;
+    }
+    if (m.def.id === 'undertowKick' && m.phase !== 'endlag' && !s.low && DUCKABLE.has(s.type)) {
+      if (f.match.time - ((f.kit.duckAt as number) ?? -9) > 0.6) {
+        f.kit.duckAt = f.match.time;
+        f.match.hud.popup('DUCK', f.pos, 0xbff6ff, 'small');
+      }
+      return 'dodge';
+    }
+    return undefined;
+  },
   awakening: {
     name: C.awakening.name,
     desc: C.awakening.desc,
   },
   onHitDealt(f, target, s) {
     if (!f.awakened || s.silent || s.damage <= 0) return;
+    f.gainRes(6);
     // Maelstrom: every hit Soaks and tugs the target closer.
     target.addStatus('soaked', 2, f);
     const d = _v.subVectors(f.pos, target.pos).setY(0);

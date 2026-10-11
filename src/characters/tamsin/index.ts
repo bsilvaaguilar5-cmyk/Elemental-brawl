@@ -2,10 +2,11 @@ import * as THREE from 'three';
 import { CHARACTERS } from '../../config/characters';
 import { makeM1Moves } from '../../combat/common';
 import { meleeSweep, spec } from '../../combat/actions';
-import { launcher, flurry, slam, animSeg, type Flavor } from '../../combat/melee';
+import { launcher, flurry, animSeg, type Flavor } from '../../combat/melee';
+import { beam } from '../../combat/fxmesh';
 import { rand, TAU, yawOf } from '../../core/math';
 import { buildTamsinRig } from './model';
-import type { CharacterDef } from '../types';
+import type { CharacterDef, ResourceDef } from '../types';
 import type { Fighter } from '../../combat/fighter';
 import type { MoveDef } from '../../combat/types';
 import type { VFX } from '../../render/vfx';
@@ -32,6 +33,27 @@ function spiral(f: Fighter, r = 1.1): void {
 }
 
 // ---------------------------------------------------------------------------
+// Gale: fills while she is airborne and drains on the ground. It speeds her
+// up and, past half, grants a third Tailwind charge.
+// ---------------------------------------------------------------------------
+const GALE: ResourceDef = {
+  name: 'Gale',
+  max: 100,
+  color: 0x8fe8b0,
+  onHit: 4,
+  speedMult: (f) => 1 + 0.15 * f.resFrac,
+  label: (f) => `Gale ${Math.floor(f.res)}${f.res >= 50 ? ' · 3 dashes' : ''}`,
+  update(f, dt) {
+    if (f.awakened) f.res = 100;
+    else if (!f.grounded) f.gainRes(16 * dt);
+    else f.res = Math.max(0, f.res - 12 * dt);
+  },
+};
+
+const tailwindCharges = (f: Fighter) => S.tailwind.charges + (f.res >= 50 ? 1 : 0);
+
+// ---------------------------------------------------------------------------
+/** Air mobility with several charges per jump. */
 const TW = S.tailwind;
 const tailwind: MoveDef = {
   id: 'tailwind',
@@ -47,7 +69,7 @@ const tailwind: MoveDef = {
   canAir: true,
   moveMult: 0,
   ai: { min: 3, max: 20, kind: 'mobility' },
-  canUse: (f) => f.airCharges < TW.charges,
+  canUse: (f) => f.airCharges < tailwindCharges(f),
   onStart(f, m) {
     f.airCharges++;
     const I = f.intent;
@@ -76,6 +98,7 @@ const tailwind: MoveDef = {
   },
 };
 
+/** Area launcher: everyone around her goes up, and so does she. */
 const updraft = launcher('updraft', S.updraft, wind(), {
   anim: 'cartwheelKick',
   radial: true,
@@ -83,21 +106,107 @@ const updraft = launcher('updraft', S.updraft, wind(), {
   ai: { min: 0, max: 3.2, kind: 'melee' },
 });
 
-const cycloneKick = flurry('cycloneKick', S.cycloneKick, wind(S.cycloneKick.windTime), {
+/** Dragnet: a steerable whirlwind that sucks enemies in and carries them. */
+const CK = S.cycloneKick;
+const baseCyclone = flurry('cycloneKick', CK, wind(CK.windTime), {
   anims: ['spinKick', 'tornadoKick'],
   finisherAnim: 'cartwheelKick',
   radial: true,
-  trail: (f) => {
-    spiral(f, S.cycloneKick.radius * 0.7);
-    spiral(f, S.cycloneKick.radius);
+  trail: (f, _m, dt) => {
+    spiral(f, CK.radius * 0.7);
+    spiral(f, CK.radius);
+    // Suck in everyone nearby.
+    for (const e of f.enemies()) {
+      _v.subVectors(f.pos, e.pos);
+      const dy = _v.y;
+      _v.y = 0;
+      const d = _v.length();
+      if (d < 0.9 || d > CK.pullRadius || Math.abs(dy) > 3 || e.invuln > 0 || e.state === 'ragdoll') continue;
+      const k = (CK.pull * dt) / d;
+      e.nudge(_v.x * k, 0, _v.z * k);
+    }
   },
 });
+const cycloneKick: MoveDef = {
+  ...baseCyclone,
+  moveMult: 0.55,
+  ai: { min: 0, max: CK.pullRadius, kind: 'melee', weight: 1.2 },
+  onActiveStart(f, m) {
+    baseCyclone.onActiveStart?.(f, m);
+    f.match.vfx.vortex(f.pos.clone().setY(f.groundY), CK.radius, 2.6, WIND, m.active, 1.6, WIND2);
+    m.lunge = null;
+  },
+  onActive(f, m, dt) {
+    baseCyclone.onActive?.(f, m, dt);
+    m.lunge = null;
+  },
+};
 
-const skyfall = slam('skyfall', S.skyfall, wind(), {
-  anim: 'dropKick',
-  leapHeight: 5,
-  trail: (f) => gust(f.match.vfx, f.chest(), 0.15, f.forward(_v).negate()),
-});
+/** Vertical spike: a column of wind straight down, and a bounce back up. */
+const DB = S.downburst;
+const downburst: MoveDef = {
+  id: 'downburst',
+  name: DB.name,
+  type: 'SLAM',
+  desc: DB.desc,
+  anim: 'axeKick',
+  startup: DB.startup,
+  active: DB.active,
+  endlag: DB.endlag,
+  cooldown: DB.cooldown,
+  damage: DB.damage,
+  canAir: true,
+  moveMult: 0.2,
+  ai: { min: 0, max: 3, kind: 'area', weight: 1 },
+  onStart(f, m) {
+    // From the ground she springs up first.
+    if (f.grounded) {
+      m.data.hop = true;
+      f.body.setLinvel({ x: f.vel.x * 0.4, y: 15, z: f.vel.z * 0.4 }, true);
+    } else {
+      f.body.setLinvel({ x: f.vel.x * 0.4, y: Math.max(f.vel.y, 2), z: f.vel.z * 0.4 }, true);
+    }
+    f.match.audio.play('wind', { pos: f.pos, vol: 0.6 });
+  },
+  onActiveStart(f) {
+    const mt = f.match;
+    const top = f.pos.clone();
+    const floorY = Math.max(0, f.groundY);
+    const g = top.clone().setY(floorY + 0.06);
+    const col = beam(WIND, 1.6);
+    col.position.copy(top);
+    col.lookAt(g);
+    col.scale.z = Math.max(0.5, top.y - floorY);
+    mt.scene.add(col);
+    let t = 0;
+    mt.addEffect({
+      update(dt) {
+        t += dt;
+        (col.material as THREE.MeshBasicMaterial).opacity = Math.max(0, 0.6 * (1 - t / 0.3));
+        col.scale.x = col.scale.y = 1.6 * (1 + t * 3);
+        return t < 0.3;
+      },
+      dispose() {
+        mt.scene.remove(col);
+      },
+    });
+    gust(mt.vfx, top, 1.2, new THREE.Vector3(0, -1, 0));
+    mt.vfx.shockwave(g, WIND, DB.radius * 2.2, 0.4);
+    mt.vfx.burst(g, { count: 24, color: 0xf0fff4, speed: [4, 10], life: [0.4, 0.7], size: [0.3, 0.5], sizeEnd: 0.1, shape: 'puff', additive: false, drag: 3, flat: true });
+    mt.audio.play('bigExplosion', { pos: g, vol: 0.5, pitch: 1.4 });
+    mt.camRig.addTrauma(f.isPlayer ? 0.3 : 0.1);
+    for (const e of f.enemies()) {
+      const dx = e.pos.x - top.x;
+      const dz = e.pos.z - top.z;
+      if (dx * dx + dz * dz > (DB.radius + 0.45) ** 2) continue;
+      if (e.pos.y > top.y + 1 || e.pos.y < floorY - 1 || top.y - e.pos.y > DB.depth) continue;
+      mt.combat.applyHit(f, e, spec(f, { name: DB.name, type: 'SLAM', damage: DB.damage * (f.awakened ? 1.25 : 1), knockback: 2, lift: -30, ragdoll: true, ragdollTime: 1, spike: true, heavy: true, guardBreak: true, status: 'winded', statusTime: DB.windTime }), top);
+    }
+    // Bounce up and get a Tailwind charge back.
+    f.body.setLinvel({ x: f.vel.x * 0.3, y: DB.bounce, z: f.vel.z * 0.3 }, true);
+    f.airCharges = Math.max(0, f.airCharges - 1);
+  },
+};
 
 // ---------------------------------------------------------------------------
 // Tempest Rush: catch the target in a cyclone, spin them into the sky and spike them down.
@@ -184,14 +293,15 @@ export const TAMSIN: CharacterDef = {
   title: 'The Crosswind',
   element: 'wind',
   playstyle: 'Aerial',
-  blurb: 'An acrobat who lives above the fight, juggling enemies with updrafts, cartwheel kicks and dives from the sky.',
+  blurb: 'An acrobat who lives above the fight: the longer she stays airborne the faster she gets, juggling with updrafts and spiking enemies with Downburst.',
   color: 0x8fe8b0,
   ratings: { power: 3, speed: 4, range: 3, defense: 2, difficulty: 4 },
   numbers: C,
   buildRig: buildTamsinRig,
   m1: makeM1Moves(C, 'wind'),
-  skills: [tailwind, updraft, cycloneKick, skyfall],
+  skills: [tailwind, updraft, cycloneKick, downburst],
   ultimate: tempestRush,
+  resource: GALE,
   awakening: {
     name: C.awakening.name,
     desc: C.awakening.desc,

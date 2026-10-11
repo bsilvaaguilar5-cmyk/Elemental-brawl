@@ -2,14 +2,15 @@ import * as THREE from 'three';
 import { CHARACTERS } from '../../config/characters';
 import { makeM1Moves } from '../../combat/common';
 import { spec } from '../../combat/actions';
-import { rush, launcher, grab, counter, counterHit, animSeg, type Flavor } from '../../combat/melee';
+import { animSeg, type Flavor } from '../../combat/melee';
+import { Tether, dropTether, floorAhead } from '../kitfx';
 import { merge, cone, cyl, dodeca, SHARED } from '../../render/toon';
 import { rand, TAU } from '../../core/math';
 import { emitFrom } from '../shared';
 import { buildBriarRig } from './model';
-import type { CharacterDef } from '../types';
+import type { CharacterDef, ResourceDef } from '../types';
 import type { Fighter } from '../../combat/fighter';
-import type { ActiveMove, HitSpec, MoveDef } from '../../combat/types';
+import type { HitSpec, MoveDef } from '../../combat/types';
 import type { VFX } from '../../render/vfx';
 
 const C = CHARACTERS.briar;
@@ -26,35 +27,6 @@ function leaves(vfx: VFX, p: THREE.Vector3, scale = 1): void {
 }
 
 const nature = (rootTime?: number): Flavor => ({ element: 'nature', status: rootTime ? 'rooted' : undefined, statusTime: rootTime, fx: (f, at, power) => leaves(f.match.vfx, at, 0.4 + power * 0.6) });
-
-/** Thorny vine wrapped around Briar's fist, grown for the length of a move. */
-function vineGeo(): THREE.BufferGeometry {
-  const parts: THREE.BufferGeometry[] = [];
-  for (let i = 0; i < 6; i++) {
-    const a = (i / 6) * TAU;
-    parts.push(cone(0.06, 0.28, 4, i % 2 ? 0x5a3a1e : 0x6e4a26, { x: Math.cos(a) * 0.2, y: -0.15, z: Math.sin(a) * 0.2, rx: Math.sin(a) * 1.4, rz: -Math.cos(a) * 1.4 }));
-  }
-  parts.push(dodeca(0.09, PINK, { y: 0.05, z: 0.18 }));
-  return merge(parts, true);
-}
-
-function attachVine(f: Fighter, m: ActiveMove): void {
-  if (m.data.vine) return;
-  const geo = vineGeo();
-  const mesh = new THREE.Mesh(geo, SHARED.toonVC);
-  mesh.add(new THREE.Mesh(geo, SHARED.outline));
-  mesh.position.y = -0.2;
-  f.rig.joints.handR.add(mesh);
-  m.data.vine = mesh;
-}
-
-function detachVine(m: ActiveMove): void {
-  const mesh = m.data.vine as THREE.Mesh | undefined;
-  if (!mesh) return;
-  mesh.removeFromParent();
-  mesh.geometry.dispose();
-  m.data.vine = undefined;
-}
 
 /** Giant roots that coil around a held target (owned by the move, removed when it ends). */
 function rootCage(): THREE.Mesh {
@@ -74,53 +46,279 @@ function rootCage(): THREE.Mesh {
 }
 
 // ---------------------------------------------------------------------------
-const baseRush = rush('briarRush', S.briarRush, nature(S.briarRush.rootTime), {
-  anim: 'shoulder',
-  armor: true,
-  canAir: false,
-  trail: (f) => {
-    if (Math.random() < 0.6) leaves(f.match.vfx, f.chest(), 0.15);
+// Growth: three stages that grow on their own and with ability hits. Each
+// stage hardens her bark (less damage taken) and lengthens her roots. A
+// heavy blow knocks a stage off.
+// ---------------------------------------------------------------------------
+const STAGES = ['Sprout', 'Bloom', 'Thicket', 'Ancient'];
+const stage = (f: Fighter) => Math.floor(f.res + 1e-6);
+const rootMult = (f: Fighter) => 1 + 0.25 * stage(f);
+const GROWTH: ResourceDef = {
+  name: 'Growth',
+  max: 3,
+  pips: 3,
+  color: 0x7ad65a,
+  onAbilityHit: 0.25,
+  damageTakenMult: (f) => 1 - 0.06 * stage(f),
+  label: (f) => `${STAGES[stage(f)]}`,
+  update(f, dt) {
+    const before = stage(f);
+    f.res = Math.min(3, f.res + (f.awakened ? 0.3 : 0.12) * dt);
+    if (stage(f) > before) {
+      leaves(f.match.vfx, f.chest(), 0.8);
+      f.match.hud.popup(STAGES[stage(f)].toUpperCase(), f.pos, LEAF, 'small');
+    }
   },
-});
-
-const brambleUppercut = launcher('brambleUppercut', S.brambleUppercut, nature(), {
-  anim: 'uppercut',
-  trail: (f) => f.match.vfx.burst(f.rig.worldPos('handR', _v), { count: 2, color: 0x7ad65a, color2: 0x3a9a3a, speed: [0.5, 2], life: [0.3, 0.5], size: [0.08, 0.14], shape: 'tetra', additive: false }),
-});
-const upStart = brambleUppercut.onStart;
-brambleUppercut.onStart = (f, m) => {
-  upStart?.(f, m);
-  attachVine(f, m);
 };
-brambleUppercut.onEnd = (_f, m) => detachVine(m);
-brambleUppercut.onCancel = (_f, m) => detachVine(m);
 
-const strangleVine = grab('strangleVine', S.strangleVine, nature(S.strangleVine.rootTime), {
-  finish: 'slam',
-  reach: 9,
-  hold: 0.36,
+// ---------------------------------------------------------------------------
+/** Self-pull mobility: hook a target or the floor and haul herself there. */
+const GV = S.grappleVine;
+const grappleVine: MoveDef = {
+  id: 'grappleVine',
+  name: GV.name,
+  type: 'RUSH',
+  desc: GV.desc,
   anim: 'whip',
-  finishAnim: 'hammerFist',
-  holding: (f, e) => {
-    // Vine particles along the tether
-    const hand = f.rig.worldPos('handR', new THREE.Vector3());
-    f.match.vfx.burst(hand.lerp(e.chest(), Math.random()), { count: 1, color: 0x6e4a26, color2: 0x7ad65a, speed: [0.1, 0.4], life: [0.2, 0.35], size: [0.1, 0.16], shape: 'tetra', additive: false });
+  startup: GV.startup,
+  active: GV.active,
+  endlag: GV.endlag,
+  cooldown: GV.cooldown,
+  damage: GV.damage,
+  canAir: true,
+  track: true,
+  moveMult: 0,
+  ai: { min: 4, max: GV.range, kind: 'mobility', weight: 1.1 },
+  onStart(f, m) {
+    const t = f.match.combat.aimTarget(f, GV.range, 0.6);
+    m.data.target = t;
+    m.data.anchor = t ? t.pos.clone() : floorAhead(f, GV.floorDist);
+    f.match.audio.play('vine', { pos: f.pos });
   },
-  onFinish: (f, e) => leaves(f.match.vfx, e.pos, 1.5),
-});
+  onActiveStart(f, m) {
+    m.data.tether = new Tether(f.match, 0x6e4a26, 0.1);
+    m.data.from = f.pos.clone();
+    m.data.pullT = 0;
+    // Extend the pull through the endlag.
+    m.endlag = Math.max(m.endlag, GV.pullTime + 0.15);
+  },
+  onUpdate(f, m, dt) {
+    const tether = m.data.tether as Tether | undefined;
+    if (!tether || m.phase === 'startup') return;
+    const mt = f.match;
+    const t = m.data.target as Fighter | null;
+    const anchor = t && t.alive ? t.pos.clone() : (m.data.anchor as THREE.Vector3);
+    const hand = f.rig.worldPos('handR', _v);
+    tether.set(hand, anchor.clone().setY(anchor.y + (t ? 0.3 : 0.05)));
+    if (m.phase !== 'endlag' || m.data.arrived) return;
+    m.data.pullT = (m.data.pullT as number) + dt;
+    const k = Math.min(1, (m.data.pullT as number) / GV.pullTime);
+    const from = m.data.from as THREE.Vector3;
+    const dest = t && t.alive ? anchor.clone().addScaledVector(_v.subVectors(from, anchor).setY(0).normalize(), 1.2) : anchor.clone();
+    dest.y = Math.max(dest.y, (t ? t.pos.y : anchor.y) + 1);
+    const p = from.clone().lerp(dest, k * k * (3 - 2 * k));
+    p.y += Math.sin(k * Math.PI) * 1.4;
+    f.teleport(p);
+    f.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+    if (Math.random() < 0.7) leaves(mt.vfx, f.chest(), 0.12);
+    if (k >= 1) {
+      m.data.arrived = true;
+      tether.dispose();
+      if (t && t.alive) {
+        m.data.anim = 'kick';
+        const dir = _v.subVectors(t.pos, f.pos).setY(0).normalize();
+        mt.combat.applyHit(f, t, spec(f, { name: GV.name, type: 'RUSH', damage: GV.damage * (f.awakened ? 1.25 : 1), knockback: GV.knockback, lift: GV.lift, hitstun: 0.5, heavy: true, dir }), f.pos);
+        leaves(mt.vfx, t.chest(), 1);
+      } else {
+        f.body.setLinvel({ x: 0, y: 3, z: 0 }, true);
+      }
+    }
+  },
+  onEnd(_f, m) {
+    dropTether(m.data);
+  },
+  onCancel(_f, m) {
+    dropTether(m.data);
+  },
+};
 
-const thornskin = counter('thornskin', S.thornskin, nature(S.thornskin.rootTime), (f, att) => {
-  const mt = f.match;
-  leaves(mt.vfx, f.chest(), 1.6);
-  mt.audio.play('vine', { pos: f.pos, vol: 1.3 });
-  for (let i = 0; i < 12; i++) {
-    const a = (i / 12) * TAU;
-    mt.vfx.burst(f.chest(), { count: 1, color: 0x8a5a32, color2: 0x7ad65a, speed: [10, 14], dir: new THREE.Vector3(Math.cos(a), 0.1, Math.sin(a)), spread: 0.05, life: [0.2, 0.3], size: [0.1, 0.16], shape: 'tetra', additive: false, stretch: 3 });
+/** Line immobilize: a travelling row of roots that Roots everyone it passes. */
+const RE = S.rootEruption;
+const rootEruption: MoveDef = {
+  id: 'rootEruption',
+  name: RE.name,
+  type: 'SLAM',
+  desc: RE.desc,
+  anim: 'summon',
+  startup: RE.startup,
+  active: RE.active,
+  endlag: RE.endlag,
+  cooldown: RE.cooldown,
+  damage: RE.damage,
+  canAir: false,
+  track: true,
+  moveMult: 0,
+  ai: { min: 2, max: RE.length, kind: 'ranged', weight: 1.1, needsGround: true },
+  onActiveStart(f) {
+    const mt = f.match;
+    const fwd = f.forward(new THREE.Vector3());
+    const start = f.pos.clone().setY(Math.max(0, f.groundY));
+    const hit = new Set<Fighter>();
+    const spikes: { mesh: THREE.Mesh; born: number }[] = [];
+    const geo = rootSpikeGeo();
+    let time = 0;
+    let made = 0;
+    const SEGS = 10;
+    const rootTime = RE.rootTime * rootMult(f);
+    mt.audio.play('vine', { pos: f.pos, vol: 1.2 });
+    mt.addEffect({
+      update(dt) {
+        time += dt;
+        const front = Math.min(1, time / RE.travel);
+        while (made < SEGS && made / SEGS < front) {
+          made++;
+          const at = start.clone().addScaledVector(fwd, (made / SEGS) * RE.length);
+          const mesh = new THREE.Mesh(geo, SHARED.toonVC);
+          mesh.add(new THREE.Mesh(geo, SHARED.outline));
+          mesh.position.copy(at);
+          mesh.rotation.y = Math.random() * TAU;
+          mesh.scale.set(1, 0.01, 1);
+          mt.scene.add(mesh);
+          spikes.push({ mesh, born: time });
+          mt.vfx.burst(at.clone().setY(at.y + 0.1), { count: 6, color: 0x8a6a48, color2: 0x5a4a38, speed: [1.5, 4], up: 4, gravity: 18, life: [0.3, 0.6], size: [0.1, 0.2], shape: 'tetra', additive: false });
+          // Root everyone near this segment.
+          for (const e of f.enemies()) {
+            if (hit.has(e) || Math.abs(e.pos.y - at.y) > 2.4) continue;
+            if (Math.hypot(e.pos.x - at.x, e.pos.z - at.z) > RE.width + 0.45) continue;
+            hit.add(e);
+            const r = mt.combat.applyHit(f, e, spec(f, { name: RE.name, type: 'SLAM', damage: RE.damage * (f.awakened ? 1.25 : 1), knockback: 0, lift: 0, hitstun: 0.3, status: 'rooted', statusTime: rootTime }), at);
+            if (r === 'hit') leaves(mt.vfx, e.pos, 0.8);
+          }
+        }
+        for (const s of spikes) {
+          const age = time - s.born;
+          s.mesh.scale.y = age < 0.1 ? Math.max(0.01, age / 0.1) : Math.max(0.01, 1 - Math.max(0, age - 0.55) / 0.2);
+        }
+        return time < RE.travel + 0.8;
+      },
+      dispose() {
+        for (const s of spikes) s.mesh.removeFromParent();
+        geo.dispose();
+      },
+    });
+  },
+};
+
+function rootSpikeGeo(): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [];
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * TAU + 0.3;
+    const h = 1.2 + (i % 2) * 0.6;
+    parts.push(cone(0.22, h, 5, i % 2 ? 0x5a3e24 : 0x6e4a2a, { x: Math.cos(a) * 0.35, y: h / 2, z: Math.sin(a) * 0.35, rx: -Math.sin(a) * 0.3, rz: Math.cos(a) * 0.3 }));
   }
-  if (!att.alive) return;
-  const dir = att.pos.clone().sub(f.pos).setY(0).normalize();
-  mt.combat.applyHit(f, att, { ...counterHit(f, S.thornskin, nature(S.thornskin.rootTime), dir), ragdoll: false, hitstun: 0.6 }, f.pos);
-});
+  parts.push(dodeca(0.14, 0x6ac24a, { y: 0.9, x: 0.2 }));
+  return merge(parts, true);
+}
+
+/** Leash: tether an enemy; straying too far yanks them back. */
+const SV = S.strangleVine;
+const strangleVine: MoveDef = {
+  id: 'strangleVine',
+  name: SV.name,
+  type: 'GRAB',
+  desc: SV.desc,
+  anim: 'whip',
+  startup: SV.startup,
+  active: SV.active,
+  endlag: SV.endlag,
+  cooldown: SV.cooldown,
+  damage: SV.damage,
+  canAir: true,
+  track: true,
+  moveMult: 0,
+  ai: { min: 2, max: SV.range, kind: 'ranged', weight: 1.1 },
+  onStart(f) {
+    f.match.audio.play('vine', { pos: f.pos, pitch: 0.85 });
+  },
+  onActiveStart(f, m) {
+    const mt = f.match;
+    const t = mt.combat.aimTarget(f, SV.range, 0.6);
+    if (!t) {
+      const tip = f.forward(new THREE.Vector3()).multiplyScalar(SV.range).add(f.chest());
+      leaves(mt.vfx, tip, 0.4);
+      return;
+    }
+    const r = mt.combat.applyHit(f, t, spec(f, { name: SV.name, type: 'GRAB', damage: SV.damage, hitstun: 0.35, unblockable: true, status: 'rooted', statusTime: 0.4 * rootMult(f) }), f.pos);
+    if (r !== 'hit' && r !== 'armored') return;
+    m.connected = true;
+    leash(f, t);
+  },
+};
+
+function leash(f: Fighter, t: Fighter): void {
+  const mt = f.match;
+  const tether = new Tether(mt, 0x6e4a26, 0.11);
+  let time = 0;
+  let yankCd = 0;
+  let tick = 0;
+  mt.hud.popup('LEASHED', t.pos, LEAF, 'small');
+  mt.addEffect({
+    update(dt) {
+      time += dt;
+      if (!f.alive || !t.alive || time > SV.duration) return false;
+      const hand = f.rig.worldPos('handR', new THREE.Vector3());
+      const d = t.pos.distanceTo(f.pos);
+      tether.set(hand, t.chest(), d > SV.leash * 0.8 ? 0.4 : 0);
+      yankCd -= dt;
+      tick += dt;
+      if (tick >= 1) {
+        tick -= 1;
+        mt.combat.dot(t, SV.tick, f, SV.name, true);
+      }
+      if (d > SV.leash && yankCd <= 0) {
+        yankCd = 0.5;
+        const dir = new THREE.Vector3().subVectors(f.pos, t.pos).setY(0).normalize();
+        mt.combat.applyHit(f, t, spec(f, { name: SV.name, type: 'GRAB', damage: SV.yankDamage, knockback: 14, lift: 3, hitstun: 0.4, unblockable: true, noCounter: true, dir }), f.pos);
+        leaves(mt.vfx, t.chest(), 0.6);
+        mt.audio.play('whip', { pos: t.pos, pitch: 0.8 });
+      }
+      return true;
+    },
+    dispose() {
+      tether.dispose();
+    },
+  });
+}
+
+/** Retaliation buff: attackers who hit her take recoil damage and get Rooted. */
+const TS = S.thornskin;
+const thornsOn = (f: Fighter) => ((f.kit.thornsUntil as number) ?? 0) > f.match.time;
+const thornskin: MoveDef = {
+  id: 'thornskin',
+  name: TS.name,
+  type: 'SHIELD',
+  desc: TS.desc,
+  anim: 'counter',
+  startup: TS.startup,
+  active: TS.active,
+  endlag: TS.endlag,
+  cooldown: TS.cooldown,
+  damage: TS.damage,
+  canAir: true,
+  moveMult: 0,
+  ai: { min: 0, max: 4, kind: 'self', weight: 0.9 },
+  onStart(f) {
+    f.match.audio.play('vine', { pos: f.pos, pitch: 0.7 });
+  },
+  onActiveStart(f) {
+    f.kit.thornsUntil = f.match.time + TS.duration + 0.5 * stage(f);
+    leaves(f.match.vfx, f.chest(), 1.6);
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * TAU;
+      f.match.vfx.burst(f.chest(), { count: 1, color: 0x8a5a32, color2: 0x7ad65a, speed: [4, 6], dir: new THREE.Vector3(Math.cos(a), 0.1, Math.sin(a)), spread: 0.05, life: [0.2, 0.3], size: [0.1, 0.16], shape: 'tetra', additive: false, stretch: 3 });
+    }
+  },
+};
 
 // ---------------------------------------------------------------------------
 // Worldroot Crush: roots burst up around the target, wrap them and slam them repeatedly.
@@ -224,15 +422,30 @@ export const BRIAR: CharacterDef = {
   name: 'Briar Thornwood',
   title: 'The Overgrowth',
   element: 'nature',
-  playstyle: 'Bruiser',
-  blurb: 'A bark-armored warden who barrels through enemies, reels them in with thorned vines and roots them in place for a beating.',
+  playstyle: 'Controller',
+  blurb: 'A bark-armored warden who grows tougher through the fight: she grapples across the arena, Roots whole lines of enemies, leashes runners and punishes anyone who hits her thorns.',
   color: 0x6cc24a,
   ratings: { power: 4, speed: 2, range: 3, defense: 4, difficulty: 3 },
   numbers: C,
   buildRig: buildBriarRig,
   m1: makeM1Moves(C, 'nature'),
-  skills: [baseRush, brambleUppercut, strangleVine, thornskin],
+  skills: [grappleVine, rootEruption, strangleVine, thornskin],
   ultimate: worldrootCrush,
+  resource: GROWTH,
+  absorbHit(f, att, s, dmg) {
+    if (!thornsOn(f)) return undefined;
+    // Thorns bite back at anyone in melee range.
+    if (att !== f && att.alive && att.pos.distanceTo(f.pos) < 4 && s.type !== 'PROJECTILE' && s.type !== 'BEAM') {
+      f.match.combat.dot(att, TS.damage + dmg * TS.recoil, f, TS.name);
+      if (att.state !== 'ragdoll') att.addStatus('rooted', TS.rootTime * rootMult(f), f);
+      f.match.vfx.burst(att.chest(), { count: 8, color: 0x8a5a32, color2: 0x7ad65a, speed: [3, 7], life: [0.2, 0.4], size: [0.08, 0.14], shape: 'tetra', additive: false, stretch: 2 });
+    }
+    return dmg * TS.reduce;
+  },
+  onHurt(f, _att, _s, dmg) {
+    // A heavy blow knocks a Growth stage off.
+    if (dmg >= 10 && f.res >= 1) f.res = Math.max(0, f.res - 1);
+  },
   awakening: {
     name: C.awakening.name,
     desc: C.awakening.desc,
@@ -242,6 +455,10 @@ export const BRIAR: CharacterDef = {
   },
   onUpdate(f, dt) {
     const mt = f.match;
+    if (thornsOn(f) && Math.random() < dt * 14) {
+      const a = Math.random() * TAU;
+      mt.vfx.burst(f.pos.clone().add(new THREE.Vector3(Math.cos(a) * 0.6, rand(-0.8, 0.6), Math.sin(a) * 0.6)), { count: 1, color: 0x8a5a32, color2: 0x6ac24a, speed: [0.5, 1.2], dir: new THREE.Vector3(Math.cos(a), 0, Math.sin(a)), spread: 0.2, life: [0.25, 0.4], size: [0.06, 0.12], shape: 'tetra', additive: false, stretch: 2 });
+    }
     if (f.awakened && f.alive) {
       f.health = Math.min(f.maxHealth, f.health + C.awakening.regen * dt);
       // Flowers spring up in Briar's footsteps.

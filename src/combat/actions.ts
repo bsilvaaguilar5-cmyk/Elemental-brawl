@@ -148,4 +148,6 @@ export const TYPE_LABEL: Record<AttackType, string> = {
   SLAM: 'Slam',
   COUNTER: 'Counter',
   BEAM: 'Beam',
+  PROJECTILE: 'Projectile',
+  SHIELD: 'Shield',
 };
