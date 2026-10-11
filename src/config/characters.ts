@@ -197,7 +197,7 @@ export const CHARACTERS = {
   },
   // --------------------------------------------------------------------------
   nerissa: {
-    stats: { walkSpeed: 8.3, jump: 12.3, weight: 1.05, airControl: 1.05, dashCooldown: 1.25 },
+    stats: { walkSpeed: 8.3, jump: 12.3, weight: 1.05, airControl: 1.05, dashCooldown: 1.25, maxHealth: 110 },
     m1: {
       damage: [3.3, 3.3, 3.8, 6],
       startup: [4, 4, 5, 8],
@@ -208,8 +208,8 @@ export const CHARACTERS = {
       launchLift: 10,
     },
     skills: {
-      riptide: { name: 'Riptide', type: 'GRAB', desc: 'Fire a water tether at the first enemy within 9 m and yank them right to your feet, Soaked and open for a follow-up.', damage: 5, cooldown: 8.5, startup: 8, active: 6, endlag: 14, range: 9, pullTime: 0.22, stun: 0.75, soakTime: 5 },
-      tideLash: { name: 'Tide Lash', type: 'STRIKE', desc: 'A long whip of pressurized water. The tip is the sweet spot and hits twice as hard. With a full Tide meter it also unleashes a travelling Tidal Wave.', damage: 7, cooldown: 8, startup: 8, active: 5, endlag: 14, range: 6, arc: 60, tipFrom: 4.2, knockback: 10, lift: 4, soakTime: 4, waveDamage: 10, waveSpeed: 15 },
+      riptide: { name: 'Riptide', type: 'GRAB', desc: 'Fire a water tether at the first enemy within 9 m and yank them right to your feet, Soaked and open for a follow-up.', damage: 5, cooldown: 7.5, startup: 8, active: 6, endlag: 13, range: 9, pullTime: 0.22, stun: 0.75, soakTime: 5 },
+      tideLash: { name: 'Tide Lash', type: 'STRIKE', desc: 'A long whip of pressurized water. The tip is the sweet spot and hits twice as hard. With a full Tide meter it also unleashes a travelling Tidal Wave.', damage: 7, cooldown: 8, startup: 8, active: 5, endlag: 14, range: 6.2, arc: 60, tipFrom: 3.8, knockback: 10, lift: 4, soakTime: 4, waveDamage: 10, waveSpeed: 15 },
       undertowKick: { name: 'Undertow Kick', type: 'STRIKE', desc: 'Low-profile surf slide that ducks under high attacks and projectiles and sweeps the legs out from under everyone it touches.', damage: 8, cooldown: 9, startup: 5, active: 16, endlag: 14, speed: 14, range: 2.3, knockback: 5, lift: 7, soakTime: 4 },
       stillWater: { name: 'Still Water', type: 'SHIELD', desc: 'Become still water for 1.2 s: every hit is absorbed into Tide, then the stored force bursts outward.', damage: 5, cooldown: 11, startup: 3, active: 72, endlag: 16, radius: 4.2, absorbScale: 0.6, maxDamage: 18, knockback: 14, lift: 8, soakTime: 5 },
     },
