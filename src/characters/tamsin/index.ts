@@ -41,7 +41,7 @@ const GALE: ResourceDef = {
   max: 100,
   color: 0x8fe8b0,
   onHit: 4,
-  speedMult: (f) => 1 + 0.15 * f.resFrac,
+  speedMult: (f) => 1 + 0.2 * f.resFrac,
   label: (f) => `Gale ${Math.floor(f.res)}${f.res >= 50 ? ' · 3 dashes' : ''}`,
   update(f, dt) {
     if (f.awakened) f.res = 100;

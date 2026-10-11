@@ -41,12 +41,12 @@ const GRIT: ResourceDef = {
   name: 'Grit',
   max: 100,
   color: 0xc8a060,
-  onHurt: 1.8,
+  onHurt: 1.3,
   onHit: 3,
   regen: -3,
   delay: 5,
-  damageTakenMult: (f) => 1 - 0.25 * f.resFrac,
-  damageMult: (f) => 1 + 0.15 * f.resFrac,
+  damageTakenMult: (f) => 1 - 0.15 * f.resFrac,
+  damageMult: (f) => 1 + 0.08 * f.resFrac,
   label: (f) => `Grit ${Math.floor(f.res)}%`,
 };
 

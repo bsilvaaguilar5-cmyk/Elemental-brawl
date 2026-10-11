@@ -30,7 +30,7 @@ function shortName(c: CharacterDef): string {
 const RESOURCE_DESC: Partial<Record<CharId, string>> = {
   vesta: 'Fills with every hit. At 100 she Overheats for 5 s: Burn ticks twice as fast, harder hits, faster cooldowns.',
   nerissa: 'Builds from hits and from damage Still Water absorbs. Full Tide turns Tide Lash into a Tidal Wave.',
-  gorran: 'Builds as he takes punishment. More Grit means less damage taken and harder hits.',
+  gorran: 'Builds as he takes punishment. More Grit means up to 15% less damage taken and harder hits.',
   juno: 'Three Static pips from landing hits, each a little extra speed. Volt Flurry spends them all.',
   tamsin: 'Fills while airborne, drains on the ground. Speeds her up; past half it grants a third Tailwind.',
   halvard: 'While it holds, his abilities have super armor. Hits chip it; it regrows when left alone.',
