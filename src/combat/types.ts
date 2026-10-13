@@ -10,7 +10,7 @@ export type StatusId = 'burn' | 'soaked' | 'cracked' | 'shocked' | 'chilled' | '
 /** The built-in roster. */
 export type BaseCharId = 'vesta' | 'nerissa' | 'gorran' | 'juno' | 'tamsin' | 'halvard' | 'vesper' | 'briar' | 'paragon' | 'kaelen' | 'sora' | 'magnus' | 'zephyrine' | 'mateo';
 /** Player-made fighters from the Fighter Creator (three save slots). */
-export type CustomCharId = 'custom1' | 'custom2' | 'custom3';
+export type CustomCharId = 'custom1' | 'custom2' | 'custom3' | 'custom4' | 'custom5' | 'custom6' | 'custom7' | 'custom8';
 export type CharId = BaseCharId | CustomCharId;
 export type ReactionId = 'conduct' | 'thaw' | 'flare' | 'shatter';
 

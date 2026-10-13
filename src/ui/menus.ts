@@ -138,6 +138,11 @@ export class Menus {
         this.selectedChar = id;
         this.goChars(this.mode === 'couch' || this.mode === 'training' ? 'ffa' : this.mode, id);
       },
+      test: (id) => {
+        this.selectedChar = id;
+        this.mode = 'training';
+        this.app.startMatch(this.matchConfig());
+      },
       focus: (el) => this.nav.setFocus(el, false),
     });
   }
@@ -217,8 +222,7 @@ export class Menus {
         this.show(this.returnTo);
         return;
       case 'creator':
-        this.sfx('uiBack');
-        this.show('title');
+        this.creator.back();
         return;
       case 'pause':
         this.app.resume();
@@ -278,6 +282,7 @@ export class Menus {
   }
 
   private cycleTab(d: -1 | 1): void {
+    if (this.current === 'creator') return this.creator.cycleTab(d);
     if (this.current !== 'title') return;
     const i = TABS.findIndex(([id]) => id === this.tab);
     this.setTab(TABS[(i + d + TABS.length) % TABS.length][0]);

@@ -193,6 +193,7 @@ export class CombatSystem {
     if (tgt.hasStatus('hexed') && spec.element === 'shadow') dmg *= G.status.hexed.shadowBonus;
     if (tgt.awakened && tgt.def.awakening.damageTakenMult) dmg *= tgt.def.awakening.damageTakenMult;
     dmg *= tgt.def.resource?.damageTakenMult?.(tgt) ?? 1;
+    dmg *= tgt.def.mods?.damageTakenMult ?? 1;
     // ---- Barriers / soaks / low profiles -----------------------------------
     if (tgt.def.absorbHit) {
       const left = tgt.def.absorbHit(tgt, att, spec, dmg);

@@ -292,7 +292,7 @@ export class Fighter {
     return this.alive && this.state === 'free';
   }
   damageMult(): number {
-    return (this.awakened ? G.awakening.damageMult : 1) * (this.def.resource?.damageMult?.(this) ?? 1);
+    return (this.awakened ? G.awakening.damageMult : 1) * (this.def.resource?.damageMult?.(this) ?? 1) * (this.def.mods?.damageMult ?? 1);
   }
 
   /** Add to the resource meter (clamped). Fires onFull when it fills. */
@@ -437,6 +437,7 @@ export class Fighter {
   gainMeter(amount: number): void {
     if (this.awakened || this.isDummy) return;
     if (this.hasStatus('hexed')) amount *= G.status.hexed.meterGainMult;
+    amount *= this.def.mods?.meterGain ?? 1;
     this.meter = clamp(this.meter + amount, 0, 100);
   }
 
@@ -964,6 +965,7 @@ export class Fighter {
     if (this.hasStatus('chilled')) s *= G.status.chilled.speedMult;
     if (this.hasStatus('grounded')) s *= G.status.grounded.speedMult;
     s *= this.def.resource?.speedMult?.(this) ?? 1;
+    s *= this.def.speedMult?.(this) ?? 1;
     const FL = this.def.numbers.flight;
     if (FL && this.hovering) s *= FL.airSpeedMult;
     if (this.awakened && this.def.awakening.speedMult) s *= this.def.awakening.speedMult;
@@ -1053,7 +1055,7 @@ export class Fighter {
     } else if (p.jump > 0 && this.hasStatus('winded') && canJump) {
       this.consume('jump');
       this.match.hud.popup('WINDED', this.pos, 0x8fe8b0, 'small');
-    } else if (p.jump > 0 && !canJump && !flyer && !rooted && this.airJumps < 1 && !this.hasStatus('winded')) {
+    } else if (p.jump > 0 && !canJump && !flyer && !rooted && this.airJumps < 1 + (this.def.mods?.airJumps ?? 0) && !this.hasStatus('winded')) {
       // Double jump with a front flip.
       this.consume('jump');
       this.airJumps++;

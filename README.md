@@ -123,13 +123,31 @@ pick them at random. Mateo leaves a rainbow contrail and rotates through six ele
 
 ### Fighter Creator
 
-**Customise → Fighter Creator** (also on the Fighters tab) builds your own fighter in three save slots:
-name and title, element, build (lean, standard or heavy, which sets speed, weight and health), fighting
-style (the basic combo), skin, hair style and colour, outfit, trim and accent colours, headgear, shoulder
-gear and a cape. Then pick any four abilities and an ultimate from the roster (each keeps its original
-element and effects). A live 3D preview updates as you go, 🎲 rolls a name and **Randomize** rolls a whole
-fighter. Saved fighters join the fighter select (marked **YOU**) for every mode, and are kept with your
-settings.
+**Customise → Fighter Creator** (also on the Fighters tab) builds your own fighters across **eight save
+slots**. Ten tabs cover every part of the fighter:
+
+- **Identity:** name and title (🎲 rolls either), any of the 13 elements, six **archetype templates**
+  (Speedster, Juggernaut, Zoner, Grappler, Trickster, Controller) and **Inspired by**, which borrows a roster
+  fighter's element, colours and kit as a starting point.
+- **Body:** lean, standard or heavy frame, plus sliders for height, bulk, head, arms and legs (bigger
+  fighters are heavier to knock away), six fighting styles for the basic combo, and skin tone.
+- **Face, Hair, Outfit, Gear:** eyes (including glowing eyes), facial hair, face markings, masks, eyewear,
+  11 hairstyles, hats, chest emblems, glowing element seams, hands, shoulders and back items (capes, scarves,
+  energy wings, jetpack, banner, halo ring). Every colour has curated swatches plus hue, vividness and shade
+  sliders for any colour.
+- **Aura:** particles that drift around you in battle, in any colour.
+- **Moves:** a five-slot loadout and a searchable ability library filtered by type and by fighter. Picking a
+  move that is already equipped swaps the two slots, and the preview plays each move's animation.
+- **Stats:** 17 points across Power, Speed, Defense, Vitality and Agility, with a radar chart and the exact
+  in-battle numbers (health, speed, jump, damage dealt and taken, weight, dash recharge, air control).
+- **Passive:** one of 12 signature passives such as Vampiric, Thorns, Second Wind, Momentum or Executioner.
+
+The live 3D preview has showcase, idle, run, guard and victory poses, a face zoom and an Awakened toggle.
+**Ctrl+Z / Ctrl+Y** undo and redo, **Ctrl+S** saves, and BACK warns before discarding unsaved changes.
+**🎲 Random** rolls everything or just the look, body, moves or stats (left/right picks which). The
+**Gallery** shows every slot with its portrait to edit, copy or delete, **Share** exports a code friends
+can paste in, and **Test Room** drops you straight into the training room as your fighter. Saved fighters
+join the fighter select (marked **YOU**) for every mode, and are kept with your settings.
 
 ### Combat feel
 

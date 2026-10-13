@@ -28,6 +28,15 @@ export class CharacterPreview {
   private last = 0;
   private particles: THREE.Points;
   private pVel: Float32Array;
+  /** What the figure does between showcase moves. */
+  pose: 'showcase' | 'idle' | 'victory' | 'run' | 'block' = 'showcase';
+  private oneShot: { anim: AnimName; t: number } | null = null;
+  private camDist = 7.2;
+  private camY = 1.0;
+  private wantDist = 7.2;
+  private wantY = 1.0;
+  private awakenedOn = false;
+  private def: CharacterDef | null = null;
 
   constructor() {
     this.canvas = document.createElement('canvas');
@@ -98,7 +107,40 @@ export class CharacterPreview {
     this.showcase = [def.m1[0].anim, def.m1[1].anim, ...def.skills.map((s) => s.anim), def.m1[3].anim];
     this.showIdx = 0;
     this.showT = 1.2;
-    this.rig.setAwakened(false, 0);
+    this.def = def;
+    this.rig.setAwakened(this.awakenedOn, ec.light);
+  }
+
+  /** Play one attack animation right away (ability preview). */
+  play(anim: AnimName): void {
+    this.oneShot = { anim, t: 0 };
+  }
+
+  /** 0 = full body, 1 = face close-up. */
+  private baseDist = 7.2;
+  private baseY = 1.0;
+  private zoom = 0;
+
+  setZoom(z: number): void {
+    this.zoom = z;
+    this.wantDist = this.baseDist - z * (this.baseDist - 2.6);
+    this.wantY = this.baseY + z * (1.75 - this.baseY);
+  }
+
+  /** Pull the default camera in or out (the creator frames hats and wings). */
+  setFraming(dist: number, y: number): void {
+    this.baseDist = this.camDist = dist;
+    this.baseY = this.camY = y;
+    this.setZoom(this.zoom);
+  }
+
+  setAwakened(on: boolean): void {
+    this.awakenedOn = on;
+    if (this.rig && this.def) this.rig.setAwakened(on, ELEMENT_COLORS[this.def.element].light);
+  }
+
+  setMoteColor(hex: number): void {
+    (this.particles.material as THREE.PointsMaterial).color.setHex(hex);
   }
 
   start(): void {
@@ -131,6 +173,10 @@ export class CharacterPreview {
       this.camera.updateProjectionMatrix();
     }
     this.t += dt;
+    this.camDist += (this.wantDist - this.camDist) * Math.min(1, dt * 6);
+    this.camY += (this.wantY - this.camY) * Math.min(1, dt * 6);
+    this.camera.position.set(0, this.camY + 0.5, this.camDist);
+    this.camera.lookAt(0, this.camY, 0);
     if (!this.dragging) this.yaw += dt * 0.5;
     this.holder.rotation.y = this.yaw;
     this.ring.scale.setScalar(1 + Math.sin(this.t * 3) * 0.03);
@@ -147,8 +193,13 @@ export class CharacterPreview {
       this.showT -= dt;
       let move: AnimInput['move'] = null;
       // Every few seconds, play a showcase attack.
-      const cycle = this.showT;
-      if (cycle < 0.7 && cycle > 0) {
+      const cycle = this.pose === 'showcase' ? this.showT : 1;
+      if (this.oneShot) {
+        this.oneShot.t += dt;
+        const k = this.oneShot.t / 0.8;
+        if (k >= 1) this.oneShot = null;
+        else move = { anim: this.oneShot.anim, phase: k < 0.35 ? 'startup' : k < 0.55 ? 'active' : 'endlag', progress: k };
+      } else if (cycle < 0.7 && cycle > 0) {
         const anim = this.showcase[this.showIdx % this.showcase.length];
         const k = 1 - cycle / 0.7;
         move = { anim, phase: k < 0.35 ? 'startup' : k < 0.55 ? 'active' : 'endlag', progress: k };
@@ -159,15 +210,15 @@ export class CharacterPreview {
       this.anim.update(dt, {
         state: move ? 'move' : 'free',
         stunKind: 'hit',
-        speed: 0,
+        speed: !move && this.pose === 'run' ? 8 : 0,
         sprinting: false,
         grounded: true,
         vy: 0,
-        blocking: false,
+        blocking: !move && this.pose === 'block',
         hovering: false,
         stateTime: this.t,
         move,
-        victory: false,
+        victory: !move && this.pose === 'victory',
       });
     }
     this.renderer.render(this.scene, this.camera);
