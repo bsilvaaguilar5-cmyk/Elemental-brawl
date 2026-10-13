@@ -2,7 +2,7 @@
 // Each icon is composed from a small vector toolkit in a [-1, 1] coordinate
 // space, inked with a dark outline for the chunky toy look.
 import type { CharacterDef } from '../characters/types';
-import type { AttackType, CharId } from '../combat/types';
+import type { AttackType, BaseCharId } from '../combat/types';
 import { ELEMENT_COLORS } from '../render/vfx';
 import { hexToCss } from '../core/math';
 import { drawElementGlyph, TYPE_COLORS } from './icons';
@@ -429,7 +429,7 @@ const evasiveIcon: Draw = (P) => {
   arrow(P, [0.15, 0.1], [0.9, -0.55], W, 0.09, 0.2);
 };
 
-const ICONS: Record<CharId, Partial<Record<IconSlot, Draw>>> = {
+const ICONS: Record<BaseCharId, Partial<Record<IconSlot, Draw>>> = {
   vesta: {
     skill1: (P) => {
       for (let i = 0; i < 3; i++) flame(P, -0.55 - i * 0.12, -0.35 + i * 0.35, 0.3 + (i === 1 ? 0.06 : 0), -Math.PI / 2, P.accent);
@@ -1138,7 +1138,7 @@ function typeOf(def: CharacterDef, slot: IconSlot): AttackType | null {
 
 /** Unique icon for a character's ability slot (data URL, cached). */
 export function abilityIcon(def: CharacterDef, slot: IconSlot, size = 96): string {
-  const key = `${def.id}-${slot}-${size}`;
+  const key = `${def.id}-${def.rev ?? 0}-${slot}-${size}`;
   const hit = cache.get(key);
   if (hit) return hit;
   const c = document.createElement('canvas');
@@ -1179,7 +1179,9 @@ export function abilityIcon(def: CharacterDef, slot: IconSlot, size = 96): strin
   }
   g.restore();
   // Glyph
-  const draw = slot === 'dash' ? dashIcon : slot === 'heavy' ? heavyIcon : slot === 'grab' ? grabIcon : slot === 'evasive' ? evasiveIcon : ICONS[def.id]?.[slot];
+  // Custom fighters draw each borrowed ability's original icon in their own colours.
+  const from = def.iconFrom?.[slot];
+  const draw = slot === 'dash' ? dashIcon : slot === 'heavy' ? heavyIcon : slot === 'grab' ? grabIcon : slot === 'evasive' ? evasiveIcon : from ? ICONS[from.char]?.[from.slot] : ICONS[def.id as BaseCharId]?.[slot];
   g.save();
   g.translate(size / 2, size / 2);
   g.scale(size * 0.36, size * 0.36);

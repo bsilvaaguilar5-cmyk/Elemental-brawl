@@ -7,7 +7,11 @@ export type { ElementId };
 /** Melee attack families. Counters catch everything except grabs; grabs ignore blocks. */
 export type AttackType = 'STRIKE' | 'RUSH' | 'LAUNCHER' | 'GRAB' | 'FLURRY' | 'SLAM' | 'COUNTER' | 'BEAM' | 'PROJECTILE' | 'SHIELD';
 export type StatusId = 'burn' | 'soaked' | 'cracked' | 'shocked' | 'chilled' | 'winded' | 'hexed' | 'rooted' | 'frostbite' | 'silenced' | 'grounded' | 'crystallized' | 'ionized';
-export type CharId = 'vesta' | 'nerissa' | 'gorran' | 'juno' | 'tamsin' | 'halvard' | 'vesper' | 'briar' | 'paragon' | 'kaelen' | 'sora' | 'magnus' | 'zephyrine' | 'mateo';
+/** The built-in roster. */
+export type BaseCharId = 'vesta' | 'nerissa' | 'gorran' | 'juno' | 'tamsin' | 'halvard' | 'vesper' | 'briar' | 'paragon' | 'kaelen' | 'sora' | 'magnus' | 'zephyrine' | 'mateo';
+/** Player-made fighters from the Fighter Creator (three save slots). */
+export type CustomCharId = 'custom1' | 'custom2' | 'custom3';
+export type CharId = BaseCharId | CustomCharId;
 export type ReactionId = 'conduct' | 'thaw' | 'flare' | 'shatter';
 
 export const ATTACK_TYPES: AttackType[] = ['STRIKE', 'RUSH', 'LAUNCHER', 'GRAB', 'FLURRY', 'SLAM', 'COUNTER', 'BEAM', 'PROJECTILE', 'SHIELD'];

@@ -1,6 +1,7 @@
 import type { Rig } from '../render/rig';
 import type { Fighter } from '../combat/fighter';
-import type { CharId, ElementId, HitSpec, MoveDef } from '../combat/types';
+import type { BaseCharId, CharId, ElementId, HitSpec, MoveDef } from '../combat/types';
+import type { IconSlot } from '../ui/abilityIcons';
 import type { CharacterNumbers } from '../config/characters';
 
 export interface AwakeningDef {
@@ -97,6 +98,12 @@ export interface CharacterDef {
   /** Called when a fighter lands from the air. */
   onLand?(f: Fighter): void;
   ai: { preferredRange: number; style: 'rush' | 'control' | 'tank' | 'speed' | 'aerial' };
+  /** Made in the Fighter Creator (player-only; never picked for bots). */
+  custom?: boolean;
+  /** Bumped when a custom fighter is edited, so cached portraits and icons refresh. */
+  rev?: number;
+  /** Custom fighters borrow each ability's icon from the fighter it came from. */
+  iconFrom?: Partial<Record<IconSlot, { char: BaseCharId; slot: IconSlot }>>;
   /** Deliberately overpowered: player-only, never picked for bots at random. */
   overpowered?: boolean;
 }

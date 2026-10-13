@@ -4,6 +4,7 @@ import { native } from '../core/native';
 import { elementIcon, TYPE_COLORS } from './icons';
 import { abilityIcon } from './abilityIcons';
 import { CharacterPreview } from './preview';
+import { FighterCreator } from './creator';
 import { portrait } from './portraits';
 import { MenuNav } from './nav';
 import { DUALSENSE_SVG } from './dualsense';
@@ -17,7 +18,7 @@ import type { MatchConfig, MatchResult, ModeId } from '../game/match';
 import type { CharacterDef } from '../characters/types';
 import { COUCH_INPUTS, connectedPads, kbmSource, type InputKind } from '../core/sources';
 
-type ScreenId = 'title' | 'chars' | 'settings' | 'controls' | 'pause' | 'results';
+type ScreenId = 'title' | 'chars' | 'settings' | 'controls' | 'pause' | 'results' | 'creator';
 type HubTab = 'home' | 'play' | 'fighters' | 'customise';
 
 /** Display first name ("Super Mateo Potato" goes by Mateo). */
@@ -110,7 +111,7 @@ export class Menus {
   ) {
     this.root = h('div', 'menus');
     parent.appendChild(this.root);
-    for (const id of ['title', 'chars', 'settings', 'controls', 'pause', 'results'] as ScreenId[]) {
+    for (const id of ['title', 'chars', 'settings', 'controls', 'pause', 'results', 'creator'] as ScreenId[]) {
       const s = h('div', `screen screen-${id} hidden`);
       this.root.appendChild(s);
       this.screens[id] = s;
@@ -128,6 +129,25 @@ export class Menus {
     this.buildSettings();
     this.buildControls();
     this.buildPause();
+    this.creator = new FighterCreator(this.screens.creator, {
+      button: (l, fn, cls) => this.button(l, fn, cls),
+      sfx: (n) => this.sfx(n),
+      back: () => this.show('title'),
+      saved: () => this.fillCharGrid(),
+      fight: (id) => {
+        this.selectedChar = id;
+        this.goChars(this.mode === 'couch' || this.mode === 'training' ? 'ffa' : this.mode, id);
+      },
+      focus: (el) => this.nav.setFocus(el, false),
+    });
+  }
+
+  private creator!: FighterCreator;
+
+  /** Open the Fighter Creator on a save slot. */
+  openCreator(slot?: number): void {
+    this.show('creator');
+    this.creator.open(slot);
   }
 
   private sfx(name: 'uiClick' | 'uiHover' | 'uiBack'): void {
@@ -159,6 +179,7 @@ export class Menus {
       this.refreshCharHeader();
       this.selectChar(this.selectedChar);
     } else this.preview.stop();
+    if (id !== 'creator') this.creator?.close();
     if (id === 'settings') this.refreshSettings();
     if (id === 'title') {
       this.renderTab(prev === 'title');
@@ -194,6 +215,10 @@ export class Menus {
       case 'controls':
         this.sfx('uiBack');
         this.show(this.returnTo);
+        return;
+      case 'creator':
+        this.sfx('uiBack');
+        this.show('title');
         return;
       case 'pause':
         this.app.resume();
@@ -322,7 +347,7 @@ export class Menus {
           { title: 'ROSTER', desc: `${ROSTER.length} elemental brawlers.`, onSelect: () => this.goChars(this.mode === 'training' || this.mode === 'couch' ? 'ffa' : this.mode), extra: (t) => this.rosterStrip(t) },
           { title: spot[0].title, desc: spot[0].desc, art: spot[0].art, tall: true, slides: spot, onSelect: () => spot[0].onSelect() },
           { title: `MOVE LIST: ${shortName(f).toUpperCase()}`, desc: `${f.blurb}`, art: portrait(f), tint: this.tint(f), onSelect: () => this.goChars('ffa', f.id), extra: (t) => this.moveStrip(t, f) },
-          { title: 'RANDOM FIGHTER', desc: 'Let fate pick.', art: portrait(b), tint: this.tint(b), onSelect: () => this.goChars('ffa', ROSTER[Math.floor(Math.random() * ROSTER.length)].id) },
+          { title: 'FIGHTER CREATOR', desc: 'Design your own fighter: look, body, fighting style, four abilities and an ultimate.', art: portrait(b), tint: this.tint(b), onSelect: () => this.openCreator() },
           { title: 'NEXT FIGHTER', desc: 'Browse the move lists.', art: portrait(ROSTER[(this.spotlight + 1) % ROSTER.length]), tint: this.tint(ROSTER[(this.spotlight + 1) % ROSTER.length]), onSelect: () => {
               this.spotlight = (this.spotlight + 1) % ROSTER.length;
               this.renderTab(true);
@@ -331,6 +356,7 @@ export class Menus {
       }
       case 'customise':
         return [
+          { title: 'FIGHTER CREATOR', desc: 'Build a fighter from scratch: name, element, body, look, gear, four abilities and an ultimate. Three save slots.', art: portrait(this.customOr(a)), onSelect: () => this.openCreator() },
           { title: 'SETTINGS', desc: 'Graphics, audio, camera and controller options.', art: portrait(a), onSelect: () => {
               this.returnTo = 'title';
               this.show('settings');
@@ -339,10 +365,6 @@ export class Menus {
               this.returnTo = 'title';
               this.show('controls');
             } },
-          { title: 'CONTROLLER', desc: connectedPads().length ? 'Controller connected. Plug and play.' : 'Plug in a DualSense (USB or Bluetooth) and press any button.', tint: '#3b6fd8', onSelect: () => {
-              this.returnTo = 'title';
-              this.show('controls');
-            }, extra: (t) => t.insertAdjacentHTML('beforeend', `<div class="tile-pad">${DUALSENSE_SVG}</div>`) },
           { title: 'FULLSCREEN', desc: settings.get('fullscreen') ? 'On. Select to go windowed.' : 'Off. Select to fill the screen.', art: portrait(c2), tint: this.tint(c2), onSelect: () => {
               const v = !settings.get('fullscreen');
               settings.set('fullscreen', v);
@@ -499,16 +521,19 @@ export class Menus {
     this.fightBtn.textContent = couch && this.couchStep === 0 ? 'NEXT: P2 ▸' : 'FIGHT!';
   }
 
-  private buildChars(): void {
-    const s = this.screens.chars;
-    this.charTitleEl = h('div', 'screen-title', 'CHOOSE YOUR FIGHTER');
-    s.appendChild(this.charTitleEl);
-    const layout = h('div', 'char-layout');
-    const grid = h('div', 'char-grid');
+  private charGridEl!: HTMLDivElement;
+
+  /** (Re)build the fighter cards; custom fighters come last. */
+  private fillCharGrid(): void {
+    const grid = this.charGridEl;
+    if (!grid) return;
+    grid.innerHTML = '';
+    this.cardEls.clear();
+    if (!ROSTER.some((c) => c.id === this.selectedChar)) this.selectedChar = 'vesta';
     for (const c of ROSTER) {
       const card = h('div', 'char-card');
       card.style.setProperty('--c', hexToCss(c.color));
-      card.innerHTML = `<img class="cc-port" src="${portrait(c)}"/><img class="cc-el" src="${elementIcon(c.element, 48)}"/><div class="cc-name">${shortName(c).toUpperCase()}</div><div class="cc-style">${c.playstyle}</div>${c.overpowered ? '<div class="cc-op">OP</div>' : ''}`;
+      card.innerHTML = `<img class="cc-port" src="${portrait(c)}"/><img class="cc-el" src="${elementIcon(c.element, 48)}"/><div class="cc-name">${shortName(c).toUpperCase()}</div><div class="cc-style">${c.playstyle}</div>${c.overpowered ? '<div class="cc-op">OP</div>' : c.custom ? '<div class="cc-op cc-mine">YOU</div>' : ''}`;
       if (c.overpowered) card.classList.add('op');
       card.dataset.nav = '';
       // Moving the focus over a card previews that fighter.
@@ -523,6 +548,21 @@ export class Menus {
       this.cardEls.set(c.id, card);
       grid.appendChild(card);
     }
+  }
+
+  /** A saved custom fighter if there is one (for hub art), else the fallback. */
+  private customOr(fb: CharacterDef): CharacterDef {
+    return ROSTER.find((c) => c.custom) ?? fb;
+  }
+
+  private buildChars(): void {
+    const s = this.screens.chars;
+    this.charTitleEl = h('div', 'screen-title', 'CHOOSE YOUR FIGHTER');
+    s.appendChild(this.charTitleEl);
+    const layout = h('div', 'char-layout');
+    const grid = h('div', 'char-grid');
+    this.charGridEl = grid;
+    this.fillCharGrid();
     const mid = h('div', 'char-mid');
     mid.appendChild(this.preview.canvas);
     this.nameEl = h('div', 'char-name');

@@ -9,7 +9,7 @@
 //   * Attack types: STRIKE, RUSH, LAUNCHER, GRAB, FLURRY, SLAM, COUNTER, BEAM.
 //     Everything is melee: hitboxes ride on the fighter and nothing lingers.
 // ============================================================================
-import type { AttackType, CharId } from '../combat/types';
+import type { AttackType, BaseCharId } from '../combat/types';
 import type { AnimName } from '../render/anims';
 
 export const GLOBAL = {
@@ -485,7 +485,7 @@ export const CHARACTERS = {
     awakening: { name: 'Full Spectrum', desc: 'Every element at once: all stance passives active, super armor, 40% damage reduction and harder hits. Press again for Infinite Spectrum.', speedMult: 1.4, damageTakenMult: 0.6 },
     ultimate: { name: 'Infinite Spectrum', type: 'BEAM', desc: 'Strike the target with every element in turn, then unite them into a prism beam that splits the sky.', damage: 6, cooldown: 0, startup: 16, active: 54, endlag: 20, range: 16, finalDamage: 16, knockback: 40, lift: 18 },
   },
-} satisfies Record<CharId, CharacterNumbers>;
+} satisfies Record<BaseCharId, CharacterNumbers>;
 
 /** Bot difficulty tuning. Lower difficulties react slower and make more mistakes. */
 export const AI_DIFFICULTY = {

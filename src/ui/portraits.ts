@@ -7,7 +7,7 @@ import type { CharacterDef } from '../characters/types';
 import type { CharId } from '../combat/types';
 
 /** Signature pose per fighter: a strike frozen at its most dynamic moment. */
-const POSES: Record<CharId, { anim: AnimName; k: number; yaw: number }> = {
+const POSES: Partial<Record<CharId, { anim: AnimName; k: number; yaw: number }>> = {
   vesta: { anim: 'uppercut', k: 0.75, yaw: -0.55 },
   nerissa: { anim: 'palm', k: 0.8, yaw: -0.6 },
   gorran: { anim: 'heavyPunch', k: 0.8, yaw: -0.5 },
@@ -48,7 +48,7 @@ function setup(): void {
 
 /** Transparent cutout of a fighter mid-strike (data URL, cached). */
 export function portrait(def: CharacterDef, w = 360, h = 440): string {
-  const key = `${def.id}-${w}x${h}`;
+  const key = `${def.id}-${def.rev ?? 0}-${w}x${h}`;
   const hit = cache.get(key);
   if (hit) return hit;
   if (!renderer) setup();

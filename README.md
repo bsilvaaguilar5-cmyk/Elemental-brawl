@@ -121,6 +121,16 @@ again to unleash the ultimate (with slow motion, a camera punch-in and a distort
 **C/Ctrl** to descend, and sprint while airborne to fly along your aim. They are player-only, so bots never
 pick them at random. Mateo leaves a rainbow contrail and rotates through six elemental stances.
 
+### Fighter Creator
+
+**Customise → Fighter Creator** (also on the Fighters tab) builds your own fighter in three save slots:
+name and title, element, build (lean, standard or heavy, which sets speed, weight and health), fighting
+style (the basic combo), skin, hair style and colour, outfit, trim and accent colours, headgear, shoulder
+gear and a cape. Then pick any four abilities and an ultimate from the roster (each keeps its original
+element and effects). A live 3D preview updates as you go, 🎲 rolls a name and **Randomize** rolls a whole
+fighter. Saved fighters join the fighter select (marked **YOU**) for every mode, and are kept with your
+settings.
+
 ### Combat feel
 
 - **Input buffer:** attack, ability, dash and block presses made during recovery or hit-stop are held and

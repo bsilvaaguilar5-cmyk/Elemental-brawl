@@ -2,6 +2,7 @@ import './style.css';
 import { initPhysics } from './world/physics';
 import { settings } from './core/settings';
 import { App, type AutoTest } from './core/app';
+import { syncCustomFighters } from './characters/registry';
 import type { CharId } from './combat/types';
 import type { Difficulty } from './config/characters';
 
@@ -65,6 +66,7 @@ async function boot(): Promise<void> {
   const loading = document.getElementById('loading');
   try {
     await Promise.all([initPhysics(), settings.load()]);
+    syncCustomFighters(settings.get('customFighters'));
     const app = new App(document.getElementById('root')!, parseAutoTest());
     // Exposed for automated tests and debugging.
     (window as unknown as { app: App; ebSettings: typeof settings }).app = app;

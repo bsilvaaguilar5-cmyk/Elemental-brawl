@@ -1,4 +1,5 @@
 import { native } from './native';
+import { sanitizeFighter, type CustomFighterData } from '../characters/custom/data';
 
 export type Quality = 'low' | 'medium' | 'high';
 export type CameraMode = 'free' | 'lockon';
@@ -21,6 +22,8 @@ export interface Settings {
   padSensitivity: number;
   /** Radial stick deadzone (0.05..0.4). */
   padDeadzone: number;
+  /** Fighter Creator save slots (null = empty). */
+  customFighters: (CustomFighterData | null)[];
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -38,6 +41,7 @@ export const DEFAULT_SETTINGS: Settings = {
   vibration: true,
   padSensitivity: 1,
   padDeadzone: 0.18,
+  customFighters: [null, null, null],
 };
 
 export interface QualityProfile {
@@ -84,6 +88,8 @@ class SettingsStore {
     merged.vibration = merged.vibration !== false;
     merged.padSensitivity = num(merged.padSensitivity, 1, 0.3, 3);
     merged.padDeadzone = num(merged.padDeadzone, 0.18, 0.05, 0.4);
+    const cf = Array.isArray(merged.customFighters) ? merged.customFighters : [];
+    merged.customFighters = [0, 1, 2].map((i) => (cf[i] ? sanitizeFighter(cf[i], i) : null));
     this.data = merged;
     this.emit();
   }
