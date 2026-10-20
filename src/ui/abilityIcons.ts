@@ -2,7 +2,7 @@
 // Each icon is composed from a small vector toolkit in a [-1, 1] coordinate
 // space, inked with a dark outline for the chunky toy look.
 import type { CharacterDef } from '../characters/types';
-import type { AttackType, BaseCharId } from '../combat/types';
+import type { AttackType, BaseCharId, ElementId } from '../combat/types';
 import { ELEMENT_COLORS } from '../render/vfx';
 import { hexToCss } from '../core/math';
 import { drawElementGlyph, TYPE_COLORS } from './icons';
@@ -1125,6 +1125,195 @@ const ICONS: Record<BaseCharId, Partial<Record<IconSlot, Draw>>> = {
   },
 };
 
+
+// ---------------------------------------------------------------------------
+// Forge abilities (creator-only, drawn in the owner's element colours)
+// ---------------------------------------------------------------------------
+/** A glowing orb of the owner's element. */
+function elOrb(P: Pen, x: number, y: number, r: number): void {
+  P.circle(x, y, r, P.accent, 0.12);
+  P.circle(x - r * 0.3, y - r * 0.3, r * 0.28, W, 0.04);
+}
+
+const FORGE_ICONS: Record<string, Draw> = {
+  f_bolt: (P) => {
+    fist(P, -0.5, 0.25, 0.42, -0.35);
+    P.speedLines(-0.05, -0.12, 0.45, 3, 0.2, Math.PI - 0.35, P.accent);
+    elOrb(P, 0.5, -0.32, 0.34);
+  },
+  f_volley: (P) => {
+    for (let i = 0; i < 5; i++) {
+      const a = -1.25 + i * 0.32;
+      const x = -0.7 + Math.cos(a) * 1.35;
+      const y = 0.75 + Math.sin(a) * 1.35;
+      P.stroke([[-0.7, 0.75], [-0.7 + Math.cos(a) * 0.9, 0.75 + Math.sin(a) * 0.9]], P.accent, 0.05);
+      elOrb(P, x, y, 0.16);
+    }
+    P.circle(-0.7, 0.75, 0.2, W, 0.1);
+  },
+  f_wave: (P) => {
+    ground(P, 0.78);
+    const crest: Pt[] = [];
+    for (let i = 0; i <= 24; i++) {
+      const k = i / 24;
+      crest.push([-0.85 + k * 1.5, 0.7 - Math.sin(k * Math.PI) * 0.75 * k]);
+    }
+    crest.push([0.65, 0.7]);
+    P.ink(crest, P.accent);
+    P.ink([[0.35, -0.12], [0.62, -0.32], [0.6, 0.0]], W, 0.08);
+    arrow(P, [0.55, 0.45], [0.95, 0.45], W, 0.09, 0.18);
+  },
+  f_orbit: (P) => {
+    ellipse(P, 0, 0.12, 0.9, 0.38, P.accent, 0.07);
+    person(P, 0, 0.0, 0.6);
+    elOrb(P, -0.82, 0.22, 0.17);
+    elOrb(P, 0.78, -0.02, 0.17);
+    elOrb(P, 0.18, 0.5, 0.17);
+  },
+  f_surge: (P) => {
+    P.ink([[-0.95, 0.18], [0.1, -0.08], [0.1, 0.32], [-0.95, 0.42]], P.accent, 0.1);
+    P.burst(-0.62, 0.3, 0.1, 0.22, 6, W);
+    P.burst(-0.25, 0.22, 0.1, 0.24, 6, W);
+    fist(P, 0.45, 0.12, 0.5);
+  },
+  f_flash: (P) => {
+    P.g.globalAlpha = 0.45;
+    person(P, -0.55, 0.1, 0.62);
+    P.g.globalAlpha = 1;
+    P.stroke([[-0.3, -0.35], [-0.05, -0.05], [0.05, -0.3], [0.3, 0.0]], P.accent, 0.08);
+    fist(P, 0.45, 0.32, 0.42, Math.PI);
+    P.burst(0.45, -0.45, 0.08, 0.2, 5, P.accent);
+  },
+  f_comet: (P) => {
+    ground(P, 0.82);
+    P.burst(0.45, 0.72, 0.12, 0.3, 7, P.accent);
+    for (let i = 0; i < 3; i++) P.stroke([[-0.85 + i * 0.12, -0.85 + i * 0.22], [0.1 + i * 0.05, 0.15 + i * 0.05]], i === 1 ? W : P.accent, 0.11 - i * 0.02);
+    elOrb(P, 0.32, 0.42, 0.3);
+  },
+  f_nova: (P) => {
+    P.ring(0, 0, 0.88, P.accent, 0.07);
+    P.ring(0, 0, 0.62, W, 0.06);
+    P.burst(0, 0, 0.18, 0.42, 8, P.accent);
+    P.circle(0, 0, 0.14, W, 0.08);
+  },
+  f_pillar: (P) => {
+    ground(P, 0.82);
+    P.ink(rrect(T(0, 0, 1), -0.32, -0.25, 0.64, 1.07, 0.08), P.accent);
+    P.detail([[-0.12, 0.0], [-0.12, 0.6]], 0.05);
+    P.detail([[0.12, -0.1], [0.12, 0.5]], 0.05);
+    person(P, 0.1, -0.68, 0.38);
+    arrow(P, [-0.62, 0.35], [-0.62, -0.5], W, 0.08, 0.16);
+  },
+  f_spiral: (P) => {
+    swirl(P, 0.05, 0.15, 0.72, 2.1, P.accent);
+    arrow(P, [0.05, 0.35], [0.05, -0.85], W, 0.1, 0.22);
+  },
+  f_chain: (P) => {
+    fist(P, -0.62, 0.3, 0.36, -0.5);
+    for (let i = 0; i < 4; i++) ellipse(P, -0.25 + i * 0.25, 0.08 - i * 0.14, 0.12, 0.07, i % 2 ? W : P.accent, 0.06);
+    P.stroke([[0.68, -0.48], [0.82, -0.62], [0.82, -0.28], [0.62, -0.18]], P.accent, 0.09);
+    arrow(P, [0.55, 0.55], [0.0, 0.55], W, 0.08, 0.16);
+  },
+  f_suplex: (P) => {
+    ground(P, 0.8);
+    P.stroke(curve(0, 0.5, 0.7, Math.PI * 0.05, -Math.PI * 1.05).map(([x, y]) => [x, y] as Pt), P.accent, 0.1);
+    arrow(P, [-0.63, 0.18], [-0.7, 0.55], P.accent, 0.1, 0.2);
+    person(P, 0.0, -0.35, 0.42);
+    P.burst(-0.62, 0.72, 0.08, 0.24, 7, W);
+  },
+  f_barrage: (P) => {
+    P.burst(0, 0, 0.32, 0.62, 10, P.accent);
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+      fist(P, Math.cos(a) * 0.55, Math.sin(a) * 0.55, 0.3, a);
+    }
+  },
+  f_breaker: (P) => {
+    P.ink([[-0.85, -0.55], [-0.5, -0.75], [-0.45, -0.2], [-0.8, 0.0]], '#9a8aa8', 0.1);
+    P.ink([[-0.75, 0.25], [-0.4, 0.05], [-0.35, 0.55], [-0.7, 0.75]], '#9a8aa8', 0.1);
+    fist(P, 0.18, 0.0, 0.58, Math.PI);
+    for (const [x, y] of [[-0.25, -0.5], [-0.15, 0.55], [-0.45, 0.35]] as Pt[]) P.stroke([[x, y], [x - 0.18, y + (y > 0 ? 0.15 : -0.15)]], P.accent, 0.07);
+  },
+  f_mirror: (P) => {
+    P.ink(rrect(T(0, 0, 1), 0.2, -0.85, 0.45, 1.7, 0.1), P.accent);
+    P.detail([[0.32, -0.6], [0.5, -0.3]], 0.05);
+    P.detail([[0.32, -0.2], [0.42, -0.05]], 0.05);
+    arrow(P, [-0.85, -0.45], [0.1, 0.0], W, 0.08, 0.16);
+    arrow(P, [0.1, 0.05], [-0.8, 0.55], P.accent, 0.08, 0.18);
+  },
+  f_vortex: (P) => {
+    swirl(P, 0, 0, 0.6, 1.8, P.accent);
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * Math.PI * 2 + 0.4;
+      arrow(P, [Math.cos(a) * 0.98, Math.sin(a) * 0.98], [Math.cos(a) * 0.72, Math.sin(a) * 0.72], W, 0.07, 0.14);
+    }
+  },
+  f_barrier: (P) => {
+    ground(P, 0.8);
+    const dome: Pt[] = curve(0, 0.8, 0.85, Math.PI, Math.PI * 2);
+    P.ink(dome, P.accent, 0.12);
+    person(P, 0, 0.32, 0.5);
+    for (const [x, y] of [[-0.45, 0.25], [0.45, 0.25], [0, -0.25]] as Pt[]) P.detail([[x - 0.1, y], [x, y - 0.1], [x + 0.1, y]], 0.04);
+  },
+  f_cry: (P) => {
+    person(P, -0.45, 0.15, 0.7);
+    for (let i = 0; i < 3; i++) P.ring(-0.2, -0.25, 0.35 + i * 0.25, i === 1 ? W : P.accent, 0.07, -0.7, 0.7);
+    P.ink(rrect(T(0, 0, 1), 0.62, -0.92, 0.18, 0.5, 0.06), P.accent, 0.08);
+    P.circle(0.71, -0.24, 0.09, P.accent, 0.08);
+  },
+  f_bloom: (P) => {
+    const h = new Path2D();
+    h.moveTo(0, 0.78);
+    h.bezierCurveTo(-0.95, 0.12, -0.72, -0.78, 0, -0.32);
+    h.bezierCurveTo(0.72, -0.78, 0.95, 0.12, 0, 0.78);
+    P.ink(h, P.accent);
+    P.stroke([[0, -0.15], [0, 0.4]], W, 0.12);
+    P.stroke([[-0.27, 0.12], [0.27, 0.12]], W, 0.12);
+    leaf(P, 0.72, -0.62, 0.22, -0.6, '#8ad86a');
+    leaf(P, -0.72, -0.62, 0.22, -2.5, '#8ad86a');
+  },
+  f_afterimage: (P) => {
+    P.g.globalAlpha = 0.5;
+    person(P, -0.4, 0.15, 0.66, P.accent);
+    P.g.globalAlpha = 1;
+    P.burst(-0.4, 0.15, 0.15, 0.36, 7, W);
+    P.stroke(curve(0.35, 0.15, 0.45, Math.PI * 1.1, Math.PI * 1.9), P.accent, 0.08);
+    person(P, 0.65, 0.2, 0.4);
+  },
+  f_beam: (P) => {
+    fist(P, -0.65, 0.05, 0.36, 0);
+    P.ink([[-0.35, -0.22], [0.95, -0.32], [0.95, 0.42], [-0.35, 0.32]], P.accent, 0.1);
+    P.stroke([[-0.3, 0.05], [0.92, 0.05]], W, 0.1);
+    P.burst(0.85, 0.05, 0.12, 0.3, 6, W);
+  },
+  // ---- Ultimates -------------------------------------------------------------
+  u_cataclysm: (P) => {
+    P.ink(curve(0, 1.75, 1.15, Math.PI * 1.15, Math.PI * 1.85).concat([[0.95, 1.2], [-0.95, 1.2]]), '#9a8aa8', 0.12);
+    for (let i = 0; i < 4; i++) flame(P, -0.55 + i * 0.12, -0.6 + i * 0.12, 0.2, -Math.PI * 0.75, i % 2 ? W : P.accent);
+    elOrb(P, 0.2, 0.0, 0.38);
+    P.burst(0.25, 0.62, 0.15, 0.36, 9, P.accent);
+  },
+  u_tempest: (P) => {
+    cloud(P, 0, -0.55, 0.85, '#c8c8d8');
+    bolt(P, -0.45, 0.35, 0.32, 0.2, P.accent);
+    bolt(P, 0.1, 0.42, 0.38, 0, W);
+    bolt(P, 0.6, 0.32, 0.3, -0.2, P.accent);
+  },
+  u_thousand: (P) => {
+    P.burst(0, 0, 0.22, 0.45, 8, W);
+    for (let i = 0; i < 7; i++) {
+      const a = (i / 7) * Math.PI * 2 - Math.PI / 2;
+      fist(P, -Math.cos(a) * 0.72, -Math.sin(a) * 0.72, 0.26, a, i % 2 ? W : P.accent);
+    }
+  },
+  u_finalBeam: (P) => {
+    P.circle(-0.6, 0.05, 0.42, P.accent, 0.12);
+    P.circle(-0.6, 0.05, 0.22, W, 0.08);
+    P.ink([[-0.3, -0.42], [1.05, -0.62], [1.05, 0.72], [-0.3, 0.52]], P.accent, 0.12);
+    P.ink([[-0.3, -0.15], [1.05, -0.22], [1.05, 0.32], [-0.3, 0.25]], W, 0.08);
+  },
+};
+
 // ---------------------------------------------------------------------------
 const cache = new Map<string, string>();
 
@@ -1138,13 +1327,25 @@ function typeOf(def: CharacterDef, slot: IconSlot): AttackType | null {
 
 /** Unique icon for a character's ability slot (data URL, cached). */
 export function abilityIcon(def: CharacterDef, slot: IconSlot, size = 96): string {
-  const key = `${def.id}-${def.rev ?? 0}-${slot}-${size}`;
+  // Custom fighters draw each borrowed ability's original icon in their own colours.
+  const from = def.iconFrom?.[slot];
+  const draw =
+    slot === 'dash' ? dashIcon : slot === 'heavy' ? heavyIcon : slot === 'grab' ? grabIcon : slot === 'evasive' ? evasiveIcon : from ? (from.char === 'forge' ? FORGE_ICONS[from.slot] : ICONS[from.char]?.[from.slot]) : ICONS[def.id as BaseCharId]?.[slot];
+  return renderIcon(`${def.id}-${def.rev ?? 0}-${slot}-${size}`, def.element, slot, typeOf(def, slot), draw, size, from?.char === 'forge');
+}
+
+/** Icon for a Forge ability by move id, drawn in an element (ability library). */
+export function forgeIcon(id: string, element: ElementId, type: AttackType, ult: boolean, size = 96): string {
+  return renderIcon(`forge-${id}-${element}-${size}`, element, ult ? 'ultimate' : 'skill1', type, FORGE_ICONS[id], size, true);
+}
+
+function renderIcon(key: string, element: ElementId, slot: IconSlot, type: AttackType | null, draw: Draw | undefined, size: number, badge = false): string {
   const hit = cache.get(key);
   if (hit) return hit;
   const c = document.createElement('canvas');
   c.width = c.height = size;
   const g = c.getContext('2d')!;
-  const col = ELEMENT_COLORS[def.element];
+  const col = ELEMENT_COLORS[element];
   const round = slot === 'awaken';
   // Tile background
   const grd = g.createLinearGradient(0, 0, size, size);
@@ -1179,9 +1380,6 @@ export function abilityIcon(def: CharacterDef, slot: IconSlot, size = 96): strin
   }
   g.restore();
   // Glyph
-  // Custom fighters draw each borrowed ability's original icon in their own colours.
-  const from = def.iconFrom?.[slot];
-  const draw = slot === 'dash' ? dashIcon : slot === 'heavy' ? heavyIcon : slot === 'grab' ? grabIcon : slot === 'evasive' ? evasiveIcon : from ? ICONS[from.char]?.[from.slot] : ICONS[def.id as BaseCharId]?.[slot];
   g.save();
   g.translate(size / 2, size / 2);
   g.scale(size * 0.36, size * 0.36);
@@ -1189,11 +1387,22 @@ export function abilityIcon(def: CharacterDef, slot: IconSlot, size = 96): strin
   if (draw) draw(pen);
   else {
     g.scale(0.9, 0.9);
-    drawElementGlyph(g, def.element, '#fffaf0');
+    drawElementGlyph(g, element, '#fffaf0');
   }
   g.restore();
+  // Forge abilities wear a small badge of the element they were forged in.
+  if (badge) {
+    g.save();
+    g.translate(size * 0.2, size * 0.2);
+    g.fillStyle = INK;
+    g.beginPath();
+    g.arc(0, 0, size * 0.13, 0, Math.PI * 2);
+    g.fill();
+    g.scale(size * 0.085, size * 0.085);
+    drawElementGlyph(g, element, hexToCss(col.light));
+    g.restore();
+  }
   // Attack-type stripe
-  const type = typeOf(def, slot);
   if (type && !round) {
     g.fillStyle = TYPE_COLORS[type];
     g.beginPath();

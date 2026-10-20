@@ -3,6 +3,10 @@
 // sanitizing anything loaded from disk (older saves are upgraded).
 // Plain data only (no kits), so settings can import it.
 import type { BaseCharId, CustomCharId, ElementId } from '../../combat/types';
+import { AURA_GROUNDS, AURA_SOURCES, AURA_STYLES, type AuraGround, type AuraSource, type AuraStyle } from '../../render/aura';
+
+export { AURA_GROUNDS, AURA_SOURCES, AURA_STYLES };
+export type { AuraGround, AuraSource, AuraStyle };
 
 export const CUSTOM_IDS: CustomCharId[] = ['custom1', 'custom2', 'custom3', 'custom4', 'custom5', 'custom6', 'custom7', 'custom8'];
 export const SLOT_COUNT = CUSTOM_IDS.length;
@@ -11,22 +15,56 @@ export type BuildId = 'lean' | 'standard' | 'heavy';
 export type StyleId = 'boxer' | 'kicker' | 'brawler' | 'martial' | 'capoeira' | 'wrestler';
 export type HairId = 'crop' | 'swept' | 'spiky' | 'long' | 'bald' | 'mohawk' | 'ponytail' | 'afro' | 'buns' | 'topknot' | 'sidepart';
 export type FacialId = 'none' | 'stubble' | 'beard' | 'mustache' | 'goatee';
-export type EyeId = 'normal' | 'glow' | 'narrow';
+export type EyeId = 'normal' | 'glow' | 'narrow' | 'big' | 'angry';
 export type MarkingId = 'none' | 'stripes' | 'scar' | 'warpaint' | 'freckles';
-export type HeadgearId = 'none' | 'glasses' | 'shades' | 'visor' | 'horns' | 'headband' | 'eyepatch';
-export type HatId = 'none' | 'cap' | 'beanie' | 'crown' | 'hood' | 'halo' | 'helmet' | 'bandana';
-export type MaskId = 'none' | 'half' | 'ninja' | 'oni' | 'respirator';
+export type HeadgearId = 'none' | 'glasses' | 'shades' | 'visor' | 'horns' | 'headband' | 'eyepatch' | 'goggles' | 'monocle';
+export type HatId = 'none' | 'cap' | 'beanie' | 'crown' | 'hood' | 'halo' | 'helmet' | 'bandana' | 'wizard' | 'tophat' | 'straw' | 'headphones' | 'flowers';
+export type MaskId = 'none' | 'half' | 'ninja' | 'oni' | 'respirator' | 'skull' | 'kitsune';
 export type ShoulderId = 'plain' | 'pads' | 'spikes' | 'crystals' | 'fur';
-export type BackId = 'none' | 'cape' | 'scarf' | 'wings' | 'jetpack' | 'banner' | 'halo-ring';
-export type HandsId = 'gloves' | 'wraps' | 'claws' | 'gauntlets' | 'spiked';
-export type EmblemId = 'diamond' | 'star' | 'circle' | 'bolt' | 'cross' | 'none';
-export type AuraId = 'none' | 'embers' | 'sparks' | 'swirl' | 'petals' | 'bubbles' | 'pixels' | 'stars';
-export type PassiveId = 'vampiric' | 'thorns' | 'secondWind' | 'momentum' | 'glassCannon' | 'ironSkin' | 'comboMaster' | 'elementalEdge' | 'quickCharge' | 'skywalker' | 'adrenaline' | 'executioner';
+export type BackId = 'none' | 'cape' | 'scarf' | 'wings' | 'jetpack' | 'banner' | 'halo-ring' | 'sword' | 'feathers' | 'batwings' | 'gear' | 'shield';
+export type HandsId = 'gloves' | 'wraps' | 'claws' | 'gauntlets' | 'spiked' | 'rings' | 'mitts';
+export type EmblemId = 'diamond' | 'star' | 'circle' | 'bolt' | 'cross' | 'heart' | 'moon' | 'none';
+export type EarsId = 'none' | 'cat' | 'fox' | 'elf' | 'bear' | 'bunny';
+export type TailId = 'none' | 'cat' | 'fox' | 'dragon' | 'devil' | 'robot';
+export type BootsId = 'sneakers' | 'combat' | 'armored' | 'rocket';
+export type BeltId = 'none' | 'belt' | 'sash' | 'champion' | 'utility';
+export type PatternId = 'plain' | 'stripes' | 'split' | 'vest' | 'chevron';
+export type AuraId = AuraStyle;
+export type PassiveId =
+  | 'vampiric'
+  | 'thorns'
+  | 'secondWind'
+  | 'momentum'
+  | 'glassCannon'
+  | 'ironSkin'
+  | 'comboMaster'
+  | 'elementalEdge'
+  | 'quickCharge'
+  | 'skywalker'
+  | 'adrenaline'
+  | 'executioner'
+  | 'berserker'
+  | 'regeneration'
+  | 'counterpunch'
+  | 'overcharge'
+  | 'ward'
+  | 'opener';
 export type StatId = 'power' | 'speed' | 'defense' | 'vitality' | 'agility';
 
-/** A move borrowed from a roster fighter: its skill index (0-3) or 'ult'. */
+/**
+ * Forge abilities: creator-only moves that take on the fighter's own element.
+ * Saves store their index, so this list is append-only.
+ */
+export const FORGE_SKILL_IDS = ['bolt', 'volley', 'wave', 'orbit', 'surge', 'flash', 'comet', 'nova', 'pillar', 'spiral', 'chain', 'suplex', 'barrage', 'breaker', 'mirror', 'vortex', 'barrier', 'cry', 'bloom', 'afterimage', 'beam'] as const;
+export type ForgeSkillId = (typeof FORGE_SKILL_IDS)[number];
+export const FORGE_ULT_IDS = ['cataclysm', 'tempest', 'thousand', 'finalBeam'] as const;
+export type ForgeUltId = (typeof FORGE_ULT_IDS)[number];
+/** An ultimate: a roster fighter's (by id) or a Forge ultimate. */
+export type UltId = BaseCharId | ForgeUltId;
+
+/** A move borrowed from a roster fighter (skill index 0-3), or a Forge ability (index into FORGE_SKILL_IDS). */
 export interface MoveRef {
-  char: BaseCharId;
+  char: BaseCharId | 'forge';
   slot: number | 'ult';
 }
 
@@ -40,7 +78,7 @@ export interface BodyShape {
 }
 
 export interface CustomFighterData {
-  v: 2;
+  v: 3;
   name: string;
   title: string;
   element: ElementId;
@@ -66,13 +104,27 @@ export interface CustomFighterData {
   back: BackId;
   hands: HandsId;
   emblem: EmblemId;
+  ears: EarsId;
+  tail: TailId;
+  boots: BootsId;
+  belt: BeltId;
+  pattern: PatternId;
   aura: AuraId;
   auraColor: number;
+  auraColor2: number;
+  /** 0..1 */
+  auraDensity: number;
+  /** -1..1 */
+  auraSize: number;
+  /** -1..1 */
+  auraSpeed: number;
+  auraSource: AuraSource;
+  auraGround: AuraGround;
   /** Stat points, 1..5 each, at most STAT_BUDGET in total. */
   stats: Record<StatId, number>;
   passive: PassiveId;
   skills: [MoveRef, MoveRef, MoveRef, MoveRef];
-  ultimate: BaseCharId;
+  ultimate: UltId;
 }
 
 export const STAT_BUDGET = 17;
@@ -81,8 +133,8 @@ export const STAT_MAX = 6;
 export const STATS: [StatId, string, string][] = [
   ['power', 'Power', 'Damage dealt (±6% per point)'],
   ['speed', 'Speed', 'Run speed (±5% per point)'],
-  ['defense', 'Defense', 'Damage taken (∓5% per point)'],
-  ['vitality', 'Vitality', 'Max health (±8 per point)'],
+  ['defense', 'Defense', 'Damage taken (∓4% per point)'],
+  ['vitality', 'Vitality', 'Max health (±6 per point)'],
   ['agility', 'Agility', 'Jump height, air control and dash recharge'],
 ];
 
@@ -123,6 +175,8 @@ export const FACIAL: [FacialId, string][] = [
 export const EYES: [EyeId, string][] = [
   ['normal', 'Normal'],
   ['narrow', 'Narrow'],
+  ['big', 'Big'],
+  ['angry', 'Fierce'],
   ['glow', 'Glowing'],
 ];
 export const MARKINGS: [MarkingId, string][] = [
@@ -138,6 +192,8 @@ export const HEADGEAR: [HeadgearId, string][] = [
   ['shades', 'Shades'],
   ['visor', 'Visor'],
   ['eyepatch', 'Eyepatch'],
+  ['goggles', 'Goggles'],
+  ['monocle', 'Monocle'],
   ['horns', 'Horns'],
   ['headband', 'Headband'],
 ];
@@ -148,6 +204,11 @@ export const HATS: [HatId, string][] = [
   ['bandana', 'Bandana'],
   ['hood', 'Hood'],
   ['helmet', 'Helmet'],
+  ['wizard', 'Wizard hat'],
+  ['tophat', 'Top hat'],
+  ['straw', 'Straw hat'],
+  ['headphones', 'Headphones'],
+  ['flowers', 'Flower crown'],
   ['crown', 'Crown'],
   ['halo', 'Halo'],
 ];
@@ -157,6 +218,8 @@ export const MASKS: [MaskId, string][] = [
   ['ninja', 'Ninja wrap'],
   ['respirator', 'Respirator'],
   ['oni', 'Oni mask'],
+  ['kitsune', 'Fox mask'],
+  ['skull', 'Skull'],
 ];
 export const SHOULDERS: [ShoulderId, string][] = [
   ['plain', 'Plain'],
@@ -173,6 +236,11 @@ export const BACKS: [BackId, string][] = [
   ['jetpack', 'Jetpack'],
   ['banner', 'Banner'],
   ['halo-ring', 'Halo ring'],
+  ['sword', 'Sheathed sword'],
+  ['shield', 'Round shield'],
+  ['feathers', 'Feather wings'],
+  ['batwings', 'Bat wings'],
+  ['gear', 'Clockwork gear'],
 ];
 export const HANDS: [HandsId, string][] = [
   ['gloves', 'Gloves'],
@@ -180,6 +248,8 @@ export const HANDS: [HandsId, string][] = [
   ['gauntlets', 'Gauntlets'],
   ['claws', 'Claws'],
   ['spiked', 'Spiked knuckles'],
+  ['rings', 'Gold rings'],
+  ['mitts', 'Boxing mitts'],
 ];
 export const EMBLEMS: [EmblemId, string][] = [
   ['diamond', 'Diamond'],
@@ -187,18 +257,47 @@ export const EMBLEMS: [EmblemId, string][] = [
   ['circle', 'Circle'],
   ['bolt', 'Bolt'],
   ['cross', 'Cross'],
+  ['heart', 'Heart'],
+  ['moon', 'Moon'],
   ['none', 'None'],
 ];
-export const AURAS: [AuraId, string][] = [
+export const EARS: [EarsId, string][] = [
   ['none', 'None'],
-  ['embers', 'Embers'],
-  ['sparks', 'Sparks'],
-  ['swirl', 'Swirl'],
-  ['petals', 'Petals'],
-  ['bubbles', 'Bubbles'],
-  ['pixels', 'Pixels'],
-  ['stars', 'Stardust'],
+  ['cat', 'Cat'],
+  ['fox', 'Fox'],
+  ['bear', 'Bear'],
+  ['bunny', 'Bunny'],
+  ['elf', 'Pointed'],
 ];
+export const TAILS: [TailId, string][] = [
+  ['none', 'None'],
+  ['cat', 'Cat'],
+  ['fox', 'Fox'],
+  ['dragon', 'Dragon'],
+  ['devil', 'Devil'],
+  ['robot', 'Robot cable'],
+];
+export const BOOTS: [BootsId, string][] = [
+  ['sneakers', 'Sneakers'],
+  ['combat', 'Combat boots'],
+  ['armored', 'Armored'],
+  ['rocket', 'Rocket boots'],
+];
+export const BELTS: [BeltId, string][] = [
+  ['none', 'None'],
+  ['belt', 'Belt'],
+  ['sash', 'Martial sash'],
+  ['champion', 'Title belt'],
+  ['utility', 'Utility belt'],
+];
+export const PATTERNS: [PatternId, string][] = [
+  ['plain', 'Plain'],
+  ['stripes', 'Stripes'],
+  ['split', 'Two-tone'],
+  ['vest', 'Open vest'],
+  ['chevron', 'Chevron'],
+];
+export const AURAS: [AuraId, string, string][] = AURA_STYLES;
 export const PASSIVES: [PassiveId, string, string][] = [
   ['vampiric', 'Vampiric', 'Heal for 6% of all damage you deal.'],
   ['thorns', 'Thorns', 'Melee attackers take 20% of the damage back.'],
@@ -212,6 +311,12 @@ export const PASSIVES: [PassiveId, string, string][] = [
   ['skywalker', 'Skywalker', 'One extra mid-air jump.'],
   ['adrenaline', 'Adrenaline', 'Dash recharges 35% faster.'],
   ['executioner', 'Executioner', '+25% damage to enemies below 30% health.'],
+  ['berserker', 'Berserker', 'Up to +22% damage the lower your health gets.'],
+  ['regeneration', 'Regeneration', 'After 4 s without taking damage, heal 1.5 health per second.'],
+  ['counterpunch', 'Counterpunch', 'Blocking a hit makes your next hit within 2 s deal +30% damage.'],
+  ['overcharge', 'Overcharge', 'Start every life with 35% of your Awakening meter.'],
+  ['ward', 'Warded', 'Statuses on you wear off 40% faster.'],
+  ['opener', 'Opener', 'Your first hit after 3 s without landing one deals +60% damage.'],
 ];
 
 /** Hand-picked palette for the colour pickers (any colour can be dialled in too). */
@@ -226,8 +331,10 @@ export const SWATCHES = [
 export const SKIN_TONES = [0xfbe2cf, 0xf6d3b8, 0xf2c9a8, 0xe8b894, 0xd8a47e, 0xc8906a, 0xa86c4a, 0x8a5a3c, 0x6a4028, 0x4a2c1c, 0x9fd8c8, 0xb8a8e8];
 export const HAIR_COLORS = [0x1a1410, 0x3a2418, 0x6a4020, 0xa86a30, 0xd89a48, 0xf0d27a, 0xe8e4dc, 0x8a8a98, 0xc83a2a, 0xff7ab0, 0x4a8aff, 0x5ae05a, 0x8a5aff, 0x3affd2];
 
-/** Abilities the creator can borrow: everything that works on its own. */
+/** Forge abilities first, then everything borrowable from the roster that works on its own. */
+export const FORGE_POOL: MoveRef[] = FORGE_SKILL_IDS.map((_, slot) => ({ char: 'forge' as const, slot }));
 export const SKILL_POOL: MoveRef[] = [
+  ...FORGE_POOL,
   ...([0, 1, 2, 3] as const).flatMap((slot) => (['vesta', 'nerissa', 'gorran', 'juno', 'tamsin', 'halvard', 'vesper', 'briar', 'sora'] as BaseCharId[]).map((char) => ({ char, slot }))),
   { char: 'kaelen', slot: 1 },
   { char: 'kaelen', slot: 2 },
@@ -238,7 +345,9 @@ export const SKILL_POOL: MoveRef[] = [
   { char: 'zephyrine', slot: 0 },
   { char: 'zephyrine', slot: 2 },
 ];
-export const ULT_POOL: BaseCharId[] = ['vesta', 'nerissa', 'gorran', 'juno', 'tamsin', 'halvard', 'vesper', 'briar', 'kaelen', 'sora', 'zephyrine'];
+export const ROSTER_ULTS: BaseCharId[] = ['vesta', 'nerissa', 'gorran', 'juno', 'tamsin', 'halvard', 'vesper', 'briar', 'kaelen', 'sora', 'zephyrine'];
+export const ULT_POOL: UltId[] = [...FORGE_ULT_IDS, ...ROSTER_ULTS];
+export const isForgeUlt = (u: UltId): u is ForgeUltId => (FORGE_ULT_IDS as readonly string[]).includes(u);
 
 const NAMES_A = ['Rook', 'Nova', 'Jett', 'Mara', 'Kai', 'Wren', 'Dax', 'Lyra', 'Orin', 'Sable', 'Tess', 'Bram', 'Ivo', 'Cleo', 'Rhea', 'Finn', 'Zara', 'Quinn', 'Cass', 'Talon'];
 const NAMES_B = ['Ashfall', 'Stormridge', 'Quill', 'Halloway', 'Blackthorn', 'Vale', 'Ember', 'Frostwick', 'Steele', 'Marlow', 'Crane', 'Holt', 'Ironsong', 'Duskwood'];
@@ -285,7 +394,18 @@ function randomSkills(): CustomFighterData['skills'] {
 }
 
 /** Which parts of a fighter a randomize touches. */
-export type RandomPart = 'all' | 'look' | 'body' | 'moves' | 'stats';
+export type RandomPart = 'all' | 'look' | 'aura' | 'body' | 'moves' | 'stats';
+
+function randomAura(r: CustomFighterData): void {
+  r.aura = Math.random() < 0.12 ? 'none' : pickId(AURA_STYLES.slice(1));
+  r.auraColor = pick(SWATCHES);
+  r.auraColor2 = pick(SWATCHES);
+  r.auraDensity = Math.round((0.35 + Math.random() * 0.5) * 10) / 10;
+  r.auraSize = Math.round((Math.random() * 1.2 - 0.5) * 10) / 10;
+  r.auraSpeed = Math.round((Math.random() * 1.2 - 0.6) * 10) / 10;
+  r.auraSource = Math.random() < 0.55 ? 'body' : pickId(AURA_SOURCES);
+  r.auraGround = Math.random() < 0.55 ? 'none' : pickId(AURA_GROUNDS);
+}
 
 export function randomize(d: CustomFighterData, part: RandomPart): CustomFighterData {
   const r = structuredClone(d);
@@ -315,9 +435,13 @@ export function randomize(d: CustomFighterData, part: RandomPart): CustomFighter
     r.back = Math.random() < 0.5 ? 'none' : pickId(BACKS);
     r.hands = pickId(HANDS);
     r.emblem = pickId(EMBLEMS);
-    r.aura = pickId(AURAS);
-    r.auraColor = pick(SWATCHES);
+    r.ears = Math.random() < 0.75 ? 'none' : pickId(EARS);
+    r.tail = Math.random() < 0.75 ? 'none' : pickId(TAILS);
+    r.boots = pickId(BOOTS);
+    r.belt = Math.random() < 0.4 ? 'none' : pickId(BELTS);
+    r.pattern = Math.random() < 0.4 ? 'plain' : pickId(PATTERNS);
   }
+  if (part === 'all' || part === 'look' || part === 'aura') randomAura(r);
   if (part === 'all' || part === 'moves') {
     r.skills = randomSkills();
     r.ultimate = pick(ULT_POOL);
@@ -337,7 +461,7 @@ export function randomize(d: CustomFighterData, part: RandomPart): CustomFighter
 export function defaultFighter(i: number): CustomFighterData {
   const els: ElementId[] = ['fire', 'lightning', 'void', 'water', 'nature', 'frost', 'plasma', 'earth'];
   return {
-    v: 2,
+    v: 3,
     name: ['Rook Ashfall', 'Nova Quill', 'Jett Marlow', 'Mara Vale', 'Kai Duskwood', 'Wren Frostwick', 'Dax Steele', 'Lyra Crane'][i] ?? 'Rook Ashfall',
     title: 'The Challenger',
     element: els[i % els.length],
@@ -363,8 +487,19 @@ export function defaultFighter(i: number): CustomFighterData {
     back: 'none',
     hands: 'gloves',
     emblem: 'diamond',
+    ears: 'none',
+    tail: 'none',
+    boots: 'sneakers',
+    belt: 'none',
+    pattern: 'plain',
     aura: 'none',
-    auraColor: 0xffffff,
+    auraColor: 0xffb030,
+    auraColor2: 0xff3000,
+    auraDensity: 0.6,
+    auraSize: 0,
+    auraSpeed: 0,
+    auraSource: 'body',
+    auraGround: 'none',
     stats: { power: 4, speed: 3, defense: 3, vitality: 4, agility: 3 },
     passive: 'momentum',
     skills: [
@@ -415,6 +550,45 @@ export const TEMPLATES: { id: string; name: string; desc: string; make: (base: C
     desc: 'Roots, silences and gravity wells.',
     make: (b) => ({ ...b, build: 'standard', style: 'brawler', stats: { power: 3, speed: 3, defense: 4, vitality: 4, agility: 3 }, passive: 'comboMaster', skills: [{ char: 'briar', slot: 1 }, { char: 'sora', slot: 1 }, { char: 'zephyrine', slot: 0 }, { char: 'briar', slot: 2 }], ultimate: 'zephyrine' }),
   },
+  {
+    id: 'elementalist',
+    name: 'Elementalist',
+    desc: 'Forge magic: bolts, pillars, a beam and a storm, all in your element.',
+    make: (b) => ({ ...b, build: 'standard', style: 'martial', stats: { power: 4, speed: 3, defense: 3, vitality: 3, agility: 4 }, passive: 'elementalEdge', skills: [forge('bolt'), forge('pillar'), forge('nova'), forge('beam')], ultimate: 'tempest' }),
+  },
+  {
+    id: 'warrior',
+    name: 'Forge Warrior',
+    desc: 'Forge melee: surge, spiral, barrage and a guard-breaking fist.',
+    make: (b) => ({ ...b, build: 'standard', style: 'boxer', stats: { power: 5, speed: 4, defense: 3, vitality: 3, agility: 2 }, passive: 'berserker', skills: [forge('surge'), forge('spiral'), forge('barrage'), forge('breaker')], ultimate: 'thousand' }),
+  },
+  {
+    id: 'guardian',
+    name: 'Guardian',
+    desc: 'Barrier, counter, healing and a meteor finisher.',
+    make: (b) => ({ ...b, build: 'heavy', style: 'brawler', stats: { power: 3, speed: 2, defense: 5, vitality: 5, agility: 2 }, passive: 'counterpunch', skills: [forge('barrier'), forge('mirror'), forge('bloom'), forge('comet')], ultimate: 'cataclysm' }),
+  },
+];
+
+/** A Forge ability ref by id. */
+export function forge(id: ForgeSkillId): MoveRef {
+  return { char: 'forge', slot: FORGE_SKILL_IDS.indexOf(id) };
+}
+
+/** Full-look presets: cosmetics, colours and aura (keeps moves, stats and body). */
+export const LOOKS: { id: string; name: string; make: (b: CustomFighterData) => CustomFighterData }[] = [
+  { id: 'ninja', name: 'Shadow Ninja', make: (b) => ({ ...b, hairStyle: 'crop', facial: 'none', eyes: 'narrow', marking: 'none', primary: 0x2a2a34, secondary: 0x14101a, accent: 0xc8322a, glowTrim: false, headgear: 'none', hat: 'none', mask: 'ninja', shoulders: 'plain', back: 'scarf', hands: 'wraps', emblem: 'none', ears: 'none', tail: 'none', boots: 'sneakers', belt: 'sash', pattern: 'plain', aura: 'smoke', auraColor: 0x5a5a68, auraColor2: 0x14101a, auraSource: 'feet', auraGround: 'none', auraDensity: 0.5 }) },
+  { id: 'knight', name: 'Holy Knight', make: (b) => ({ ...b, hairStyle: 'swept', mask: 'none', primary: 0xc8c8d0, secondary: 0x2a5ac8, accent: 0xffd23a, glowTrim: true, headgear: 'none', hat: 'helmet', shoulders: 'pads', back: 'cape', hands: 'gauntlets', emblem: 'cross', ears: 'none', tail: 'none', boots: 'armored', belt: 'belt', pattern: 'plain', aura: 'stars', auraColor: 0xfff07a, auraColor2: 0xffffff, auraSource: 'body', auraGround: 'ring', auraDensity: 0.5 }) },
+  { id: 'wizard', name: 'Arch Wizard', make: (b) => ({ ...b, hairStyle: 'long', facial: 'beard', hair: 0xe8e4dc, mask: 'none', primary: 0x5a2aa0, secondary: 0x1c2a5a, accent: 0xffd23a, glowTrim: false, headgear: 'none', hat: 'wizard', shoulders: 'plain', back: 'cape', hands: 'rings', emblem: 'moon', ears: 'none', tail: 'none', boots: 'sneakers', belt: 'sash', pattern: 'plain', aura: 'runes', auraColor: 0xd49aff, auraColor2: 0x9fe0ff, auraSource: 'body', auraGround: 'circle', auraDensity: 0.6 }) },
+  { id: 'rockstar', name: 'Rockstar', make: (b) => ({ ...b, hairStyle: 'mohawk', hair: 0xff5eff, mask: 'none', primary: 0x14101a, secondary: 0x2a2a34, accent: 0xff5eff, glowTrim: true, headgear: 'shades', hat: 'none', shoulders: 'spikes', back: 'none', hands: 'spiked', emblem: 'star', ears: 'none', tail: 'none', boots: 'combat', belt: 'belt', pattern: 'vest', aura: 'notes', auraColor: 0xff5eff, auraColor2: 0x3affd2, auraSource: 'body', auraGround: 'none', auraDensity: 0.6 }) },
+  { id: 'champion', name: 'Champion', make: (b) => ({ ...b, hairStyle: 'crop', mask: 'none', primary: 0xc8322a, secondary: 0xf6f6f8, accent: 0xffd23a, glowTrim: false, headgear: 'none', hat: 'none', shoulders: 'plain', back: 'none', hands: 'mitts', emblem: 'none', ears: 'none', tail: 'none', boots: 'sneakers', belt: 'champion', pattern: 'stripes', aura: 'sparks', auraColor: 0xffd23a, auraColor2: 0xffffff, auraSource: 'hands', auraGround: 'burst', auraDensity: 0.5 }) },
+  { id: 'demon', name: 'Demon Lord', make: (b) => ({ ...b, hairStyle: 'long', hair: 0x14101a, eyes: 'glow', eyeColor: 0xff3000, mask: 'none', primary: 0x8a1a1a, secondary: 0x14101a, accent: 0x14101a, glowTrim: true, headgear: 'horns', hat: 'none', shoulders: 'spikes', back: 'batwings', hands: 'claws', emblem: 'diamond', ears: 'elf', tail: 'devil', boots: 'armored', belt: 'none', pattern: 'chevron', aura: 'flames', auraColor: 0xff7a1a, auraColor2: 0x8a1a1a, auraSource: 'feet', auraGround: 'cracks', auraDensity: 0.6 }) },
+  { id: 'angel', name: 'Seraph', make: (b) => ({ ...b, hairStyle: 'long', hair: 0xf0d27a, mask: 'none', primary: 0xf6f6f8, secondary: 0xe8c8a0, accent: 0xffd23a, glowTrim: true, headgear: 'none', hat: 'halo', shoulders: 'plain', back: 'feathers', hands: 'wraps', emblem: 'star', ears: 'none', tail: 'none', boots: 'sneakers', belt: 'sash', pattern: 'plain', aura: 'wisps', auraColor: 0xfff07a, auraColor2: 0xffffff, auraSource: 'body', auraGround: 'pool', auraDensity: 0.5 }) },
+  { id: 'beast', name: 'Fox Spirit', make: (b) => ({ ...b, hairStyle: 'spiky', hair: 0xff7a1a, mask: 'kitsune', primary: 0xf6f6f8, secondary: 0xc8322a, accent: 0xff7a1a, glowTrim: false, headgear: 'none', hat: 'none', shoulders: 'fur', back: 'none', hands: 'claws', emblem: 'none', ears: 'fox', tail: 'fox', boots: 'sneakers', belt: 'sash', pattern: 'split', aura: 'leaves', auraColor: 0xff7a1a, auraColor2: 0xffd23a, auraSource: 'body', auraGround: 'none', auraDensity: 0.5 }) },
+  { id: 'cyborg', name: 'Cyborg', make: (b) => ({ ...b, hairStyle: 'bald', mask: 'respirator', eyes: 'glow', eyeColor: 0x3affd2, primary: 0x5a5a68, secondary: 0x2a2a34, accent: 0x3affd2, glowTrim: true, headgear: 'visor', hat: 'none', shoulders: 'pads', back: 'jetpack', hands: 'gauntlets', emblem: 'circle', ears: 'none', tail: 'robot', boots: 'rocket', belt: 'utility', pattern: 'plain', aura: 'pixels', auraColor: 0x3affd2, auraColor2: 0x4a8aff, auraSource: 'body', auraGround: 'hex', auraDensity: 0.6 }) },
+  { id: 'samurai', name: 'Wandering Samurai', make: (b) => ({ ...b, hairStyle: 'topknot', facial: 'stubble', mask: 'none', primary: 0x1c2a5a, secondary: 0x2a2a34, accent: 0xe8c8a0, glowTrim: false, headgear: 'none', hat: 'straw', shoulders: 'plain', back: 'sword', hands: 'wraps', emblem: 'none', ears: 'none', tail: 'none', boots: 'sneakers', belt: 'sash', pattern: 'vest', aura: 'petals', auraColor: 0xff9ad0, auraColor2: 0xffffff, auraSource: 'head', auraGround: 'none', auraDensity: 0.5 }) },
+  { id: 'reaper', name: 'Grim Reaper', make: (b) => ({ ...b, hairStyle: 'bald', mask: 'skull', eyes: 'glow', eyeColor: 0x8a5aff, primary: 0x14101a, secondary: 0x14101a, accent: 0x5a2aa0, glowTrim: false, headgear: 'none', hat: 'hood', shoulders: 'plain', back: 'cape', hands: 'claws', emblem: 'none', ears: 'none', tail: 'none', boots: 'sneakers', belt: 'none', pattern: 'plain', aura: 'void', auraColor: 0x8a5aff, auraColor2: 0x14101a, auraSource: 'body', auraGround: 'pool', auraDensity: 0.6 }) },
+  { id: 'clockwork', name: 'Clockwork Mage', make: (b) => ({ ...b, hairStyle: 'sidepart', hair: 0x6a4020, facial: 'mustache', mask: 'none', primary: 0x8a5a32, secondary: 0x5a3a24, accent: 0xd8b45a, glowTrim: false, headgear: 'monocle', hat: 'tophat', shoulders: 'pads', back: 'gear', hands: 'gloves', emblem: 'circle', ears: 'none', tail: 'none', boots: 'combat', belt: 'utility', pattern: 'vest', aura: 'orbs', auraColor: 0xffb030, auraColor2: 0xfff07a, auraSource: 'body', auraGround: 'ring', auraDensity: 0.4 }) },
 ];
 
 // ---------------------------------------------------------------------------
@@ -428,10 +602,10 @@ export function sanitizeFighter(raw: unknown, i: number): CustomFighterData {
   const ids = <T>(list: readonly (readonly [T, ...unknown[]])[]): T[] => list.map((x) => x[0]);
   const color = (v: unknown, fb: number) => (typeof v === 'number' && v >= 0 && v <= 0xffffff ? Math.floor(v) : fb);
   const text = (v: unknown, fb: string, max: number) => (typeof v === 'string' && v.trim() ? v.replace(/[<>&"]/g, '').trim().slice(0, max) : fb);
-  const unit = (v: unknown) => (typeof v === 'number' && isFinite(v) ? Math.max(-1, Math.min(1, Math.round(v * 10) / 10)) : 0);
+  const unit = (v: unknown, lo = -1, fb = 0) => (typeof v === 'number' && isFinite(v) ? Math.max(lo, Math.min(1, Math.round(v * 10) / 10)) : fb);
   const move = (v: unknown, fb: MoveRef): MoveRef => {
     const m = v as MoveRef | undefined;
-    return m && SKILL_POOL.some((p) => sameMove(p, m)) ? { char: m.char, slot: m.slot } : fb;
+    return m && typeof m === 'object' && SKILL_POOL.some((p) => sameMove(p, m)) ? { char: m.char, slot: m.slot } : fb;
   };
   const skills = d.skills.map((fb, k) => move(r.skills?.[k], fb)) as CustomFighterData['skills'];
   for (let k = 1; k < 4; k++) {
@@ -448,7 +622,7 @@ export function sanitizeFighter(raw: unknown, i: number): CustomFighterData {
   // Version 1 had a cape toggle instead of the back slot.
   const back = r.back ?? ((r as { cape?: boolean }).cape ? 'cape' : undefined);
   return {
-    v: 2,
+    v: 3,
     name: text(r.name, d.name, 18),
     title: text(r.title, d.title, 22),
     element: oneOf(r.element, ELEMENT_CHOICES, d.element),
@@ -474,8 +648,20 @@ export function sanitizeFighter(raw: unknown, i: number): CustomFighterData {
     back: oneOf(back, ids(BACKS), d.back),
     hands: oneOf(r.hands, ids(HANDS), d.hands),
     emblem: oneOf(r.emblem, ids(EMBLEMS), d.emblem),
+    ears: oneOf(r.ears, ids(EARS), d.ears),
+    tail: oneOf(r.tail, ids(TAILS), d.tail),
+    boots: oneOf(r.boots, ids(BOOTS), d.boots),
+    belt: oneOf(r.belt, ids(BELTS), d.belt),
+    pattern: oneOf(r.pattern, ids(PATTERNS), d.pattern),
     aura: oneOf(r.aura, ids(AURAS), d.aura),
     auraColor: color(r.auraColor, d.auraColor),
+    // Version 2 had one aura colour: keep it for both.
+    auraColor2: color(r.auraColor2, color(r.auraColor, d.auraColor2)),
+    auraDensity: unit(r.auraDensity, 0, d.auraDensity),
+    auraSize: unit(r.auraSize),
+    auraSpeed: unit(r.auraSpeed),
+    auraSource: oneOf(r.auraSource, ids(AURA_SOURCES), d.auraSource),
+    auraGround: oneOf(r.auraGround, ids(AURA_GROUNDS), d.auraGround),
     stats,
     passive: oneOf(r.passive, ids(PASSIVES), d.passive),
     skills,
@@ -484,15 +670,16 @@ export function sanitizeFighter(raw: unknown, i: number): CustomFighterData {
 }
 
 // ---------------------------------------------------------------------------
-// Share codes: "EB2:" + base64 of the JSON (sanitized on import).
+// Share codes: "EB3:" + base64 of the JSON (sanitized on import; older
+// EB2 codes still load).
 // ---------------------------------------------------------------------------
 export function exportCode(d: CustomFighterData): string {
   const json = JSON.stringify(d);
-  return 'EB2:' + btoa(unescape(encodeURIComponent(json)));
+  return 'EB3:' + btoa(unescape(encodeURIComponent(json)));
 }
 
 export function importCode(code: string): CustomFighterData | null {
-  const m = code.trim().match(/^EB2:([A-Za-z0-9+/=]+)$/);
+  const m = code.trim().match(/^EB[23]:([A-Za-z0-9+/=]+)$/);
   if (!m) return null;
   try {
     const json = decodeURIComponent(escape(atob(m[1])));

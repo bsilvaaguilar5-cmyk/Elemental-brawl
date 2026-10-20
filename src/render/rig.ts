@@ -113,6 +113,9 @@ export class Rig {
   private toonParts = new Map<JointName, THREE.BufferGeometry[]>();
   private glowParts = new Map<JointName, THREE.BufferGeometry[]>();
   private updaters: ((dt: number, time: number) => void)[] = [];
+  private disposers: (() => void)[] = [];
+  /** Awakened right now (auras and other accessories react to it). */
+  awake = false;
   /** Extra meshes shown only while awakened. */
   readonly awakenParts: THREE.Object3D[] = [];
   private flashT = 0;
@@ -234,6 +237,11 @@ export class Rig {
     this.updaters.push(fn);
   }
 
+  /** Extra cleanup when the rig is disposed (accessory materials). */
+  onDispose(fn: () => void): void {
+    this.disposers.push(fn);
+  }
+
   /** Merge all static parts per joint into single meshes. */
   finalize(): this {
     for (const j of JOINTS) {
@@ -261,6 +269,7 @@ export class Rig {
   }
 
   setAwakened(on: boolean, glowColor: number): void {
+    this.awake = on;
     for (const p of this.awakenParts) p.visible = on;
     if (on) {
       this.emissiveBase.setHex(glowColor);
@@ -380,6 +389,8 @@ export class Rig {
     this.toonMat.dispose();
     this.glowMat.dispose();
     this.outlineMat.dispose();
+    for (const fn of this.disposers) fn();
+    this.disposers.length = 0;
   }
 }
 

@@ -1,15 +1,28 @@
 // Fighter Creator: a tabbed studio for designing fighters. Identity
-// (name, title, element, archetype templates, "inspired by" a roster fighter),
-// body sliders and fighting style, face, hair, outfit colours, gear, aura,
-// four abilities and an ultimate from a filterable browser, stat points with a
-// radar chart, and a signature passive. Live 3D preview with poses and zoom,
-// undo/redo, eight save slots in a gallery, share codes, and a test room.
+// (name, title, element, archetype templates, full-look presets, "inspired
+// by" a roster fighter), body sliders and fighting style, face, hair, outfit,
+// gear, a configurable aura, four abilities and an ultimate from a filterable
+// browser (Forge abilities in your own element plus the roster's), stat
+// points with a radar chart, and a signature passive. Live 3D preview with
+// poses and zoom, undo/redo, eight save slots in a gallery, share codes, and
+// a test room.
 import { getChar, ROSTER, syncCustomFighters } from '../characters/registry';
 import { settings } from '../core/settings';
 import { buildCustomDef } from '../characters/custom';
 import {
+  AURA_GROUNDS,
+  AURA_SOURCES,
   AURAS,
   BACKS,
+  BELTS,
+  BOOTS,
+  EARS,
+  FORGE_SKILL_IDS,
+  LOOKS,
+  PATTERNS,
+  ROSTER_ULTS,
+  TAILS,
+  isForgeUlt,
   BUILDS,
   CUSTOM_IDS,
   ELEMENT_CHOICES,
@@ -48,9 +61,11 @@ import {
   type MoveRef,
   type RandomPart,
   type StatId,
+  type UltId,
 } from '../characters/custom/data';
+import { forgeSkill, forgeUlt } from '../characters/custom/forge';
 import { CharacterPreview } from './preview';
-import { abilityIcon, type IconSlot } from './abilityIcons';
+import { abilityIcon, forgeIcon, type IconSlot } from './abilityIcons';
 import { elementIcon, TYPE_COLORS } from './icons';
 import { portrait } from './portraits';
 import { hexToCss } from '../core/math';
@@ -98,11 +113,35 @@ const TABS: [TabId, string, string][] = [
 const RANDOM_PARTS: [RandomPart, string][] = [
   ['all', 'EVERYTHING'],
   ['look', 'LOOK'],
+  ['aura', 'AURA'],
   ['body', 'BODY'],
   ['moves', 'MOVES'],
   ['stats', 'STATS'],
 ];
 type MoveSlot = 0 | 1 | 2 | 3 | 'ult';
+const AURA_ICON: Partial<Record<CustomFighterData['aura'], string>> = {
+  none: '⦸',
+  embers: '✦',
+  flames: '🔥',
+  sparks: '✴',
+  storm: '⚡',
+  swirl: '🌀',
+  orbs: '🔮',
+  wisps: '👻',
+  petals: '🌸',
+  leaves: '🍃',
+  bubbles: '🫧',
+  pixels: '👾',
+  stars: '✨',
+  snow: '❄️',
+  smoke: '💨',
+  hearts: '💗',
+  runes: 'ᚱ',
+  notes: '🎵',
+  void: '🕳️',
+  prism: '🌈',
+  shards: '💎',
+};
 
 export class FighterCreator {
   readonly preview = new CharacterPreview();
@@ -125,7 +164,7 @@ export class FighterCreator {
   /** Moves tab state. */
   private moveSlot: MoveSlot = 0;
   private moveType: AttackType | 'ALL' = 'ALL';
-  private moveFrom: BaseCharId | 'ALL' = 'ALL';
+  private moveFrom: BaseCharId | 'forge' | 'ALL' = 'ALL';
   private moveQuery = '';
   private openColor = '';
 
@@ -315,7 +354,8 @@ export class FighterCreator {
 
   private refreshPreview(): void {
     this.preview.setCharacter(this.def());
-    this.preview.setMoteColor(this.data.aura === 'none' ? ELEMENT_COLORS[this.data.element].light : this.data.auraColor);
+    this.preview.setMoteColor(ELEMENT_COLORS[this.data.element].light);
+    this.preview.setMotes(this.data.aura === 'none');
   }
 
   private status(text: string, warn = false): void {
@@ -394,7 +434,14 @@ export class FighterCreator {
       ab.classList.toggle('on', awake);
       this.hooks.sfx('uiClick');
     });
-    bar.append(zb, ab);
+    const sb = h('button', 'cr-chip on', '⟳ Spin');
+    sb.dataset.nav = '';
+    sb.addEventListener('click', () => {
+      this.preview.spin = !this.preview.spin;
+      sb.classList.toggle('on', this.preview.spin);
+      this.hooks.sfx('uiClick');
+    });
+    bar.append(zb, ab, sb);
     return bar;
   }
 
@@ -618,6 +665,20 @@ export class FighterCreator {
       tgrid.appendChild(b);
     }
     p.appendChild(tgrid);
+    this.headline(p, 'LOOK PRESETS', 'Full outfits with a matching aura (keeps your moves and stats)');
+    const lgrid = h('div', 'cr-cards three');
+    for (const l of LOOKS) {
+      const b = h('button', 'cr-card', `<b>${l.name}</b>`);
+      b.dataset.nav = '';
+      b.addEventListener('click', () => {
+        this.data = l.make(structuredClone(this.data));
+        this.hooks.sfx('uiClick');
+        this.changed({ panel: true });
+        this.status(`Applied the ${l.name} look`);
+      });
+      lgrid.appendChild(b);
+    }
+    p.appendChild(lgrid);
     this.headline(p, 'INSPIRED BY', 'Borrow a roster fighter’s element, colours and kit');
     const igrid = h('div', 'cr-inspire');
     for (const c of ROSTER.filter((x) => !x.custom && !x.overpowered)) {
@@ -644,7 +705,7 @@ export class FighterCreator {
     for (const m of d.skills) if (skills.length < 4 && !skills.some((s) => sameMove(s, m))) skills.push(m);
     for (const m of SKILL_POOL) if (skills.length < 4 && !skills.some((s) => sameMove(s, m))) skills.push(m);
     d.skills = skills.slice(0, 4) as CustomFighterData['skills'];
-    if (ULT_POOL.includes(c.id as BaseCharId)) d.ultimate = c.id as BaseCharId;
+    if (ROSTER_ULTS.includes(c.id as BaseCharId)) d.ultimate = c.id as BaseCharId;
     this.changed({ panel: true });
     this.status(`Inspired by ${c.name}`);
   }
@@ -706,6 +767,8 @@ export class FighterCreator {
     this.colorField(p, 'hair', 'Hair colour', [...HAIR_COLORS, ...SWATCHES.slice(0, 10)], () => d.hair, (v) => (d.hair = v));
     this.headline(p, 'HAT', 'Helmets and ninja wraps hide the hair');
     this.chips(p, '', HATS, () => d.hat, (v) => (d.hat = v));
+    this.headline(p, 'EARS', 'Animal ears use your hair colour');
+    this.chips(p, '', EARS, () => d.ears, (v) => (d.ears = v));
   }
 
   // ---- Outfit -------------------------------------------------------------------
@@ -717,6 +780,12 @@ export class FighterCreator {
     this.colorField(p, 'accent', 'Gloves & gear', SWATCHES, () => d.accent, (v) => (d.accent = v));
     this.headline(p, 'CHEST EMBLEM');
     this.chips(p, '', EMBLEMS, () => d.emblem, (v) => (d.emblem = v));
+    this.headline(p, 'PATTERN', 'Uses your trim and gear colours');
+    this.chips(p, '', PATTERNS, () => d.pattern, (v) => (d.pattern = v));
+    this.headline(p, 'BELT');
+    this.chips(p, '', BELTS, () => d.belt, (v) => (d.belt = v));
+    this.headline(p, 'FOOTWEAR');
+    this.chips(p, '', BOOTS, () => d.boots, (v) => (d.boots = v));
     this.headline(p, 'GLOWING SEAMS', 'Element-coloured light along the outfit');
     this.chips(p, '', [[false, 'Off'], [true, 'On']] as const, () => d.glowTrim, (v) => (d.glowTrim = v));
   }
@@ -730,6 +799,8 @@ export class FighterCreator {
     this.chips(p, '', SHOULDERS, () => d.shoulders, (v) => (d.shoulders = v));
     this.headline(p, 'BACK');
     this.chips(p, '', BACKS, () => d.back, (v) => (d.back = v));
+    this.headline(p, 'TAIL', 'Sways as you move and straightens when you run');
+    this.chips(p, '', TAILS, () => d.tail, (v) => (d.tail = v));
     this.headline(p, 'HAT');
     this.chips(p, '', HATS, () => d.hat, (v) => (d.hat = v));
   }
@@ -737,16 +808,66 @@ export class FighterCreator {
   // ---- Aura ---------------------------------------------------------------------
   private effectsPanel(p: HTMLElement): void {
     const d = this.data;
-    this.headline(p, 'AURA', 'Particles that drift around you in battle (more when Awakened)');
-    this.chips(p, '', AURAS, () => d.aura, (v) => (d.aura = v));
-    this.colorField(p, 'aura', 'Aura colour', SWATCHES, () => d.auraColor, (v) => (d.auraColor = v));
-    p.appendChild(h('div', 'cr-note', 'Tip: switch the preview to ⚡ Awakened to see the glow your element adds to your fighter.'));
+    this.headline(p, 'AURA', 'Shown on the pedestal now, and around you in every match. Stronger when Awakened.');
+    this.chips(p, '', AURAS, () => d.aura, (v) => (d.aura = v), (v, l) => `<i class="cr-ai">${AURA_ICON[v] ?? '✦'}</i>${l}`);
+    const desc = AURAS.find((x) => x[0] === d.aura)?.[2] ?? '';
+    p.appendChild(h('div', 'cr-note cr-adesc', esc(desc)));
+    this.headline(p, 'COLOURS');
+    this.colorField(p, 'aura', 'Main colour', SWATCHES, () => d.auraColor, (v) => (d.auraColor = v));
+    this.colorField(p, 'aura2', 'Second colour', SWATCHES, () => d.auraColor2, (v) => (d.auraColor2 = v));
+    const tools = h('div', 'cr-chips');
+    tools.append(
+      this.tool('USE ELEMENT COLOURS', () => {
+        const ec = ELEMENT_COLORS[d.element];
+        d.auraColor = ec.light;
+        d.auraColor2 = ec.main;
+        this.changed({ panel: true });
+      }),
+      this.tool('⇄ SWAP', () => {
+        [d.auraColor, d.auraColor2] = [d.auraColor2, d.auraColor];
+        this.changed({ panel: true });
+      }),
+    );
+    p.appendChild(tools);
+    this.headline(p, 'TUNING');
+    this.valueSlider(p, 'Density', 'Sparse', 'Dense', 0, 1, () => d.auraDensity, (v) => (d.auraDensity = v));
+    this.valueSlider(p, 'Size', 'Small', 'Large', -1, 1, () => d.auraSize, (v) => (d.auraSize = v));
+    this.valueSlider(p, 'Speed', 'Calm', 'Wild', -1, 1, () => d.auraSpeed, (v) => (d.auraSpeed = v));
+    this.headline(p, 'SOURCE', 'Where the particles come from');
+    this.chips(p, '', AURA_SOURCES, () => d.auraSource, (v) => (d.auraSource = v));
+    this.headline(p, 'GROUND EFFECT', 'A glowing mark under your feet (fades while airborne)');
+    this.chips(p, '', AURA_GROUNDS, () => d.auraGround, (v) => (d.auraGround = v));
+    p.appendChild(h('div', 'cr-note', 'Tip: switch the preview to ⚡ Awakened to see the aura at full power.'));
+  }
+
+  /** A labelled slider for a numeric field. */
+  private valueSlider(p: HTMLElement, label: string, lo: string, hi: string, min: number, max: number, get: () => number, set: (v: number) => void): void {
+    const line = h('label', 'cr-slider body', `<span>${label}</span><small>${lo}</small>`);
+    const inp = h('input') as HTMLInputElement;
+    inp.type = 'range';
+    inp.min = String(min);
+    inp.max = String(max);
+    inp.step = '0.1';
+    inp.value = String(get());
+    inp.dataset.nav = '';
+    inp.addEventListener('input', () => {
+      set(Number(inp.value));
+      this.changed({ history: 'later' });
+    });
+    line.appendChild(inp);
+    line.appendChild(h('small', '', hi));
+    p.appendChild(line);
   }
 
   // ---- Moves ----------------------------------------------------------------------
   private moveOf(ref: MoveRef): MoveDef {
+    if (ref.char === 'forge') return forgeSkill(FORGE_SKILL_IDS[ref.slot as number], this.data.element);
     const c = getChar(ref.char);
     return ref.slot === 'ult' ? c.ultimate : c.skills[ref.slot];
+  }
+
+  private ultOf(u: UltId): MoveDef {
+    return isForgeUlt(u) ? forgeUlt(u, this.data.element) : getChar(u).ultimate;
   }
 
   private movesPanel(p: HTMLElement): void {
@@ -756,8 +877,7 @@ export class FighterCreator {
     const slots = h('div', 'cr-loadout');
     const slotIds: MoveSlot[] = [0, 1, 2, 3, 'ult'];
     for (const s of slotIds) {
-      const ref: MoveRef = s === 'ult' ? { char: d.ultimate, slot: 'ult' } : d.skills[s];
-      const mv = this.moveOf(ref);
+      const mv = s === 'ult' ? this.ultOf(d.ultimate) : this.moveOf(d.skills[s]);
       const icon = abilityIcon(def, (s === 'ult' ? 'ultimate' : `skill${s + 1}`) as IconSlot, 64);
       const b = h('button', `cr-lslot${this.moveSlot === s ? ' on' : ''}`, `<kbd>${s === 'ult' ? 'G' : s + 1}</kbd><img src="${icon}"/><span>${mv.name}</span>`);
       b.dataset.nav = '';
@@ -772,10 +892,10 @@ export class FighterCreator {
     }
     p.appendChild(slots);
     const ult = this.moveSlot === 'ult';
-    // Filters
-    const pool: MoveRef[] = ult ? ULT_POOL.map((c) => ({ char: c, slot: 'ult' as const })) : SKILL_POOL;
-    const types = [...new Set(pool.map((r) => this.moveOf(r).type))];
-    this.headline(p, ult ? 'ULTIMATE LIBRARY' : 'ABILITY LIBRARY', `${pool.length} to choose from`);
+    const entries = this.libEntries();
+    const types = [...new Set(entries.map((e) => e.mv.type))];
+    const forgeN = entries.filter((e) => e.owner === 'forge').length;
+    this.headline(p, ult ? 'ULTIMATE LIBRARY' : 'ABILITY LIBRARY', `${entries.length} to choose from · ★ ${forgeN} Forge moves take on your element`);
     const search = h('input', 'cr-text cr-search') as HTMLInputElement;
     search.type = 'text';
     search.placeholder = 'Search abilities…';
@@ -784,52 +904,65 @@ export class FighterCreator {
     search.addEventListener('keydown', (e) => e.stopPropagation());
     search.addEventListener('input', () => {
       this.moveQuery = search.value;
-      this.renderMoveList(list, pool);
+      this.renderMoveList(list);
     });
     p.appendChild(search);
     if (!ult) {
       this.chips(p, '', [['ALL', 'All'] as const, ...types.map((t) => [t, cap(t.toLowerCase())] as const)], () => this.moveType, (v) => {
         this.moveType = v as AttackType | 'ALL';
-        this.renderMoveList(list, pool);
+        this.renderMoveList(list);
       }, undefined, true);
     }
-    const owners = [...new Set(pool.map((r) => r.char))];
-    this.chips(p, '', [['ALL', 'Everyone'] as const, ...owners.map((c) => [c, first(getChar(c))] as const)], () => this.moveFrom, (v) => {
-      this.moveFrom = v as BaseCharId | 'ALL';
-      this.renderMoveList(list, pool);
-    });
-    // The chips call changed(); undo that noise for pure filtering.
+    const owners = [...new Set(entries.map((e) => e.owner))].filter((o) => o !== 'forge') as BaseCharId[];
+    this.chips(p, '', [['ALL', 'Everyone'] as const, ['forge', '★ Forge'] as const, ...owners.map((c) => [c, first(getChar(c))] as const)], () => this.moveFrom, (v) => {
+      this.moveFrom = v as BaseCharId | 'forge' | 'ALL';
+      this.renderMoveList(list);
+    }, undefined, true);
     const list = h('div', 'cr-movelist');
     p.appendChild(list);
-    this.renderMoveList(list, pool);
-    p.appendChild(h('div', 'cr-note', 'Borrowed abilities keep their original element and effects. Bonuses tied to another fighter’s meter only apply to that fighter.'));
+    this.renderMoveList(list);
+    p.appendChild(h('div', 'cr-note', '★ Forge abilities are built in your own element: their colours, effects and status change with it. Borrowed roster abilities keep their original element and effects, and bonuses tied to another fighter’s meter only apply to that fighter.'));
   }
 
-  private renderMoveList(list: HTMLElement, pool: MoveRef[]): void {
+  /** Library entries for the selected slot (Forge first, then the roster). */
+  private libEntries(): { mv: MoveDef; owner: BaseCharId | 'forge'; icon: () => string; ref?: MoveRef; ult?: UltId }[] {
+    const d = this.data;
+    if (this.moveSlot === 'ult') {
+      return ULT_POOL.map((u) => {
+        const mv = this.ultOf(u);
+        return { mv, owner: isForgeUlt(u) ? ('forge' as const) : (u as BaseCharId), ult: u, icon: () => (isForgeUlt(u) ? forgeIcon(mv.id, d.element, mv.type, true, 64) : abilityIcon(getChar(u), 'ultimate', 64)) };
+      });
+    }
+    return SKILL_POOL.map((ref) => {
+      const mv = this.moveOf(ref);
+      return { mv, owner: ref.char, ref, icon: () => (ref.char === 'forge' ? forgeIcon(mv.id, d.element, mv.type, false, 64) : abilityIcon(getChar(ref.char), `skill${(ref.slot as number) + 1}` as IconSlot, 64)) };
+    });
+  }
+
+  private renderMoveList(list: HTMLElement): void {
     const d = this.data;
     const s = this.moveSlot;
     const q = this.moveQuery.trim().toLowerCase();
     list.innerHTML = '';
-    const current: MoveRef = s === 'ult' ? { char: d.ultimate, slot: 'ult' } : d.skills[s];
     let shown = 0;
-    for (const ref of pool) {
-      const mv = this.moveOf(ref);
-      const owner = getChar(ref.char);
+    for (const e of this.libEntries()) {
+      const mv = e.mv;
+      const ownerName = e.owner === 'forge' ? 'Forge' : first(getChar(e.owner));
       if (s !== 'ult' && this.moveType !== 'ALL' && mv.type !== this.moveType) continue;
-      if (this.moveFrom !== 'ALL' && ref.char !== this.moveFrom) continue;
-      if (q && !`${mv.name} ${mv.desc} ${owner.name} ${mv.type}`.toLowerCase().includes(q)) continue;
-      const usedAt = s === 'ult' ? -1 : d.skills.findIndex((x) => sameMove(x, ref));
-      const isCur = sameMove(ref, current);
-      const iconSlot = (ref.slot === 'ult' ? 'ultimate' : `skill${(ref.slot as number) + 1}`) as IconSlot;
-      const b = h('button', `cr-mv${isCur ? ' on' : ''}${usedAt >= 0 && !isCur ? ' used' : ''}`);
-      b.innerHTML = `<img src="${abilityIcon(owner, iconSlot, 64)}"/><div><div class="sk-head"><b>${mv.name}</b> <span class="tag" style="background:${TYPE_COLORS[mv.type] ?? '#888'}">${mv.type}</span><small>${first(owner)}${usedAt >= 0 && !isCur ? ` · in slot ${usedAt + 1}` : ''}</small></div><div class="sk-desc">${mv.desc}</div></div>`;
+      if (this.moveFrom !== 'ALL' && e.owner !== this.moveFrom) continue;
+      if (q && !`${mv.name} ${mv.desc} ${ownerName} ${mv.type}`.toLowerCase().includes(q)) continue;
+      const usedAt = s === 'ult' || !e.ref ? -1 : d.skills.findIndex((x) => sameMove(x, e.ref!));
+      const isCur = s === 'ult' ? e.ult === d.ultimate : usedAt === s;
+      const forge = e.owner === 'forge';
+      const b = h('button', `cr-mv${isCur ? ' on' : ''}${usedAt >= 0 && !isCur ? ' used' : ''}${forge ? ' forge' : ''}`);
+      b.innerHTML = `<img src="${e.icon()}"/><div><div class="sk-head"><b>${forge ? '★ ' : ''}${mv.name}</b> <span class="tag" style="background:${TYPE_COLORS[mv.type] ?? '#888'}">${mv.type}</span><small>${ownerName}${usedAt >= 0 && !isCur ? ` · in slot ${usedAt + 1}` : ''}</small></div><div class="sk-desc">${mv.desc}</div></div>`;
       b.dataset.nav = '';
       b.addEventListener('click', () => {
-        if (s === 'ult') d.ultimate = ref.char;
+        if (s === 'ult') d.ultimate = e.ult!;
         else {
           // Picking a move that is already equipped swaps the two slots.
           if (usedAt >= 0 && usedAt !== s) d.skills[usedAt] = d.skills[s];
-          d.skills[s] = ref;
+          d.skills[s] = e.ref!;
         }
         this.hooks.sfx('uiClick');
         this.preview.play(mv.anim);

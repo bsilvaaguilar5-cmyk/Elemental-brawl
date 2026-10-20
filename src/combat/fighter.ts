@@ -292,7 +292,7 @@ export class Fighter {
     return this.alive && this.state === 'free';
   }
   damageMult(): number {
-    return (this.awakened ? G.awakening.damageMult : 1) * (this.def.resource?.damageMult?.(this) ?? 1) * (this.def.mods?.damageMult ?? 1);
+    return (this.awakened ? G.awakening.damageMult : 1) * (this.def.resource?.damageMult?.(this) ?? 1) * (this.def.mods?.damageMult ?? 1) * (this.def.dmgMult?.(this) ?? 1);
   }
 
   /** Add to the resource meter (clamped). Fires onFull when it fills. */
@@ -334,6 +334,7 @@ export class Fighter {
   addStatus(id: StatusId, duration: number, source: Fighter | null, stacks = 1): void {
     const S = G.status;
     const maxStacks = id === 'burn' ? S.burn.maxStacks : id === 'frostbite' ? S.frostbite.maxStacks : id === 'shocked' ? S.shocked.maxStacks : 1;
+    duration *= this.def.mods?.statusTimeMult ?? 1;
     const cur = this.statuses.get(id);
     if (cur) {
       cur.time = Math.max(cur.time, duration);

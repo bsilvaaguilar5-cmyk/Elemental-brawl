@@ -36,6 +36,8 @@ export class CharacterPreview {
   private wantDist = 7.2;
   private wantY = 1.0;
   private awakenedOn = false;
+  /** Turntable rotation (off: the figure holds the angle it was dragged to). */
+  spin = true;
   private def: CharacterDef | null = null;
 
   constructor() {
@@ -143,6 +145,11 @@ export class CharacterPreview {
     (this.particles.material as THREE.PointsMaterial).color.setHex(hex);
   }
 
+  /** Show or hide the pedestal's ambient motes (hidden while an aura is on). */
+  setMotes(on: boolean): void {
+    this.particles.visible = on;
+  }
+
   start(): void {
     if (this.running) return;
     this.running = true;
@@ -177,7 +184,7 @@ export class CharacterPreview {
     this.camY += (this.wantY - this.camY) * Math.min(1, dt * 6);
     this.camera.position.set(0, this.camY + 0.5, this.camDist);
     this.camera.lookAt(0, this.camY, 0);
-    if (!this.dragging) this.yaw += dt * 0.5;
+    if (!this.dragging && this.spin) this.yaw += dt * 0.5;
     this.holder.rotation.y = this.yaw;
     this.ring.scale.setScalar(1 + Math.sin(this.t * 3) * 0.03);
     const pos = this.particles.geometry.getAttribute('position') as THREE.BufferAttribute;

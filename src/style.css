@@ -2914,6 +2914,30 @@ input[type='range'].nav-focus {
 .cr-cards.one {
   grid-template-columns: 1fr;
 }
+.cr-cards.three {
+  grid-template-columns: 1fr 1fr 1fr;
+}
+.cr-cards.three .cr-card {
+  padding: 6px 8px;
+  text-align: center;
+  align-items: center;
+}
+.cr-ai {
+  font-style: normal;
+  font-size: 14px;
+  line-height: 1;
+}
+.cr-adesc {
+  margin: 0 0 4px;
+  font-size: 12px;
+  opacity: 0.75;
+}
+.cr-mv.forge {
+  background: linear-gradient(90deg, color-mix(in srgb, var(--gold) 14%, var(--panel2)), var(--panel2) 60%);
+}
+.cr-mv.forge .sk-head b {
+  color: var(--gold);
+}
 .cr-card {
   pointer-events: auto;
   cursor: pointer;

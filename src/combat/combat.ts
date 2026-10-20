@@ -160,6 +160,7 @@ export class CombatSystem {
         tgt.rig.flinch(0, 0.4, 0.35);
         m.audio.play('block', { pos: tgt.pos });
         if (tgt.def.resource?.onBlock) tgt.gainRes(tgt.def.resource.onBlock * spec.damage);
+        tgt.def.onBlock?.(tgt, att, spec);
         if (spec.type !== 'BEAM' && spec.type !== 'GRAB') att.freeze(G.hitstop.light * 0.8);
         if (spec.guardBreak) tgt.guard = 0;
         if (lethal) {

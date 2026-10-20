@@ -95,19 +95,23 @@ export interface CharacterDef {
   onUpdate?(f: Fighter, dt: number): void;
   /** Called after this fighter lands a hit. */
   onHitDealt?(f: Fighter, target: Fighter, spec: HitSpec): void;
+  /** Called when this fighter blocks a hit. */
+  onBlock?(f: Fighter, attacker: Fighter, spec: HitSpec): void;
+  /** Dynamic damage multiplier (buffs, low-health passives). */
+  dmgMult?(f: Fighter): number;
   /** Called when a fighter lands from the air. */
   onLand?(f: Fighter): void;
   ai: { preferredRange: number; style: 'rush' | 'control' | 'tank' | 'speed' | 'aerial' };
   /** Flat tuning from the Fighter Creator's stat points and passive. */
-  mods?: { damageMult?: number; damageTakenMult?: number; meterGain?: number; airJumps?: number };
+  mods?: { damageMult?: number; damageTakenMult?: number; meterGain?: number; airJumps?: number; statusTimeMult?: number };
   /** Extra run-speed multiplier (passives such as Momentum). */
   speedMult?(f: Fighter): number;
   /** Made in the Fighter Creator (player-only; never picked for bots). */
   custom?: boolean;
   /** Bumped when a custom fighter is edited, so cached portraits and icons refresh. */
   rev?: number;
-  /** Custom fighters borrow each ability's icon from the fighter it came from. */
-  iconFrom?: Partial<Record<IconSlot, { char: BaseCharId; slot: IconSlot }>>;
+  /** Custom fighters borrow each ability's icon from the fighter it came from (or the Forge, by move id). */
+  iconFrom?: Partial<Record<IconSlot, { char: BaseCharId; slot: IconSlot } | { char: 'forge'; slot: string }>>;
   /** Deliberately overpowered: player-only, never picked for bots at random. */
   overpowered?: boolean;
 }

@@ -1,21 +1,21 @@
-import * as THREE from 'three';
 import { CHARACTERS, GLOBAL as G, type CharacterNumbers } from '../../config/characters';
 import { makeM1Moves, makeSlideKick } from '../../combat/common';
 import { makeHeavy, makeThrow } from '../../combat/melee';
 import { emitFrom } from '../shared';
 import { ELEMENT_COLORS } from '../../render/vfx';
 import { buildCustomRig } from './model';
+import { EDGE, crying, forgeAbsorb, forgeSkill, forgeUlt } from './forge';
 import type { CharacterDef } from '../types';
-import type { BaseCharId, CustomCharId, ElementId, StatusId } from '../../combat/types';
+import type { BaseCharId, CustomCharId } from '../../combat/types';
 import type { AnimName } from '../../render/anims';
 import type { IconSlot } from '../../ui/abilityIcons';
 import type { Fighter } from '../../combat/fighter';
-import { BUILDS, PASSIVES, STYLES, type CustomFighterData, type StatId } from './data';
+import { BUILDS, FORGE_SKILL_IDS, PASSIVES, STYLES, isForgeUlt, type CustomFighterData, type StatId } from './data';
 
 const STATS: Record<CustomFighterData['build'], CharacterNumbers['stats']> = {
   lean: { walkSpeed: 8.8, jump: 13.2, weight: 0.9, airControl: 1.25, dashCooldown: 1.15, maxHealth: 92 },
   standard: { walkSpeed: 8.2, jump: 12.6, weight: 1.0, airControl: 1.05, dashCooldown: 1.3, maxHealth: 100 },
-  heavy: { walkSpeed: 7.3, jump: 11.4, weight: 1.3, airControl: 0.85, dashCooldown: 1.5, maxHealth: 115 },
+  heavy: { walkSpeed: 7.3, jump: 11.4, weight: 1.3, airControl: 0.85, dashCooldown: 1.5, maxHealth: 110 },
 };
 
 const M1: Record<CustomFighterData['style'], { anims: [AnimName, AnimName, AnimName, AnimName]; damage: [number, number, number, number] }> = {
@@ -27,32 +27,15 @@ const M1: Record<CustomFighterData['style'], { anims: [AnimName, AnimName, AnimN
   wrestler: { anims: ['shoulder', 'hook', 'hammerFist', 'elbowDrop'], damage: [3.2, 3.1, 3.6, 6] },
 };
 
-/** The status each element's Elemental Edge inflicts. */
-const EDGE: Record<ElementId, { status: StatusId; time: number }> = {
-  fire: { status: 'burn', time: 4 },
-  water: { status: 'soaked', time: 4 },
-  earth: { status: 'cracked', time: 4 },
-  lightning: { status: 'shocked', time: 4 },
-  wind: { status: 'winded', time: 3 },
-  frost: { status: 'frostbite', time: 4 },
-  shadow: { status: 'hexed', time: 3 },
-  nature: { status: 'rooted', time: 0.8 },
-  force: { status: 'cracked', time: 4 },
-  plasma: { status: 'ionized', time: 4 },
-  sound: { status: 'silenced', time: 1.2 },
-  crystal: { status: 'crystallized', time: 0.6 },
-  void: { status: 'grounded', time: 1.5 },
-  prism: { status: 'burn', time: 4 },
-};
-
 /** Stat points around the average spend (17 points over 5 stats). */
 const MID = 3.4;
 const pts = (d: CustomFighterData, s: StatId) => d.stats[s] - MID;
 
 /**
- * Turns creator data into a playable fighter. Abilities are borrowed from the
- * roster as-is (they keep their own element and effects); the look, body,
- * stats, passive and basic combo come from the creator.
+ * Turns creator data into a playable fighter. Roster abilities are borrowed
+ * as-is (they keep their own element and effects); Forge abilities are built
+ * in the fighter's own element. The look, body, stats, passive and basic
+ * combo come from the creator.
  */
 export function buildCustomDef(d: CustomFighterData, id: CustomCharId, rev: number, lookup: (id: BaseCharId) => CharacterDef): CharacterDef {
   const base = STATS[d.build];
@@ -65,7 +48,7 @@ export function buildCustomDef(d: CustomFighterData, id: CustomCharId, rev: numb
     weight: base.weight * (1 + d.body.bulk * 0.12 + d.body.height * 0.06),
     airControl: base.airControl + pts(d, 'agility') * 0.08,
     dashCooldown: Math.max(0.6, (base.dashCooldown - pts(d, 'agility') * 0.08) * (p === 'adrenaline' ? 0.65 : 1)),
-    maxHealth: Math.round(((base.maxHealth ?? 100) + pts(d, 'vitality') * 8) * (p === 'glassCannon' ? 0.88 : 1)),
+    maxHealth: Math.round(((base.maxHealth ?? 100) + pts(d, 'vitality') * 6) * (p === 'glassCannon' ? 0.88 : 1)),
   };
   const numbers: CharacterNumbers = {
     stats,
@@ -80,22 +63,24 @@ export function buildCustomDef(d: CustomFighterData, id: CustomCharId, rev: numb
     },
     skills: {},
     awakening: { name: 'Ascension', desc: 'Your element surges: abilities hit harder and recharge faster. Press again for the Ultimate.' },
-    ultimate: CHARACTERS[d.ultimate].ultimate,
+    ultimate: isForgeUlt(d.ultimate) ? { name: '', type: 'STRIKE', desc: '', damage: 0, cooldown: 0, startup: 0, active: 0, endlag: 0 } : CHARACTERS[d.ultimate].ultimate,
   };
-  const donors = d.skills.map((m) => lookup(m.char));
-  const skills = d.skills.map((m, i) => donors[i].skills[m.slot as number]);
-  const ultDonor = lookup(d.ultimate);
-  const iconFrom: Partial<Record<IconSlot, { char: BaseCharId; slot: IconSlot }>> = { ultimate: { char: d.ultimate, slot: 'ultimate' } };
-  d.skills.forEach((m, i) => (iconFrom[`skill${i + 1}` as IconSlot] = { char: m.char, slot: `skill${(m.slot as number) + 1}` as IconSlot }));
+  const donors = d.skills.map((m) => (m.char === 'forge' ? null : lookup(m.char)));
+  const skills = d.skills.map((m, i) => (m.char === 'forge' ? forgeSkill(FORGE_SKILL_IDS[m.slot as number], d.element) : donors[i]!.skills[m.slot as number]));
+  const ultimate = isForgeUlt(d.ultimate) ? forgeUlt(d.ultimate, d.element) : lookup(d.ultimate).ultimate;
+  if (isForgeUlt(d.ultimate)) numbers.ultimate = { name: ultimate.name, type: ultimate.type, desc: ultimate.desc, damage: ultimate.damage ?? 0, cooldown: 0, startup: ultimate.startup, active: ultimate.active, endlag: ultimate.endlag };
+  const iconFrom: NonNullable<CharacterDef['iconFrom']> = { ultimate: isForgeUlt(d.ultimate) ? { char: 'forge', slot: ultimate.id } : { char: d.ultimate, slot: 'ultimate' } };
+  d.skills.forEach((m, i) => (iconFrom[`skill${i + 1}` as IconSlot] = m.char === 'forge' ? { char: 'forge', slot: skills[i].id } : { char: m.char, slot: `skill${(m.slot as number) + 1}` as IconSlot }));
   const briar = d.skills.find((m) => m.char === 'briar' && m.slot === 3) ? lookup('briar') : null;
+  const counts = new Map<CharacterDef, number>();
+  for (const dn of donors) if (dn) counts.set(dn, (counts.get(dn) ?? 0) + 1);
+  const mainDonor = [...counts].sort((x, y) => y[1] - x[1]).find(([, n]) => n >= 2)?.[0];
   const ec = ELEMENT_COLORS[d.element];
   const build = BUILDS.find((b) => b[0] === d.build)![1];
   const styleName = STYLES.find((s) => s[0] === d.style)![1];
   const passive = PASSIVES.find((x) => x[0] === p)!;
   const edge = EDGE[d.element];
   const momentum = (f: Fighter) => (((f.kit.momUntil as number) ?? 0) > f.match.time ? ((f.kit.mom as number) ?? 0) : 0);
-  const auraColor = d.aura === 'none' ? ec.light : d.auraColor;
-  const aura = auraEmitter(d.aura, auraColor, ec.main);
 
   const def: CharacterDef = {
     id,
@@ -103,7 +88,7 @@ export function buildCustomDef(d: CustomFighterData, id: CustomCharId, rev: numb
     title: d.title,
     element: d.element,
     playstyle: 'Custom',
-    blurb: `Your own fighter: a ${build.toLowerCase()} ${styleName.toLowerCase()} of ${d.element} with the ${passive[1]} passive, wielding ${skills.map((s) => s.name).join(', ')} and ${ultDonor.ultimate.name}.`,
+    blurb: `Your own fighter: a ${build.toLowerCase()} ${styleName.toLowerCase()} of ${d.element} with the ${passive[1]} passive, wielding ${skills.map((s) => s.name).join(', ')} and ${ultimate.name}.`,
     color: ec.main,
     ratings: {
       power: Math.max(1, Math.min(5, Math.round(d.stats.power * 0.85))),
@@ -116,23 +101,40 @@ export function buildCustomDef(d: CustomFighterData, id: CustomCharId, rev: numb
     buildRig: (alt) => buildCustomRig(d, alt),
     m1: makeM1Moves(numbers, d.element),
     skills,
-    ultimate: ultDonor.ultimate,
+    ultimate,
     slideKick: makeSlideKick(d.element),
     heavy: makeHeavy(d.element),
     grab: makeThrow(d.element),
     awakening: { name: 'Ascension', desc: numbers.awakening.desc, speedMult: 1.15 },
     mods: {
       damageMult: (1 + pts(d, 'power') * 0.06) * (p === 'glassCannon' ? 1.14 : 1),
-      damageTakenMult: (1 - pts(d, 'defense') * 0.05) * (p === 'ironSkin' ? 0.9 : 1),
+      damageTakenMult: (1 - pts(d, 'defense') * 0.04) * (p === 'ironSkin' ? 0.9 : 1),
       meterGain: p === 'quickCharge' ? 1.3 : 1,
       airJumps: p === 'skywalker' ? 1 : 0,
+      statusTimeMult: p === 'ward' ? 0.6 : 1,
     },
-    speedMult: p === 'momentum' ? (f) => 1 + 0.04 * momentum(f) : undefined,
+    speedMult: (f) => (p === 'momentum' ? 1 + 0.04 * momentum(f) : 1) * (crying(f) ? 1.15 : 1),
+    dmgMult: (f) => {
+      let k = crying(f) ? 1.2 : 1;
+      if (p === 'berserker') k *= 1 + 0.22 * clamp01(1 - f.health / f.maxHealth);
+      if (p === 'counterpunch' && ((f.kit.cpUntil as number) ?? 0) > f.match.time) k *= 1.3;
+      return k;
+    },
+    onBlock(f) {
+      if (p !== 'counterpunch') return;
+      if (((f.kit.cpUntil as number) ?? 0) <= f.match.time) f.match.hud.popup('COUNTER READY', f.pos, ec.light, 'small');
+      f.kit.cpUntil = f.match.time + 2;
+    },
+    onHurt(f) {
+      f.kit.hurtAt = f.match.time;
+    },
     // Barriers and dodges belong to the move's original owner: hand the hit to them.
     absorbHit(f, att, s, dmg) {
       const mv = f.move?.def;
-      let r: number | 'dodge' | undefined;
-      if (mv && f.state === 'move') r = donors.find((dn) => dn.skills.includes(mv))?.absorbHit?.(f, att, s, dmg);
+      let r: number | 'dodge' | undefined = forgeAbsorb(f, dmg);
+      if (r === 0) return 0;
+      if (r !== undefined) dmg = r;
+      if (mv && f.state === 'move') r = donors.find((dn) => dn?.skills.includes(mv))?.absorbHit?.(f, att, s, dmg) ?? r;
       if (r === undefined) r = briar?.absorbHit?.(f, att, s, dmg);
       if (p === 'thorns' && r !== 'dodge' && r !== 0 && att !== f && att.alive && att.pos.distanceTo(f.pos) < 4 && s.type !== 'PROJECTILE' && s.type !== 'BEAM') {
         f.match.combat.dot(att, (typeof r === 'number' ? r : dmg) * 0.2, f, 'Thorns', true);
@@ -143,6 +145,7 @@ export function buildCustomDef(d: CustomFighterData, id: CustomCharId, rev: numb
       // Night Rend keeps its lifesteal.
       if (s.name === 'Night Rend' && s.damage > 0) f.health = Math.min(f.maxHealth, f.health + s.damage * f.damageMult() * 0.35);
       if (s.damage <= 0) return;
+      if (p === 'counterpunch') f.kit.cpUntil = 0;
       switch (p) {
         case 'vampiric':
           f.health = Math.min(f.maxHealth, f.health + s.damage * f.damageMult() * 0.06);
@@ -163,6 +166,15 @@ export function buildCustomDef(d: CustomFighterData, id: CustomCharId, rev: numb
         case 'executioner':
           if (t.alive && t.health < t.maxHealth * 0.3 && !s.silent) f.match.combat.dot(t, s.damage * f.damageMult() * 0.25, f, 'Executioner', true);
           break;
+        case 'opener': {
+          const fresh = f.match.time - ((f.kit.lastHitAt as number) ?? -99) > 3;
+          f.kit.lastHitAt = f.match.time;
+          if (fresh && t.alive) {
+            f.match.combat.dot(t, s.damage * f.damageMult() * 0.6, f, 'Opener', true);
+            f.match.hud.popup('OPENER!', t.pos, ec.light, 'small');
+          }
+          break;
+        }
         default:
           break;
       }
@@ -171,13 +183,20 @@ export function buildCustomDef(d: CustomFighterData, id: CustomCharId, rev: numb
       const o = { count: 1, color: ec.light, color2: ec.main, speed: [0.2, 0.6] as [number, number], up: 0.8, life: [0.25, 0.45] as [number, number], size: [0.04, 0.08] as [number, number], shape: 'spark' as const };
       emitFrom(f, 'handL', dt, f.awakened ? 14 : 3, o);
       emitFrom(f, 'handR', dt, f.awakened ? 14 : 3, o);
-      aura?.(f, dt);
+      if (p === 'overcharge' && f.alive && !f.kit.ocLife) f.meter = Math.max(f.meter, 35);
+      f.kit.ocLife = f.alive;
+      if (p === 'regeneration' && f.alive && f.health < f.maxHealth && f.match.time - ((f.kit.hurtAt as number) ?? -99) > 4) {
+        f.health = Math.min(f.maxHealth, f.health + 1.5 * dt);
+        if (Math.random() < dt * 4) f.match.vfx.burst(f.chest(), { count: 1, color: 0xb8f29a, speed: [0.2, 0.6], up: 1.2, life: [0.4, 0.7], size: [0.05, 0.09], shape: 'spark' });
+      }
+      if (!f.alive) f.kit.fBarrier = 0;
       if (p === 'secondWind' && f.alive && f.health < f.maxHealth * 0.3) {
         f.health = Math.min(f.maxHealth, f.health + 2.5 * dt);
         if (Math.random() < dt * 6) f.match.vfx.burst(f.chest(), { count: 1, color: 0xb8f29a, speed: [0.3, 0.8], up: 1.5, life: [0.4, 0.7], size: [0.06, 0.1], shape: 'spark' });
       }
     },
-    ai: { preferredRange: 2.6, style: d.build === 'heavy' ? 'tank' : d.build === 'lean' ? 'speed' : 'rush' },
+    // Bots driving this fighter (tests, demos) play like its main move donor.
+    ai: mainDonor?.ai ?? { preferredRange: 2.6, style: d.build === 'heavy' ? 'tank' : d.build === 'lean' ? 'speed' : 'rush' },
     custom: true,
     rev,
     iconFrom,
@@ -186,42 +205,4 @@ export function buildCustomDef(d: CustomFighterData, id: CustomCharId, rev: numb
   return def;
 }
 
-const _v = new THREE.Vector3();
-
-/** Idle particle aura around the fighter. */
-function auraEmitter(kind: CustomFighterData['aura'], color: number, color2: number): ((f: Fighter, dt: number) => void) | null {
-  if (kind === 'none') return null;
-  return (f, dt) => {
-    const rate = f.awakened ? 26 : 9;
-    if (Math.random() > rate * dt || f.hidden) return;
-    const vfx = f.match.vfx;
-    const a = Math.random() * Math.PI * 2;
-    const r = 0.5 + Math.random() * 0.4;
-    _v.set(f.pos.x + Math.cos(a) * r, f.pos.y - 0.8 + Math.random() * 1.8, f.pos.z + Math.sin(a) * r);
-    switch (kind) {
-      case 'embers':
-        vfx.burst(_v, { count: 1, color, color2: 0xff3000, speed: [0.2, 0.6], up: 1.8, life: [0.5, 0.9], size: [0.05, 0.09], shape: 'cube' });
-        break;
-      case 'sparks':
-        vfx.burst(_v, { count: 2, color: 0xffffff, color2: color, speed: [1.5, 3], life: [0.1, 0.2], size: [0.03, 0.05], shape: 'spark', stretch: 3 });
-        break;
-      case 'swirl':
-        vfx.burst(_v, { count: 1, color, color2, speed: [0.2, 0.4], life: [0.6, 0.9], size: [0.05, 0.08], shape: 'spark', orbit: { center: f.pos.clone(), angular: 3, radial: 0.1 } });
-        break;
-      case 'petals':
-        vfx.burst(_v.setY(f.pos.y + 1), { count: 1, color, color2: 0xffffff, speed: [0.2, 0.5], gravity: 1.2, drag: 2, life: [1, 1.6], size: [0.07, 0.1], shape: 'tetra', additive: false, spin: 6 });
-        break;
-      case 'bubbles':
-        vfx.burst(_v, { count: 1, color, color2: 0xffffff, speed: [0.1, 0.3], up: 1, life: [0.8, 1.2], size: [0.06, 0.12], sizeEnd: 0.14, shape: 'puff' });
-        break;
-      case 'pixels':
-        vfx.burst(_v, { count: 1, color, color2, speed: [0, 0.2], life: [0.3, 0.6], size: [0.07, 0.07], shape: 'cube', spin: 0 });
-        break;
-      case 'stars':
-        vfx.burst(_v, { count: 1, color: 0xffffff, color2: color, speed: [0.05, 0.2], life: [0.6, 1], size: [0.05, 0.02], shape: 'tetra', spin: 4 });
-        break;
-      default:
-        break;
-    }
-  };
-}
+const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
