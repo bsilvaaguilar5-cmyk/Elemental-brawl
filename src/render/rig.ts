@@ -421,7 +421,7 @@ export interface FigureOptions {
   hairStyle?: 'crop' | 'swept' | 'spiky' | 'long' | 'none' | 'bald';
   collar?: number;
   eyeGlow?: boolean;
-  /** A mask covers the lower face: skip the nose and mouth. */
+  /** A mask covers the lower face: skip the mouth. */
   faceCover?: boolean;
 }
 
@@ -511,15 +511,12 @@ export function buildHead(rig: Rig, o: FigureOptions = {}): void {
   const ey = hy + 0.02;
   const ez = b.headW * 0.475 + 0.005;
   const skinDk = shade(p.skin, -0.12).getHex();
-  // Ears, nose and mouth
+  // Ears and mouth
   for (const sx of [-1, 1]) {
     rig.box('neck', 0.06, 0.12, 0.09, p.skin, { x: sx * (b.headW / 2 + 0.02), y: hy - 0.01, z: -0.02 });
     rig.flat('neck', 0.012, 0.07, 0.05, skinDk, { x: sx * (b.headW / 2 + 0.052), y: hy - 0.01, z: -0.02 });
   }
-  if (!o.faceCover) {
-    rig.box('neck', 0.07, 0.07, 0.05, shade(p.skin, -0.04).getHex(), { y: ey - 0.085, z: ez + 0.018 });
-    rig.flat('neck', 0.11, 0.022, 0.012, shade(p.skin, -0.42).getHex(), { y: ey - 0.16, z: ez + 0.002 });
-  }
+  if (!o.faceCover) rig.flat('neck', 0.11, 0.022, 0.012, shade(p.skin, -0.42).getHex(), { y: ey - 0.16, z: ez + 0.002 });
   // Eyes: whites, coloured iris, pupil and a glint (or glowing slits)
   const iris = new THREE.Color(p.eyes).lerp(new THREE.Color(0x140c10), 0.45).getHex();
   for (const sx of [-1, 1]) {

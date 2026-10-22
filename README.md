@@ -206,7 +206,7 @@ Bots come in Easy, Medium and Hard. Ability glow uses an HDR bloom pass, which y
 ## Graphics
 
 Characters are chunky toy figures built from chamfered, softly shaded parts with faces (eyes with irises and
-a glint, nose, mouth, ears), fists with knuckles and thumbs, elbow and knee joints, clothing seams, hems,
+a glint, mouth, ears), fists with knuckles and thumbs, elbow and knee joints, clothing seams, hems,
 toe caps and laces, plus each fighter's own signature details. They are cel shaded with a 4-step ramp, ink
 outlines and a rim light that takes on the fighter's element colour while Awakened, and soft contact
 shadows ground them on the arena and on the menu pedestals. The frame renders in HDR with bloom, a colour
