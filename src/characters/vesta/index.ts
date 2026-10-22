@@ -2,9 +2,9 @@ import * as THREE from 'three';
 import { CHARACTERS, GLOBAL as G } from '../../config/characters';
 import { makeM1Moves } from '../../combat/common';
 import { radialHit, spec } from '../../combat/actions';
-import { rush, launcher, flurry, animSeg, type Flavor } from '../../combat/melee';
+import { acrobat, launcher, flurry, slam, animSeg, type Flavor } from '../../combat/melee';
 import { dampAngle } from '../../core/math';
-import { emitFrom } from '../shared';
+import { emitFrom, linkCombos } from '../shared';
 import { buildVestaRig } from './model';
 import type { CharacterDef, ResourceDef } from '../types';
 import type { Fighter } from '../../combat/fighter';
@@ -13,6 +13,7 @@ import type { VFX } from '../../render/vfx';
 
 const C = CHARACTERS.vesta;
 const S = C.skills;
+const K = C.combos;
 const _v = new THREE.Vector3();
 
 function fireBurst(vfx: VFX, p: THREE.Vector3, scale = 1): void {
@@ -79,17 +80,23 @@ const HEAT: ResourceDef = {
 };
 
 // ---------------------------------------------------------------------------
-/** Gap-closer. Refunds half its cooldown when it lands on a target that was already Burning. */
-const flareJab = rush('flareJab', S.flareJab, fire('burn', S.flareJab.burnTime), {
-  anim: 'dashPunch',
+/** Front flip onto the target, heel first. Refunds half its cooldown when the target was already Burning. */
+const meteorHeel = slam('meteorHeel', S.meteorHeel, fire('burn', S.meteorHeel.burnTime), {
+  anim: 'axeFlip',
+  leapHeight: 3.2,
   trail: (f) => {
-    fistFlames(f);
-    f.match.vfx.burst(f.pos, { count: 2, color: 0xffb030, color2: 0xff3000, speed: [1, 3], dir: f.forward(_v).negate(), spread: 0.3, life: [0.2, 0.4], size: [0.3, 0.5], sizeEnd: 0.1, shape: 'puff' });
+    f.match.vfx.burst(f.rig.worldPos('footR', _v), { count: 2, color: 0xffd04a, color2: 0xff3000, speed: [0.5, 2], life: [0.2, 0.4], size: [0.25, 0.4], sizeEnd: 0.1, shape: 'puff' });
+  },
+  onImpact: (f, at) => {
+    const mt = f.match;
+    fireBurst(mt.vfx, at.clone().setY(at.y + 0.4), 1.1);
+    mt.vfx.blastSphere(at.clone().setY(at.y + 0.6), 0xff6a1a, 2.2, 0.3);
+    mt.audio.play('fireWhoosh', { pos: at });
   },
   onHit: (f, t, m) => {
-    // The jab adds one stack, so two or more means the target was already on fire.
+    // The heel adds one stack, so two or more means the target was already on fire.
     if (t.statusStacks('burn') < 2 || !m.slot) return;
-    f.cooldowns.set(m.slot, f.cooldown(m.slot) * (1 - S.flareJab.refund));
+    f.cooldowns.set(m.slot, f.cooldown(m.slot) * (1 - S.meteorHeel.refund));
     f.match.hud.popup('REIGNITE', f.pos, 0xffd04a, 'small');
   },
 });
@@ -97,7 +104,7 @@ const flareJab = rush('flareJab', S.flareJab, fire('burn', S.flareJab.burnTime),
 /** Reversal: invulnerable through startup and the hit itself. */
 const risingFlame: MoveDef = {
   ...launcher('risingFlame', S.risingFlame, fire('burn', S.risingFlame.burnTime), {
-    anim: 'uppercut',
+    anim: 'moonsault',
     ai: { min: 0, max: 3, kind: 'melee', weight: 1.2 },
     trail: (f) => {
       fistFlames(f);
@@ -107,27 +114,30 @@ const risingFlame: MoveDef = {
   invuln: true,
 };
 
+/** Cash in every Burn stack on the target at once (or light them up if they weren't burning). */
+function detonate(f: Fighter, t: Fighter, per: number, name: string): void {
+  const mt = f.match;
+  const stacks = t.statusStacks('burn');
+  if (stacks <= 0) {
+    t.addStatus('burn', G.status.burn.duration, f, 2);
+    return;
+  }
+  t.removeStatus('burn');
+  mt.combat.dot(t, per * stacks * f.damageMult(), f, name);
+  const c = t.chest();
+  fireBurst(mt.vfx, c, 0.8 + stacks * 0.5);
+  mt.vfx.blastSphere(c, 0xff6a1a, 1.4 + stacks * 0.5, 0.3);
+  mt.vfx.flash(c, 0xfff0a0, 3 + stacks, 0.18);
+  mt.audio.play('explosion', { pos: c, vol: 0.6 + stacks * 0.15 });
+  mt.hud.popup(`DETONATE x${stacks}`, t.pos, 0xffb030, stacks >= 3 ? 'big' : 'small');
+}
+
 /** Burn detonator: the finisher cashes in every Burn stack at once. */
 const blazeBarrage = flurry('blazeBarrage', S.blazeBarrage, fire(), {
   anims: ['jabL', 'jabR'],
-  finisherAnim: 'hook',
+  finisherAnim: 'butterflyKick',
   trail: (f) => fistFlames(f),
-  onHit: (f, t) => {
-    const mt = f.match;
-    const stacks = t.statusStacks('burn');
-    if (stacks <= 0) {
-      t.addStatus('burn', G.status.burn.duration, f, 2);
-      return;
-    }
-    t.removeStatus('burn');
-    mt.combat.dot(t, S.blazeBarrage.detonate * stacks * f.damageMult(), f, 'Blaze Barrage');
-    const c = t.chest();
-    fireBurst(mt.vfx, c, 0.8 + stacks * 0.5);
-    mt.vfx.blastSphere(c, 0xff6a1a, 1.4 + stacks * 0.5, 0.3);
-    mt.vfx.flash(c, 0xfff0a0, 3 + stacks, 0.18);
-    mt.audio.play('explosion', { pos: c, vol: 0.6 + stacks * 0.15 });
-    mt.hud.popup(`DETONATE x${stacks}`, t.pos, 0xffb030, stacks >= 3 ? 'big' : 'small');
-  },
+  onHit: (f, t) => detonate(f, t, S.blazeBarrage.detonate, 'Blaze Barrage'),
 });
 
 /** Rolling pressure: a steerable burning cartwheel that hits repeatedly. */
@@ -255,6 +265,64 @@ const supernova: MoveDef = {
 };
 
 // ---------------------------------------------------------------------------
+// Skill combinations
+// ---------------------------------------------------------------------------
+/** Rising Flame -> Meteor Heel: flip over the juggled target and spike them down. */
+const phoenixDrop = acrobat('phoenixDrop', K.phoenixDrop, fire('burn', 4), {
+  anim: 'axeFlip',
+  leap: [2, 7],
+  dive: [27, 0],
+  home: true,
+  spike: true,
+  single: true,
+  landStop: true,
+  ai: { min: 0, max: 9, kind: 'melee', weight: 1.4 },
+  trail: (f) => {
+    fistFlames(f);
+    f.match.vfx.burst(f.rig.worldPos('footR', _v), { count: 3, color: 0xffd04a, color2: 0xff3000, speed: [0.5, 2], life: [0.2, 0.4], size: [0.3, 0.5], sizeEnd: 0.1, shape: 'puff' });
+  },
+  onHit: (f, t) => {
+    t.addStatus('burn', G.status.burn.duration, f, 2);
+    fireBurst(f.match.vfx, t.chest(), 1.2);
+  },
+  onLand: (f) => fireBurst(f.match.vfx, f.pos.clone().setY(f.groundY + 0.3), 0.9),
+});
+
+/** Flame Wheel -> Blaze Barrage: a whirling kick storm that detonates Burn at the end. */
+const infernoRave = acrobat('infernoRave', K.infernoRave, fire(), {
+  anim: 'raveL',
+  anims: ['raveL', 'raveR'],
+  every: 0.06,
+  radial: true,
+  ai: { min: 0, max: 3, kind: 'melee', weight: 1.3 },
+  trail: (f, m) => {
+    const a = m.t * 22;
+    f.match.vfx.burst(f.pos.clone().add(new THREE.Vector3(Math.cos(a) * 1.3, 0.1, Math.sin(a) * 1.3)), { count: 2, color: 0xffd04a, color2: 0xff3000, speed: [0.5, 1.5], life: [0.25, 0.45], size: [0.25, 0.42], sizeEnd: 0.1, shape: 'puff' });
+  },
+  onHit: (f, t) => detonate(f, t, K.infernoRave.detonate, 'Inferno Rave'),
+});
+
+/** Meteor Heel -> Rising Flame: a rising fire corkscrew that launches everyone around. */
+const solarFlare: MoveDef = {
+  ...launcher('solarFlare', K.solarFlare, fire('burn', K.solarFlare.burnTime), {
+    anim: 'tornadoKick',
+    radial: true,
+    ai: { min: 0, max: 3.2, kind: 'melee', weight: 1.3 },
+    trail: (f, m) => {
+      const a = m.t * 20;
+      for (const k of [0, Math.PI]) f.match.vfx.burst(f.pos.clone().add(new THREE.Vector3(Math.cos(a + k) * 1.2, (m.t % 0.25) * 6 - 0.6, Math.sin(a + k) * 1.2)), { count: 2, color: 0xffd04a, color2: 0xff3000, speed: [0.5, 1.5], up: 5, life: [0.25, 0.45], size: [0.3, 0.45], sizeEnd: 0.1, shape: 'puff' });
+    },
+  }),
+  invuln: true,
+};
+
+const COMBOS = linkCombos('vesta', [
+  [risingFlame, meteorHeel, phoenixDrop],
+  [flameWheel, blazeBarrage, infernoRave],
+  [meteorHeel, risingFlame, solarFlare],
+]);
+
+// ---------------------------------------------------------------------------
 export const VESTA: CharacterDef = {
   id: 'vesta',
   name: 'Vesta Ashgrove',
@@ -267,7 +335,8 @@ export const VESTA: CharacterDef = {
   numbers: C,
   buildRig: buildVestaRig,
   m1: makeM1Moves(C, 'fire'),
-  skills: [flareJab, risingFlame, blazeBarrage, flameWheel],
+  skills: [meteorHeel, risingFlame, blazeBarrage, flameWheel],
+  combos: COMBOS,
   ultimate: supernova,
   resource: HEAT,
   awakening: {

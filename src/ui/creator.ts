@@ -65,7 +65,7 @@ import {
 } from '../characters/custom/data';
 import { forgeSkill, forgeUlt } from '../characters/custom/forge';
 import { CharacterPreview } from './preview';
-import { abilityIcon, forgeIcon, type IconSlot } from './abilityIcons';
+import { abilityIcon, comboIcon, forgeIcon, type IconSlot } from './abilityIcons';
 import { elementIcon, TYPE_COLORS } from './icons';
 import { portrait } from './portraits';
 import { hexToCss } from '../core/math';
@@ -922,6 +922,15 @@ export class FighterCreator {
     p.appendChild(list);
     this.renderMoveList(list);
     p.appendChild(h('div', 'cr-note', '★ Forge abilities are built in your own element: their colours, effects and status change with it. Borrowed roster abilities keep their original element and effects, and bonuses tied to another fighter’s meter only apply to that fighter.'));
+    // Skill combinations this loadout unlocks (pairs from one fighter, or Forge pairs).
+    const combos = def.combos ?? [];
+    this.headline(p, 'SKILL COMBOS', combos.length ? `${combos.length} unlocked by this loadout` : 'Equip both skills of a pair to unlock its combo (see the Combo List)');
+    const box = h('div', 'cr-combos');
+    for (const c of combos) {
+      const name = (mid: string) => def.skills.find((x) => x.id === mid)?.name ?? mid;
+      box.insertAdjacentHTML('beforeend', `<div class="cr-combo"><img src="${comboIcon(def, c.move, 48)}"/><div><b>${c.move.name}</b><span>${name(c.from)} ▸ ${name(c.to)}</span></div></div>`);
+    }
+    p.appendChild(box);
   }
 
   /** Library entries for the selected slot (Forge first, then the roster). */

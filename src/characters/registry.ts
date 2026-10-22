@@ -14,7 +14,7 @@ import { SORA } from './sora';
 import { MAGNUS } from './magnus';
 import { ZEPHYRINE } from './zephyrine';
 import { MATEO } from './mateo';
-import { makeSlideKick } from '../combat/common';
+import { makeDiveKick, makeSlideKick } from '../combat/common';
 import { makeHeavy, makeThrow } from '../combat/melee';
 import { buildCustomDef } from './custom';
 import { CUSTOM_IDS, type CustomFighterData } from './custom/data';
@@ -24,9 +24,11 @@ import { CUSTOM_IDS, type CustomFighterData } from './custom/data';
 export const ROSTER: CharacterDef[] = [VESTA, NERISSA, GORRAN, JUNO, TAMSIN, HALVARD, VESPER, BRIAR, PARAGON, KAELEN, SORA, MAGNUS, ZEPHYRINE, MATEO];
 for (const c of ROSTER) {
   c.slideKick ??= makeSlideKick(c.element);
+  c.diveKick ??= makeDiveKick(c.element);
   c.heavy ??= makeHeavy(c.element);
   c.grab ??= makeThrow(c.element);
 }
+
 
 /** Characters bots may pick at random (the deliberately overpowered hero is player-only). */
 export const BOT_POOL: CharacterDef[] = ROSTER.filter((c) => !c.overpowered && !c.custom);

@@ -42,6 +42,12 @@ export class BotController implements Controller {
   private jumpT = rand(2, 6);
   /** Optional cap on aggression (training dummy). */
   passive = false;
+  /** Combo window being considered, whether to take it, and when. */
+  private comboFrom: string | null = null;
+  private comboGo = false;
+  private comboAt = 0;
+  private launchSeen = -1;
+  private diveAt = -1;
 
   constructor(readonly difficulty: Difficulty) {
     this.p = AI_DIFFICULTY[difficulty];
@@ -231,7 +237,52 @@ export class BotController implements Controller {
     const flyer = !!f.def.numbers.flight || (f.awakened && !!f.def.awakening.hover);
     if (flyer && t.pos.y > f.pos.y + 0.5) I.jumpHeld = true;
     if (f.def.numbers.flight && f.hovering && t.pos.y < f.pos.y - 1.5) I.descend = true;
+    this.combosAndTech(f, t, dist, dt);
     this.edgeGuard(f);
+  }
+
+  /** Skill combinations, pursuit dashes and dive kicks. */
+  private combosAndTech(f: Fighter, t: Fighter, dist: number, dt: number): void {
+    const I = f.intent;
+    // Chain a skill into its combo partner while the window is open.
+    const from = f.comboFrom;
+    if (from !== this.comboFrom) {
+      this.comboFrom = from;
+      this.comboGo = !!from && chance(this.p.comboRate);
+      this.comboAt = this.time + rand(0.04, 0.22);
+    }
+    if (from && this.comboGo && this.time >= this.comboAt && (f.state === 'free' || f.state === 'move')) {
+      for (let i = 0; i < 4; i++) {
+        const c = f.comboFor(i);
+        if (!c || f.cooldown(`skill${i + 1}`) > 0) continue;
+        const ai = c.move.ai;
+        if (ai && ai.kind !== 'self' && ai.kind !== 'mobility' && (dist < ai.min - 0.5 || dist > ai.max + 2)) continue;
+        I.press[`skill${i + 1}` as 'skill1'] = 0.2;
+        this.comboGo = false;
+        break;
+      }
+    }
+    // Pursuit: dash after an enemy just launched.
+    const L = f.launched;
+    if (L && L.at !== this.launchSeen && f.match.time - L.at > 0.12) {
+      this.launchSeen = L.at;
+      if (L.target.alive && chance(this.p.techRate) && f.cooldown('dash') <= 0) {
+        const d = _w.subVectors(L.target.pos, f.pos).setY(0).normalize();
+        I.move.set(d.x, d.z);
+        I.press.dash = 0.15;
+      }
+    }
+    // Dive kick: from above, air dash at the target and kick out of it.
+    if (this.diveAt > 0 && this.time >= this.diveAt) {
+      I.press.m1 = 0.15;
+      this.diveAt = -1;
+    }
+    if (!f.grounded && f.state === 'free' && f.airDashes === 0 && !f.def.numbers.flight && f.pos.y - t.pos.y > 1.2 && dist > 2 && dist < 8 && chance(dt * 1.5 * this.p.techRate)) {
+      const d = _w.subVectors(t.pos, f.pos).setY(0).normalize();
+      I.move.set(d.x, d.z);
+      I.press.dash = 0.15;
+      this.diveAt = this.time + 0.08;
+    }
   }
 
   private pickTarget(f: Fighter): Fighter | null {

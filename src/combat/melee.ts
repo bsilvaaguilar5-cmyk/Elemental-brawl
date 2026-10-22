@@ -210,6 +210,8 @@ export interface GrabOpts extends Common {
   throwSpeed?: number;
   /** Cleanup when the grab ends early (escape, interrupt) or finishes. */
   onRelease?(f: Fighter, m: ActiveMove): void;
+  /** Snatch tumbling (ragdolled) enemies too, this far above or below. */
+  catchDowned?: number;
 }
 
 /** Hold point in front of (and above) the grabber. */
@@ -248,11 +250,13 @@ export function grab(id: string, n: N, fl: Flavor, o: GrabOpts): MoveDef {
       for (const e of f.enemies()) {
         if (e.state === 'dead' || e.invuln > 0) continue;
         _w.subVectors(e.pos, f.pos);
-        if (Math.abs(_w.y) > 2) continue;
+        if (Math.abs(_w.y) > (o.catchDowned ?? 2)) continue;
         _w.y = 0;
         const d = _w.length();
         if (d > range * up(f, 'radius') + 0.45) continue;
         if (d > 0.5 && _w.dot(fwd) / d < Math.cos(0.8)) continue;
+        // Pull a tumbling enemy out of their ragdoll into the hold.
+        if (e.state === 'ragdoll' && o.catchDowned) e.stun('grabbed', 0.1);
         const r = f.match.combat.applyHit(f, e, spec(f, { name: n.name, type: 'GRAB', armorPierce: true, damage: n.damage, hitstun: hold + finishT + 0.3, stunKind: 'grabbed', unblockable: true, noCounter: true, hitstop: 0.06 }), f.pos);
         if (r !== 'hit') continue;
         m.data.held = e;
@@ -559,6 +563,246 @@ export function strike(id: string, n: N, fl: Flavor, o: Common & { arc?: number 
     onEndlagStart(_f, m) {
       m.lunge = null;
     },
+  };
+}
+
+// ---------------------------------------------------------------------------
+export interface AcroOpts extends Common {
+  /** Velocity through startup: [forward, up] (negative forward springs away). */
+  leap?: [number, number];
+  /** Velocity through the active window: [forward, up], or [speed] at the target with `home`. */
+  dive?: [number, number];
+  /** Aim the dive straight at the target in 3D. */
+  home?: boolean;
+  /** Invulnerable through startup (evasive flips). */
+  evade?: boolean;
+  /** Hit everyone around instead of an arc in front. */
+  radial?: boolean;
+  arc?: number;
+  /** Repeat the hit every this many seconds through the active window (a flurry). */
+  every?: number;
+  /** Alternate between two animations on each flurry hit. */
+  anims?: [AnimName, AnimName];
+  /** Drive airborne targets into the floor (and bounce grounded ones). */
+  spike?: boolean;
+  /** Bounce off the first target hit (upward speed), air jump and dash restored. */
+  bounce?: number;
+  /** Rise after the target once something is hit. */
+  selfLift?: number;
+  /** End the active window on the first hit. */
+  single?: boolean;
+  /** Stop when touching down (dives), with a small impact. */
+  landStop?: boolean;
+  /** Extra effects when the active window opens (projectiles, waves). */
+  onRelease?(f: Fighter, m: ActiveMove): void;
+  /** Called on touching down with `landStop`. */
+  onLand?(f: Fighter, m: ActiveMove): void;
+}
+
+/**
+ * Acrobatic strikes: flips, vaults, dives and spinning kicks. The body moves
+ * along a scripted arc (startup leap, active dive or homing strike) and the
+ * hit resolves on contact, once or as a flurry that ends in a finisher.
+ */
+export function acrobat(id: string, n: N, fl: Flavor, o: AcroOpts = {}): MoveDef {
+  const range = num(n, 'range', num(n, 'radius', 2.4));
+  const multi = (o.every ?? 0) > 0;
+  const mainSpec = (f: Fighter, dir: THREE.Vector3, finisher: boolean): HitSpec => {
+    const lift = num(n, 'lift', 6) * up(f, 'lift');
+    const dmg = (finisher ? num(n, 'finisherDamage', n.damage) : n.damage) * up(f, 'damage');
+    return spec(f, {
+      name: n.name,
+      type: n.type,
+      damage: dmg,
+      knockback: num(n, 'knockback', 8) * up(f, 'knockback'),
+      lift: o.spike ? -num(n, 'spikeSpeed', 22) : lift,
+      spike: o.spike,
+      ragdoll: !!o.spike || lift >= 10 || !!n.ragdoll,
+      ragdollTime: num(n, 'ragdollTime', 0.9),
+      hitstun: num(n, 'hitstun', 0.5),
+      heavy: true,
+      guardBreak: !!n.guardBreak,
+      unblockable: !!n.unblockable,
+      breakArmor: !!n.breakArmor,
+      armorPierce: !!n.armorPierce,
+      hitstop: num(n, 'hitstop', 0.09),
+      dir,
+      ...statusOf(fl),
+    });
+  };
+  const tickSpec = (f: Fighter): HitSpec =>
+    spec(f, { name: n.name, type: n.type, damage: n.damage * up(f, 'damage'), knockback: 1.5, lift: num(n, 'tickLift', 2.5), hitstun: 0.34, hitstop: 0.014, silent: true });
+  const hitAll = (f: Fighter, m: ActiveMove, s: HitSpec): Fighter[] =>
+    o.radial ? radialHit(f, f.pos, range * up(f, 'radius'), s, { hitSet: m.hitSet, height: 2.6 }) : meleeSweep(f, m, { range: range * up(f, 'radius'), arc: o.arc ?? 120, height: 2.6, spec: s, max: o.single ? 1 : undefined });
+  return {
+    id,
+    name: n.name,
+    type: n.type,
+    desc: n.desc,
+    anim: o.anim ?? 'flipKick',
+    startup: n.startup,
+    active: n.active,
+    endlag: n.endlag,
+    cooldown: n.cooldown,
+    damage: n.damage,
+    canAir: o.canAir ?? true,
+    armor: o.armor,
+    track: true,
+    moveMult: 0,
+    ai: o.ai ?? { min: 0, max: Math.max(3, range + 1), kind: 'melee', weight: 1.1 },
+    onStart(f, m) {
+      m.data.target = f.match.combat.aimTarget(f, num(n, 'reach', 12), 0.8);
+      m.data.next = 0;
+      if (o.leap) {
+        m.lunge = f.forward(new THREE.Vector3()).multiplyScalar(o.leap[0]);
+        m.lunge.y = o.leap[1];
+        m.keepVy = false;
+      } else {
+        m.lunge = f.forward(new THREE.Vector3()).multiplyScalar(num(n, 'lunge', 3));
+        m.keepVy = true;
+      }
+      if (o.evade) f.invuln = Math.max(f.invuln, m.startup + 0.04);
+      if (multi && f.awakened) m.active *= UP.hits;
+      f.match.audio.play('swingHeavy', { pos: f.pos, pitch: 1.1 });
+    },
+    onActiveStart(f, m) {
+      const t = m.data.target as Fighter | null;
+      const fwd = f.forward(new THREE.Vector3());
+      if (o.dive) {
+        if (o.home && t && t.alive) {
+          const d = new THREE.Vector3().subVectors(t.chest(), f.chest());
+          f.facing = yawOf(d.x, d.z);
+          m.lunge = d.normalize().multiplyScalar(o.dive[0] * up(f, 'speed'));
+        } else {
+          m.lunge = fwd.clone().multiplyScalar(o.dive[0] * up(f, 'speed'));
+          m.lunge.y = o.dive[1] ?? 0;
+        }
+        m.keepVy = false;
+      } else {
+        m.lunge = fwd.clone().multiplyScalar(num(n, 'lunge', 3));
+        m.keepVy = true;
+      }
+      m.data.dir = m.lunge.lengthSq() > 0.01 ? m.lunge.clone().normalize() : fwd;
+      burst(f, f.chest(), 0.3, fl, m.data.dir as THREE.Vector3);
+      o.onRelease?.(f, m);
+    },
+    onActive(f, m, dt) {
+      o.trail?.(f, m, dt);
+      const dir = (m.data.dir as THREE.Vector3) ?? f.forward(_v);
+      if (multi) {
+        const t = m.t - m.startup;
+        const locked = m.data.locked as Fighter | undefined;
+        if (locked && locked.alive && locked.state === 'stun') {
+          const want = f.forward(_w).multiplyScalar(o.radial ? 1.1 : 1.35).add(f.pos);
+          locked.nudge((want.x - locked.pos.x) * 0.35, (f.pos.y - locked.pos.y) * 0.25, (want.z - locked.pos.z) * 0.35);
+        }
+        if (t < (m.data.next as number)) return;
+        m.data.next = t + (o.every as number);
+        m.hitSet.clear();
+        const tick = (m.data.ticks = ((m.data.ticks as number) ?? 0) + 1) as number;
+        if (o.anims) m.data.anim = o.anims[tick % 2];
+        const hits = hitAll(f, m, tickSpec(f));
+        if (hits.length) {
+          m.connected = true;
+          m.data.locked ??= hits[0];
+          const c = hits[0].chest();
+          f.match.vfx.flash(c, ELEMENT_COLORS[fl.element].light, 1, 0.06);
+          if (tick % 3 === 0) fl.fx?.(f, c, 0.3);
+          f.match.audio.play('hit', { pos: f.pos, element: fl.element, vol: 0.4, pitch: 1.2 });
+        }
+      } else if (!m.connected) {
+        const hits = hitAll(f, m, mainSpec(f, dir.clone().setY(0).normalize(), false));
+        if (hits.length) {
+          m.connected = true;
+          for (const h of hits) burst(f, h.chest(), 1, fl, dir);
+          ultShock(f, hits[0].pos, fl, hits);
+          o.onHit?.(f, hits[0], m);
+          if (o.bounce) {
+            m.lunge = null;
+            f.vel.set(-dir.x * 3, o.bounce, -dir.z * 3);
+            f.body.setLinvel({ x: f.vel.x, y: f.vel.y, z: f.vel.z }, true);
+            f.airJumps = 0;
+            f.airDashes = 0;
+          } else if (o.selfLift) {
+            m.lunge = null;
+            f.vel.set(f.vel.x * 0.3, o.selfLift * (f.awakened ? 1.1 : 1), f.vel.z * 0.3);
+            f.body.setLinvel({ x: f.vel.x, y: f.vel.y, z: f.vel.z }, true);
+            f.airJumps = 0;
+            f.airDashes = 0;
+          }
+          if (o.single || o.bounce || o.selfLift) m.t = Math.max(m.t, m.startup + m.active);
+        }
+      }
+      if (o.landStop && f.grounded && m.t > m.startup + 0.06 && m.phase === 'active') {
+        const g = f.pos.clone().setY(f.groundY + 0.05);
+        f.match.vfx.shockwave(g, ELEMENT_COLORS[fl.element].light, 2.4, 0.3);
+        f.match.audio.play('stomp', { pos: g, vol: 0.6 });
+        o.onLand?.(f, m);
+        m.t = Math.max(m.t, m.startup + m.active);
+      }
+    },
+    onEndlagStart(f, m) {
+      m.lunge = null;
+      if (!multi) return;
+      m.hitSet.clear();
+      const dir = f.forward(new THREE.Vector3());
+      const hits = hitAll(f, m, mainSpec(f, dir, true));
+      for (const h of hits) burst(f, h.chest(), 1.1, fl, dir);
+      if (hits.length) {
+        m.connected = true;
+        o.onHit?.(f, hits[0], m);
+      }
+    },
+  };
+}
+
+/** Overrides for a variant of an existing move (combo versions). */
+export interface VariantOpts {
+  id: string;
+  name: string;
+  desc: string;
+  anim?: AnimName;
+  /** Damage multiplier on every hit of the base move. */
+  power?: number;
+  /** Frame overrides. */
+  startup?: number;
+  active?: number;
+  endlag?: number;
+  cooldown?: number;
+  invuln?: boolean;
+  armor?: boolean;
+  canAir?: boolean;
+  /** Extra effects on every hit that lands. */
+  onHitTarget?(f: Fighter, target: Fighter, s: HitSpec): void;
+  onStart?(f: Fighter, m: ActiveMove): void;
+  onActiveStart?(f: Fighter, m: ActiveMove): void;
+  onEndlagStart?(f: Fighter, m: ActiveMove): void;
+  onEnd?(f: Fighter, m: ActiveMove): void;
+}
+
+/** A special variant of a move: same mechanics, new name, look and extra effects. */
+export function variant(base: MoveDef, o: VariantOpts): MoveDef {
+  const chain = <A extends unknown[]>(a?: (...x: A) => void, b?: (...x: A) => void) => (a && b ? (...x: A) => (a(...x), b(...x)) : a ?? b);
+  return {
+    ...base,
+    id: o.id,
+    name: o.name,
+    desc: o.desc,
+    anim: o.anim ?? base.anim,
+    power: o.power ?? base.power,
+    startup: o.startup ?? base.startup,
+    active: o.active ?? base.active,
+    endlag: o.endlag ?? base.endlag,
+    cooldown: o.cooldown ?? base.cooldown,
+    invuln: o.invuln ?? base.invuln,
+    armor: o.armor ?? base.armor,
+    canAir: o.canAir ?? base.canAir,
+    canUse: undefined,
+    onStart: chain(base.onStart, o.onStart),
+    onActiveStart: chain(base.onActiveStart, o.onActiveStart),
+    onEndlagStart: chain(base.onEndlagStart, o.onEndlagStart),
+    onEnd: chain(base.onEnd, o.onEnd),
+    onHitTarget: chain(base.onHitTarget, o.onHitTarget),
   };
 }
 

@@ -2,11 +2,11 @@ import * as THREE from 'three';
 import { CHARACTERS } from '../../config/characters';
 import { makeM1Moves } from '../../combat/common';
 import { radialHit, spec } from '../../combat/actions';
-import { animSeg } from '../../combat/melee';
+import { acrobat, animSeg, variant, type Flavor } from '../../combat/melee';
 import { spark } from '../../combat/fxmesh';
 import { distPointSegment, yawOf } from '../../core/math';
 import { ARENA_RADIUS } from '../../world/arena';
-import { emitFrom } from '../shared';
+import { emitFrom, linkCombos } from '../shared';
 import { Tether } from '../kitfx';
 import { buildKaelenRig } from './model';
 import type { CharacterDef, ResourceDef } from '../types';
@@ -16,6 +16,7 @@ import type { VFX } from '../../render/vfx';
 
 const C = CHARACTERS.kaelen;
 const S = C.skills;
+const X = C.combos;
 const PINK = 0xff5eff;
 const HOT = 0xffb8ff;
 const _v = new THREE.Vector3();
@@ -235,7 +236,7 @@ const ionLance: MoveDef = {
   name: IL.name,
   type: 'RUSH',
   desc: IL.desc,
-  anim: 'dashPunch',
+  anim: 'corkscrew',
   startup: IL.startup,
   active: IL.active,
   endlag: IL.endlag,
@@ -309,6 +310,78 @@ const fluxRupture: MoveDef = {
     mt.audio.play('explosion', { pos: centers[0], pitch: 1.3 });
   },
 };
+
+// ---------------------------------------------------------------------------
+// Skill combinations
+// ---------------------------------------------------------------------------
+const plasma = (ionTime: number): Flavor => ({ element: 'plasma', status: 'ionized', statusTime: ionTime, fx: (f, at, power) => plasmaBurst(f.match.vfx, at, 0.4 + power * 0.5) });
+
+/** Phase Blink -> Ion Lance: a harder lance that re-Ionizes. */
+const phaseLance = variant(ionLance, {
+  id: 'phaseLance',
+  name: X.phaseLance.name,
+  desc: X.phaseLance.desc,
+  power: 1.25,
+  startup: X.phaseLance.startup,
+  onHitTarget: (f, t) => t.addStatus('ionized', X.phaseLance.ionTime, f),
+});
+
+/** Ion Lance -> Flux Rupture: a butterfly kick that ruptures a plasma ring. */
+const FP = X.fluxPinwheel;
+const fluxPinwheel = acrobat('fluxPinwheel', FP, plasma(FP.ionTime), {
+  anim: 'butterflyKick',
+  radial: true,
+  single: true,
+  ai: { min: 0, max: 5, kind: 'area', weight: 1.3 },
+  onRelease: (f) => {
+    const mt = f.match;
+    const c = f.pos.clone();
+    for (const e of f.enemies()) {
+      const d = _v.subVectors(c, e.pos).setY(0);
+      const len = d.length();
+      if (len > FP.pullRadius || len < 1) continue;
+      e.nudge((d.x / len) * Math.min(len - 1, 3), 0, (d.z / len) * Math.min(len - 1, 3));
+    }
+    mt.vfx.blastSphere(f.chest(), PINK, FP.radius * 0.8, 0.3);
+    mt.vfx.shockwave(c.clone().setY(f.groundY + 0.05), HOT, FP.radius * 2, 0.35);
+    mt.vfx.vortex(c.clone().setY(f.groundY), FP.radius * 0.7, 2.4, PINK, 0.3, -2, HOT);
+    mt.audio.play('explosion', { pos: c, pitch: 1.4 });
+  },
+});
+
+/** Flux Rupture -> Phase Blink: blink behind an enemy into a somersault kick. */
+const qfBase = acrobat('quantumFlip', X.quantumFlip, plasma(X.quantumFlip.ionTime), {
+  anim: 'moonsault',
+  single: true,
+  selfLift: 11,
+  ai: { min: 0, max: 10, kind: 'melee', weight: 1.3 },
+  trail: (f, _m, dt) => emitFrom(f, 'footR', dt, 40, { count: 1, color: HOT, color2: PINK, speed: [0.3, 1], life: [0.2, 0.35], size: [0.08, 0.14], shape: 'spark' }),
+});
+const quantumFlip: MoveDef = {
+  ...qfBase,
+  onActiveStart(f, m) {
+    const t = m.data.target as Fighter | null;
+    if (t && t.alive && t.pos.distanceTo(f.pos) < X.quantumFlip.reach) {
+      const from = f.pos.clone();
+      const d = _v.subVectors(t.pos, f.pos).setY(0);
+      if (d.lengthSq() < 1e-4) d.set(0, 0, 1);
+      d.normalize();
+      const to = clampArena(t.pos.clone().addScaledVector(d, 1.2).setY(Math.max(t.pos.y, from.y)));
+      f.teleport(to);
+      f.facing = yawOf(-d.x, -d.z);
+      f.invuln = Math.max(f.invuln, 0.12);
+      f.match.vfx.bolt(from, to, PINK, { width: 0.14, segments: 7, branches: 1, life: 0.2, jag: 0.4 });
+      f.match.audio.play('teleport', { pos: to, pitch: 1.3 });
+    }
+    qfBase.onActiveStart!(f, m);
+  },
+};
+
+const COMBOS = linkCombos('kaelen', [
+  [phaseBlink, ionLance, phaseLance],
+  [ionLance, fluxRupture, fluxPinwheel],
+  [fluxRupture, phaseBlink, quantumFlip],
+]);
 
 // ---------------------------------------------------------------------------
 // Supercollider: pin the target, then two orbs crash into it from both sides.
@@ -406,6 +479,7 @@ export const KAELEN: CharacterDef = {
   buildRig: buildKaelenRig,
   m1: makeM1Moves(C, 'plasma'),
   skills: [phaseBlink, plasmaSnare, ionLance, fluxRupture],
+  combos: COMBOS,
   ultimate: supercollider,
   resource: FLUX,
   awakening: { name: C.awakening.name, desc: C.awakening.desc, speedMult: 1.2 },

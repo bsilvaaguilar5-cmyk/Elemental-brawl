@@ -4,7 +4,8 @@ import { makeM1Moves } from '../../combat/common';
 import { meleeSweep, radialHit, spec } from '../../combat/actions';
 import { crescent } from '../../combat/fxmesh';
 import { distPointSegment, yawOf } from '../../core/math';
-import { emitFrom } from '../shared';
+import { emitFrom, linkCombos } from '../shared';
+import { acrobat, variant } from '../../combat/melee';
 import { buildSoraRig } from './model';
 import type { CharacterDef, ResourceDef } from '../types';
 import type { Fighter } from '../../combat/fighter';
@@ -12,6 +13,7 @@ import type { ActiveMove, MoveDef } from '../../combat/types';
 import type { VFX } from '../../render/vfx';
 
 const C = CHARACTERS.sora;
+const X = C.combos;
 const S = C.skills;
 const TEAL = 0x3affd2;
 const PALE = 0xb9ffff;
@@ -64,14 +66,14 @@ const TEMPO: ResourceDef = {
 };
 
 // ---------------------------------------------------------------------------
-/** Wave push: a widening wall of sound that shoves enemies far back. */
-const SB = S.sonicBoom;
-const sonicBoom: MoveDef = {
-  id: 'sonicBoom',
+/** Wave push: a somersault kick that throws a widening crescent of sound. */
+const SB = S.sonicSomersault;
+const sonicSomersault: MoveDef = {
+  id: 'sonicSomersault',
   name: SB.name,
   type: 'PROJECTILE',
   desc: SB.desc,
-  anim: 'castTwo',
+  anim: 'flipKick',
   startup: SB.startup,
   active: SB.active,
   endlag: SB.endlag,
@@ -83,8 +85,11 @@ const sonicBoom: MoveDef = {
   ai: { min: 1.5, max: 12, kind: 'ranged', weight: 1.2 },
   onStart(f, m) {
     takeBeat(f, m);
+    m.lunge = f.forward(new THREE.Vector3()).multiplyScalar(3);
+    m.keepVy = true;
   },
-  onActiveStart(f) {
+  onActiveStart(f, m) {
+    m.lunge = null;
     const mt = f.match;
     const fwd = f.forward(new THREE.Vector3());
     const mesh = crescent(TEAL, 1);
@@ -235,6 +240,60 @@ const dopplerDash: MoveDef = {
 };
 
 // ---------------------------------------------------------------------------
+// Skill combinations
+// ---------------------------------------------------------------------------
+/** Doppler Dash -> Resonant Strike: a handspring into a guard-shattering double kick. */
+const sonicRebound = acrobat('sonicRebound', X.sonicRebound, { element: 'sound', fx: (f, at, power) => soundRings(f.match.vfx, at, 0.5 + power * 0.5) }, {
+  anim: 'handspring',
+  leap: [-6, 5],
+  dive: [18, -1],
+  single: true,
+  ai: { min: 0, max: 3.5, kind: 'melee', weight: 1.3 },
+  trail: (f) => f.match.vfx.burst(f.rig.worldPos('footR', _v), { count: 2, color: 0xffffff, color2: TEAL, speed: [0.3, 1.2], life: [0.15, 0.3], size: [0.05, 0.09], shape: 'spark' }),
+  onHit: (f, t) => {
+    soundRings(f.match.vfx, t.chest(), 1.3, f.forward(new THREE.Vector3()));
+    f.match.vfx.ripple(t.chest(), 0.5, 0.35);
+  },
+});
+
+/** Resonant Strike -> Silence Shriek: a harder shriek that also staggers. */
+const feedbackShriek = variant(silenceShriek, {
+  id: 'feedbackShriek',
+  name: X.feedbackShriek.name,
+  desc: X.feedbackShriek.desc,
+  power: 1.4,
+  startup: X.feedbackShriek.startup,
+  onHitTarget: (_f, t) => {
+    if (t.alive && t.state !== 'ragdoll') t.stun('shock', X.feedbackShriek.stagger);
+  },
+});
+
+/** Sonic Somersault -> Doppler Dash: a faster dash that bursts where it stops. */
+const MC = X.machChase;
+const machChase = variant(dopplerDash, {
+  id: 'machChase',
+  name: MC.name,
+  desc: MC.desc,
+  anim: 'corkscrew',
+  startup: MC.startup,
+  active: MC.active,
+  onActiveStart: (_f, m) => m.lunge?.multiplyScalar(1.4),
+  onEndlagStart: (f) => {
+    const mt = f.match;
+    soundRings(mt.vfx, f.chest(), 1.4);
+    mt.vfx.shockwave(f.pos.clone().setY(f.groundY + 0.05), PALE, MC.burstRadius * 2, 0.35);
+    mt.audio.play('sonicBoom', { pos: f.pos, vol: 0.9 });
+    radialHit(f, f.pos, MC.burstRadius, spec(f, { name: MC.name, type: 'RUSH', damage: MC.burstDamage * (f.awakened ? 1.25 : 1), knockback: 6, lift: MC.burstLift, ragdoll: true, heavy: true }));
+  },
+});
+
+const COMBOS = linkCombos('sora', [
+  [dopplerDash, resonantStrike, sonicRebound],
+  [resonantStrike, silenceShriek, feedbackShriek],
+  [sonicSomersault, dopplerDash, machChase],
+]);
+
+// ---------------------------------------------------------------------------
 // Crescendo: four swelling pulses; each Silences, the last launches.
 const U = C.ultimate;
 const crescendo: MoveDef = {
@@ -292,7 +351,8 @@ export const SORA: CharacterDef = {
   numbers: C,
   buildRig: buildSoraRig,
   m1: makeM1Moves(C, 'sound'),
-  skills: [sonicBoom, silenceShriek, resonantStrike, dopplerDash],
+  skills: [sonicSomersault, silenceShriek, resonantStrike, dopplerDash],
+  combos: COMBOS,
   ultimate: crescendo,
   resource: TEMPO,
   awakening: { name: C.awakening.name, desc: C.awakening.desc },

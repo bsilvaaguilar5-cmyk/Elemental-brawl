@@ -2,11 +2,11 @@ import * as THREE from 'three';
 import { CHARACTERS } from '../../config/characters';
 import { makeM1Moves } from '../../combat/common';
 import { meleeSweep, radialHit, spec } from '../../combat/actions';
-import { grab, animSeg, type Flavor } from '../../combat/melee';
+import { acrobat, grab, animSeg, type Flavor } from '../../combat/melee';
 import { beam, bubble, crescent } from '../../combat/fxmesh';
 import { Tether, dropTether, dragToward } from '../kitfx';
 import { TAU, rand } from '../../core/math';
-import { emitFrom } from '../shared';
+import { emitFrom, linkCombos } from '../shared';
 import { buildNerissaRig } from './model';
 import type { CharacterDef, ResourceDef } from '../types';
 import type { Fighter } from '../../combat/fighter';
@@ -15,6 +15,7 @@ import type { VFX } from '../../render/vfx';
 
 const C = CHARACTERS.nerissa;
 const S = C.skills;
+const X = C.combos;
 const _v = new THREE.Vector3();
 
 function splash(vfx: VFX, p: THREE.Vector3, scale = 1): void {
@@ -230,41 +231,21 @@ const tideLash: MoveDef = {
   },
 };
 
-/** Low sweep: ducks under high attacks while it slides, trips on contact. */
-const K = S.undertowKick;
-const undertowKick: MoveDef = {
-  id: 'undertowKick',
-  name: K.name,
-  type: 'STRIKE',
-  desc: K.desc,
-  anim: 'slideKick',
-  startup: K.startup,
-  active: K.active,
-  endlag: K.endlag,
-  cooldown: K.cooldown,
-  damage: K.damage,
-  canAir: false,
-  track: true,
-  moveMult: 0,
-  ai: { min: 0, max: 6, kind: 'melee', weight: 1.1, needsGround: true },
-  onStart(f, m) {
-    m.lunge = f.forward(new THREE.Vector3()).multiplyScalar(K.speed * 0.5);
-    m.keepVy = true;
-    f.match.audio.play('splash', { pos: f.pos, vol: 0.6, pitch: 1.3 });
-  },
-  onActiveStart(f, m) {
-    m.lunge = f.forward(new THREE.Vector3()).multiplyScalar(K.speed);
-  },
-  onActive(f, m) {
+/** Evasive flip: a back handspring (untouchable) that springs into a two-footed kick. */
+const BH = S.breakerHandspring;
+const breakerHandspring = acrobat('breakerHandspring', BH, water(BH.soakTime), {
+  anim: 'handspring',
+  leap: [-9, 5],
+  dive: [19, -1],
+  evade: true,
+  single: true,
+  ai: { min: 0, max: 4, kind: 'melee', weight: 1.1 },
+  trail: (f) => {
     const mt = f.match;
-    mt.vfx.burst(f.pos.clone().setY(f.groundY + 0.1), { count: 3, color: 0xe0ffff, color2: 0x1fb5c9, speed: [1.5, 4], up: 3, gravity: 18, life: [0.3, 0.5], size: [0.12, 0.22], shape: 'puff', additive: false, radius: 0.4 });
-    const hits = meleeSweep(f, m, { range: K.range, arc: 130, height: 1.6, spec: spec(f, { name: K.name, type: 'STRIKE', damage: K.damage * (f.awakened ? 1.25 : 1), knockback: K.knockback, lift: K.lift, ragdoll: true, ragdollTime: 0.9, low: true, status: 'soaked', statusTime: K.soakTime }) });
-    for (const h of hits) splash(mt.vfx, h.pos.clone().setY(h.pos.y - 0.6), 0.6);
+    for (const j of ['footL', 'footR'] as const) mt.vfx.burst(f.rig.worldPos(j, _v), { count: 2, color: 0xe0ffff, color2: 0x1fb5c9, speed: [0.5, 2], gravity: 12, life: [0.25, 0.45], size: [0.1, 0.18], shape: 'puff', additive: false });
   },
-  onEndlagStart(f, m) {
-    m.lunge = f.forward(new THREE.Vector3()).multiplyScalar(3);
-  },
-};
+  onHit: (f, t) => splash(f.match.vfx, t.chest(), 0.7),
+});
 
 /** Absorb barrier: hits feed Tide, then everything bursts back out. */
 const W = S.stillWater;
@@ -327,8 +308,6 @@ function removeOrb(f: Fighter, data: Record<string, unknown>): void {
   if (orb) f.match.scene.remove(orb);
   data.orb = undefined;
 }
-
-const DUCKABLE = new Set(['STRIKE', 'RUSH', 'BEAM', 'FLURRY', 'PROJECTILE', 'COUNTER']);
 
 // ---------------------------------------------------------------------------
 // Tidal Crush: surge into the target, hold them in a whirlpool, then launch them on a geyser.
@@ -396,22 +375,90 @@ const tidalCrush: MoveDef = {
 };
 
 // ---------------------------------------------------------------------------
+// Skill combinations
+// ---------------------------------------------------------------------------
+/** Riptide -> Tide Lash: a whirlpool of whip strikes all around her. */
+const maelstromLash = acrobat('maelstromLash', X.maelstromLash, water(X.maelstromLash.soakTime), {
+  anim: 'spin',
+  every: 0.14,
+  radial: true,
+  ai: { min: 0, max: 3.6, kind: 'melee', weight: 1.3 },
+  trail: (f, m) => {
+    const a = m.t * 16;
+    for (const k of [0, Math.PI]) f.match.vfx.burst(f.pos.clone().add(new THREE.Vector3(Math.cos(a + k) * 3, 0.1, Math.sin(a + k) * 3)), { count: 2, color: 0xbff6ff, color2: 0x1fb5c9, speed: [0.5, 2], gravity: 10, life: [0.25, 0.45], size: [0.14, 0.24], shape: 'puff', additive: false });
+  },
+  onHit: (f, t) => splash(f.match.vfx, t.chest(), 0.9),
+});
+
+/** Breaker Handspring -> Riptide: reel the downed enemy back in onto a rising knee. */
+const snapBase = acrobat('undertowSnap', X.undertowSnap, water(X.undertowSnap.soakTime), {
+  anim: 'risingKnee',
+  selfLift: 11,
+  single: true,
+  ai: { min: 0, max: 10, kind: 'melee', weight: 1.3 },
+  trail: (f) => handSpray(f),
+});
+const undertowSnap: MoveDef = {
+  ...snapBase,
+  onStart(f, m) {
+    snapBase.onStart!(f, m);
+    const t = m.data.target as Fighter | null;
+    if (!t || !t.alive || t.pos.distanceTo(f.pos) > X.undertowSnap.reach) return;
+    // Yank them back to the knee.
+    const d = _v.subVectors(f.pos, t.pos).setY(0);
+    const dist = d.length();
+    t.setVel(d.normalize().multiplyScalar(Math.min(26, dist * 3.2)).setY(4));
+    f.match.vfx.bolt(f.rig.worldPos('handR', new THREE.Vector3()), t.chest(), 0x9ff6ff, { width: 0.12, life: 0.18, segments: 8, jag: 0.15 });
+    f.match.audio.play('whip', { pos: f.pos });
+    splash(f.match.vfx, t.chest(), 0.5);
+  },
+};
+
+/** Still Water -> Breaker Handspring: ride a geyser into an overhead bicycle kick. */
+const geyserBase = acrobat('geyserSpring', X.geyserSpring, water(4), {
+  anim: 'bicycleKick',
+  leap: [2, 12],
+  single: true,
+  ai: { min: 0, max: 3, kind: 'melee', weight: 1.3 },
+  trail: (f) => f.match.vfx.burst(f.pos.clone().setY(f.pos.y - 0.9), { count: 3, color: 0xe0ffff, color2: 0x1fb5c9, speed: [1, 3], up: -4, gravity: 10, life: [0.3, 0.5], size: [0.2, 0.32], shape: 'puff', additive: false }),
+});
+const geyserSpring: MoveDef = {
+  ...geyserBase,
+  onStart(f, m) {
+    geyserBase.onStart!(f, m);
+    const mt = f.match;
+    const g = f.pos.clone().setY(f.groundY + 0.05);
+    splash(mt.vfx, g, 1.3);
+    mt.vfx.shockwave(g, 0x9ff6ff, X.geyserSpring.geyserRadius * 2, 0.4);
+    mt.audio.play('splash', { pos: g, vol: 1.1 });
+    radialHit(f, f.pos, X.geyserSpring.geyserRadius, spec(f, { name: X.geyserSpring.name, type: 'LAUNCHER', damage: X.geyserSpring.geyserDamage, knockback: 2, lift: 11, hitstun: 0.6, status: 'soaked', statusTime: 4 }));
+  },
+};
+
+const COMBOS = linkCombos('nerissa', [
+  [riptide, tideLash, maelstromLash],
+  [breakerHandspring, riptide, undertowSnap],
+  [stillWater, breakerHandspring, geyserSpring],
+]);
+
+// ---------------------------------------------------------------------------
 export const NERISSA: CharacterDef = {
   id: 'nerissa',
   name: 'Nerissa Vale',
   title: 'The Undertow',
   element: 'water',
   playstyle: 'Control',
-  blurb: 'A fluid controller who yanks enemies in with Riptide, spaces with the tip of her whip, slides under attacks and drinks damage with Still Water to fuel her Tide.',
+  blurb: 'A fluid controller who yanks enemies in with Riptide, spaces with the tip of her whip, handsprings clear of attacks and drinks damage with Still Water to fuel her Tide.',
   color: 0x1fb5c9,
   ratings: { power: 3, speed: 3, range: 4, defense: 3, difficulty: 3 },
   numbers: C,
   buildRig: buildNerissaRig,
   m1: makeM1Moves(C, 'water'),
-  skills: [riptide, tideLash, undertowKick, stillWater],
+  skills: [riptide, tideLash, breakerHandspring, stillWater],
+  combos: COMBOS,
   ultimate: tidalCrush,
   resource: TIDE,
-  absorbHit(f, _att, s, dmg) {
+  absorbHit(f, _att, _s, dmg) {
     const m = f.move;
     if (!m || f.state !== 'move') return undefined;
     if (m.def.id === 'stillWater' && m.phase === 'active') {
@@ -420,13 +467,6 @@ export const NERISSA: CharacterDef = {
       splash(f.match.vfx, f.chest(), 0.5);
       f.match.audio.play('bubble', { pos: f.pos, pitch: 1.3 });
       return 0;
-    }
-    if (m.def.id === 'undertowKick' && m.phase !== 'endlag' && !s.low && DUCKABLE.has(s.type)) {
-      if (f.match.time - ((f.kit.duckAt as number) ?? -9) > 0.6) {
-        f.kit.duckAt = f.match.time;
-        f.match.hud.popup('DUCK', f.pos, 0xbff6ff, 'small');
-      }
-      return 'dodge';
     }
     return undefined;
   },

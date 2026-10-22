@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { elementIcon, statusIcon, STATUS_INFO, TYPE_COLORS } from './icons';
-import { abilityIcon } from './abilityIcons';
+import { abilityIcon, comboIcon } from './abilityIcons';
 import { hexToCss, clamp } from '../core/math';
 import { settings } from '../core/settings';
 import { GLOBAL as G } from '../config/characters';
@@ -63,7 +63,7 @@ class LocalHud {
   private comboEl: HTMLDivElement;
   private centerMsg: HTMLDivElement;
   private refs: Record<string, HTMLElement> = {};
-  private slots: { root: HTMLDivElement; cd: HTMLDivElement; txt: HTMLSpanElement; slot: string; img: HTMLImageElement }[] = [];
+  private slots: { root: HTMLDivElement; cd: HTMLDivElement; txt: HTMLSpanElement; slot: string; img: HTMLImageElement; label: HTMLSpanElement; name: string; icon: string }[] = [];
   private hpLag = 1;
   private lastStatusKey = '';
   fighter: Fighter | null = null;
@@ -142,8 +142,8 @@ class LocalHud {
       const cd = el('div', 'cd', s);
       el('span', `key${key.includes('<') ? ' glyphs' : key.length > 1 ? ' long' : ''}`, s, key);
       const txt = el('span', 'cdtext', s);
-      el('span', 'sname', s, name);
-      this.slots.push({ root: s, cd, txt, slot, img: im });
+      const label = el('span', 'sname', s, name);
+      this.slots.push({ root: s, cd, txt, slot, img: im, label, name, icon: img });
     };
     // Core moves every character shares, in a compact row above the skills.
     const core = el('div', 'slot-core', top);
@@ -226,6 +226,15 @@ class LocalHud {
         max = p.cooldownMax.get(s.slot) || 1;
         ready = rem <= 0;
         s.txt.textContent = rem > 0 ? (rem < 1 ? rem.toFixed(1) : String(Math.ceil(rem))) : '';
+        // A ready skill combination turns the slot into its special variant.
+        if (s.slot.startsWith('skill')) {
+          const c = ready ? p.comboFor(Number(s.slot.slice(5)) - 1) : null;
+          const want = c ? comboIcon(p.def, c.move) : s.icon;
+          if (s.img.src !== want) s.img.src = want;
+          const name = c ? c.move.name : s.name;
+          if (s.label.textContent !== name) s.label.textContent = name;
+          s.root.classList.toggle('combo', !!c);
+        }
       }
       const frac = clamp(rem / max, 0, 1);
       s.cd.style.background = frac > 0 ? `conic-gradient(rgba(10,6,14,0.72) ${frac * 360}deg, transparent 0deg)` : 'transparent';

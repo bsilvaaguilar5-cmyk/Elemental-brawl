@@ -4,7 +4,8 @@ import { makeM1Moves } from '../../combat/common';
 import { lineHit, radialHit, spec, targetPoint } from '../../combat/actions';
 import { spark } from '../../combat/fxmesh';
 import { TAU } from '../../core/math';
-import { emitFrom } from '../shared';
+import { emitFrom, linkCombos } from '../shared';
+import { acrobat, slam, variant, type Flavor } from '../../combat/melee';
 import { buildMagnusRig } from './model';
 import type { CharacterDef, ResourceDef } from '../types';
 import type { Fighter } from '../../combat/fighter';
@@ -13,6 +14,7 @@ import type { VFX } from '../../render/vfx';
 
 const C = CHARACTERS.magnus;
 const S = C.skills;
+const X = C.combos;
 const CYAN = 0x77fff0;
 const ICE = 0xd5ffff;
 const _v = new THREE.Vector3();
@@ -87,63 +89,30 @@ const prismAegis: MoveDef = {
   },
 };
 
-/** Lobbed projectile: a crystal boulder arcs onto the target and shatters. */
-const QC = S.quartzCatapult;
-const quartzCatapult: MoveDef = {
-  id: 'quartzCatapult',
-  name: QC.name,
-  type: 'PROJECTILE',
-  desc: QC.desc,
-  anim: 'throw',
-  startup: QC.startup,
-  active: QC.active,
-  endlag: QC.endlag,
-  cooldown: QC.cooldown,
-  damage: QC.damage,
+const crystal = (status?: Flavor['status'], statusTime?: number): Flavor => ({ element: 'crystal', status, statusTime, fx: (f, at, power) => crystalBurst(f.match.vfx, at, 0.4 + power * 0.6) });
+
+/** Ring of crystal shards bursting out of an impact. */
+function shardRing(f: Fighter, at: THREE.Vector3, r: number): void {
+  const mt = f.match;
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * TAU;
+    mt.vfx.burst(at.clone().setY(at.y + 0.4), { count: 1, color: 0xffffff, color2: CYAN, speed: [r * 4, r * 5], dir: new THREE.Vector3(Math.cos(a), 0.3, Math.sin(a)), spread: 0.08, gravity: 12, life: [0.25, 0.35], size: [0.14, 0.24], shape: 'tetra', additive: false, spin: 14 });
+  }
+  crystalBurst(mt.vfx, at.clone().setY(at.y + 0.4), 1.4);
+  mt.audio.play('shatter', { pos: at, vol: 1.2 });
+}
+
+/** Leap: curl into a geode, cannonball onto the target and shatter. */
+const GC = S.geodeCannonball;
+const geodeCannonball = slam('geodeCannonball', GC, crystal(), {
+  anim: 'cannonball',
+  leapHeight: 3.8,
+  armor: true,
   canAir: false,
-  track: true,
-  moveMult: 0,
-  ai: { min: 4, max: QC.range, kind: 'ranged', weight: 1.1, needsGround: true },
-  onStart(f, m) {
-    m.data.at = targetPoint(f, QC.range, 9).pos;
-    f.match.audio.play('rock', { pos: f.pos, pitch: 1.3 });
-  },
-  onActiveStart(f, m) {
-    const mt = f.match;
-    const at = m.data.at as THREE.Vector3;
-    const from = f.rig.worldPos('handR', new THREE.Vector3()).setY(f.pos.y + 1.6);
-    const g = 22;
-    const T = QC.flight;
-    const vel = new THREE.Vector3((at.x - from.x) / T, (at.y - from.y + 0.5 * g * T * T) / T, (at.z - from.z) / T);
-    const mesh = spark(CYAN, 0.55);
-    mt.vfx.marker(at.clone().setY(at.y + 0.05), QC.radius, CYAN, T);
-    const explode = (p: THREE.Vector3) => {
-      const c = p.clone().setY(Math.max(0, p.y));
-      crystalBurst(mt.vfx, c.clone().setY(c.y + 0.4), 1.8);
-      mt.vfx.shockwave(c.clone().setY(c.y + 0.05), CYAN, QC.radius * 2, 0.35);
-      mt.audio.play('shatter', { pos: c, vol: 1.2 });
-      mt.props.breakInRadius(c.clone().setY(1), QC.radius * 0.8, 10);
-      radialHit(f, c, QC.radius, spec(f, { name: QC.name, type: 'PROJECTILE', damage: QC.damage * (f.awakened ? 1.25 : 1), knockback: 6, lift: QC.lift, ragdoll: true, heavy: true }), { height: 3 });
-    };
-    mt.projectiles.spawn({
-      owner: f,
-      element: 'crystal',
-      pos: from,
-      vel,
-      gravity: g,
-      radius: 0.7,
-      life: T + 0.6,
-      mesh,
-      spec: () => spec(f, { name: QC.name, type: 'PROJECTILE', damage: 2, knockback: 2, hitstun: 0.3, silent: true }),
-      onUpdate: (p) => {
-        if (Math.random() < 0.5) mt.vfx.burst(p.pos, { count: 1, color: ICE, color2: CYAN, speed: [0.3, 1], life: [0.2, 0.4], size: [0.08, 0.14], shape: 'tetra', additive: false });
-      },
-      onExpire: (p, reason) => {
-        if (reason !== 'life') explode(p.pos);
-      },
-    });
-  },
-};
+  ai: { min: 3, max: GC.range, kind: 'melee', weight: 1.1, needsGround: true },
+  trail: (f) => f.match.vfx.burst(f.chest(), { count: 1, color: ICE, color2: CYAN, speed: [0.3, 1], life: [0.2, 0.4], size: [0.1, 0.16], shape: 'tetra', additive: false }),
+  onImpact: (f, at) => shardRing(f, at, GC.radius),
+});
 
 /** Resource burst: spends Integrity; more spent = bigger, harder blast. */
 const MS = S.mirrorShards;
@@ -221,6 +190,61 @@ const crystalLance: MoveDef = {
 };
 
 // ---------------------------------------------------------------------------
+// Skill combinations
+// ---------------------------------------------------------------------------
+/** Crystal Lance -> Mirror Shards: burst the armor with no Integrity minimum, harder. */
+const shatterLance = variant(mirrorShards, {
+  id: 'shatterLance',
+  name: X.shatterLance.name,
+  desc: X.shatterLance.desc,
+  power: 1.2,
+  startup: X.shatterLance.startup,
+  onStart: (_f, m) => {
+    m.data.spent = Math.max(m.data.spent as number, X.shatterLance.minSpent);
+  },
+});
+
+/** Prism Aegis -> Geode Cannonball: an armored comet with a wider crater. */
+const prismComet = slam('prismComet', X.prismComet, crystal(), {
+  anim: 'slam',
+  leapHeight: 4.6,
+  armor: true,
+  ai: { min: 2, max: X.prismComet.range, kind: 'melee', weight: 1.3 },
+  trail: (f) => {
+    crystalBurst(f.match.vfx, f.chest(), 0.15);
+    f.match.vfx.shieldHit(f.chest(), new THREE.Vector3(0, -1, 0), CYAN, 0.4);
+  },
+  onImpact: (f, at) => {
+    shardRing(f, at, X.prismComet.radius);
+    f.match.vfx.blastSphere(at.clone().setY(at.y + 0.6), ICE, X.prismComet.radius * 0.7, 0.3);
+  },
+});
+
+/** Geode Cannonball -> Crystal Lance: vault on the lance and spear the target from above. */
+const vaultingLance = acrobat('vaultingLance', X.vaultingLance, crystal('crystallized', 1.1), {
+  anim: 'divePunch',
+  leap: [4, 12],
+  dive: [24, 0],
+  home: true,
+  single: true,
+  landStop: true,
+  armor: true,
+  ai: { min: 0, max: 12, kind: 'melee', weight: 1.3 },
+  trail: (f) => {
+    const fwd = f.forward(_v);
+    for (let i = 1; i <= 3; i++) f.match.vfx.burst(f.rig.worldPos('handR', new THREE.Vector3()).addScaledVector(fwd, i * 0.5), { count: 1, color: 0xffffff, color2: CYAN, speed: [0.1, 0.4], life: [0.12, 0.2], size: [0.14, 0.2], shape: 'tetra' });
+  },
+  onHit: (f, t) => crystalBurst(f.match.vfx, t.chest(), 1),
+  onLand: (f) => shardRing(f, f.pos.clone().setY(f.groundY), 2),
+});
+
+const COMBOS = linkCombos('magnus', [
+  [crystalLance, mirrorShards, shatterLance],
+  [prismAegis, geodeCannonball, prismComet],
+  [geodeCannonball, crystalLance, vaultingLance],
+]);
+
+// ---------------------------------------------------------------------------
 // Titanform: twice the size, unstoppable, and every punch quakes the floor.
 const U = C.ultimate;
 const titanform: MoveDef = {
@@ -273,7 +297,8 @@ export const MAGNUS: CharacterDef = {
   numbers: C,
   buildRig: buildMagnusRig,
   m1: makeM1Moves(C, 'crystal'),
-  skills: [prismAegis, quartzCatapult, mirrorShards, crystalLance],
+  skills: [prismAegis, geodeCannonball, mirrorShards, crystalLance],
+  combos: COMBOS,
   ultimate: titanform,
   resource: INTEGRITY,
   awakening: { name: C.awakening.name, desc: C.awakening.desc },

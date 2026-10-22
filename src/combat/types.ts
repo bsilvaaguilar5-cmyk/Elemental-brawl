@@ -131,4 +131,10 @@ export interface MoveDef {
   onCancel?(f: Fighter, m: ActiveMove): void;
   /** Called when this move (a counter) successfully catches an attack. */
   onCounter?(f: Fighter, attacker: Fighter, spec: HitSpec): void;
+  /** Called after any hit of this move lands (variants add effects on top of a base move). */
+  onHitTarget?(f: Fighter, target: Fighter, spec: HitSpec): void;
+  /** Damage multiplier for every hit while this move runs (variants of a base move). */
+  power?: number;
+  /** Set on combo moves: the two skills that chain into it. */
+  combo?: { from: string; to: string };
 }

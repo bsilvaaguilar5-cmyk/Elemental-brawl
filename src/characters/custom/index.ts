@@ -1,10 +1,10 @@
 import { CHARACTERS, GLOBAL as G, type CharacterNumbers } from '../../config/characters';
-import { makeM1Moves, makeSlideKick } from '../../combat/common';
+import { makeDiveKick, makeM1Moves, makeSlideKick } from '../../combat/common';
 import { makeHeavy, makeThrow } from '../../combat/melee';
 import { emitFrom } from '../shared';
 import { ELEMENT_COLORS } from '../../render/vfx';
 import { buildCustomRig } from './model';
-import { EDGE, crying, forgeAbsorb, forgeSkill, forgeUlt } from './forge';
+import { EDGE, crying, forgeAbsorb, forgeCombos, forgeSkill, forgeUlt } from './forge';
 import type { CharacterDef } from '../types';
 import type { BaseCharId, CustomCharId } from '../../combat/types';
 import type { AnimName } from '../../render/anims';
@@ -82,6 +82,10 @@ export function buildCustomDef(d: CustomFighterData, id: CustomCharId, rev: numb
   const edge = EDGE[d.element];
   const momentum = (f: Fighter) => (((f.kit.momUntil as number) ?? 0) > f.match.time ? ((f.kit.mom as number) ?? 0) : 0);
 
+  // Every combo whose two skills this fighter carries: the donors' and the Forge's.
+  const ids = new Set(skills.map((sk) => sk.id));
+  const pool = [...new Set(donors.filter((dn): dn is CharacterDef => !!dn))].flatMap((dn) => dn.combos ?? []).concat(forgeCombos(d.element));
+  const combos = pool.filter((c) => ids.has(c.from) && ids.has(c.to));
   const def: CharacterDef = {
     id,
     name: d.name,
@@ -102,7 +106,9 @@ export function buildCustomDef(d: CustomFighterData, id: CustomCharId, rev: numb
     m1: makeM1Moves(numbers, d.element),
     skills,
     ultimate,
+    combos,
     slideKick: makeSlideKick(d.element),
+    diveKick: makeDiveKick(d.element),
     heavy: makeHeavy(d.element),
     grab: makeThrow(d.element),
     awakening: { name: 'Ascension', desc: numbers.awakening.desc, speedMult: 1.15 },

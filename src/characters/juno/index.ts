@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { CHARACTERS } from '../../config/characters';
 import { makeM1Moves } from '../../combat/common';
 import { meleeSweep, spec } from '../../combat/actions';
-import { flurry, type Flavor } from '../../combat/melee';
+import { acrobat, flurry, variant, type Flavor } from '../../combat/melee';
+import { linkCombos } from '../shared';
 import { ARENA_RADIUS } from '../../world/arena';
 import { rand, randomUnit, TAU, yawOf } from '../../core/math';
 import { buildJunoRig } from './model';
@@ -14,6 +15,7 @@ import type { JointName } from '../../render/rig';
 
 const C = CHARACTERS.juno;
 const S = C.skills;
+const X = C.combos;
 const _v = new THREE.Vector3();
 const YELLOW = 0xfff27a;
 
@@ -167,45 +169,28 @@ function blinkTo(f: Fighter, end: THREE.Vector3): void {
   zapBurst(mt.vfx, from, 0.6);
 }
 
-/** Setup mark: the next hit on an Overloaded target stuns for over a second. */
-const OP = S.overloadPalm;
-const overloadPalm: MoveDef = {
-  id: 'overloadPalm',
-  name: OP.name,
-  type: 'STRIKE',
-  desc: OP.desc,
-  anim: 'palm',
-  startup: OP.startup,
-  active: OP.active,
-  endlag: OP.endlag,
-  cooldown: OP.cooldown,
-  damage: OP.damage,
-  canAir: true,
-  track: true,
-  moveMult: 0.1,
-  ai: { min: 0, max: 2.6, kind: 'melee', weight: 1.1 },
-  onStart(f, m) {
-    m.lunge = f.forward(new THREE.Vector3()).multiplyScalar(5);
-    m.keepVy = true;
-    f.match.audio.play('charge', { pos: f.pos, element: 'lightning', vol: 0.5 });
+/** Two stacks of Shocked = Overload (consumed by the next hit, which stuns for over a second). */
+function overload(f: Fighter, t: Fighter, time: number): void {
+  t.removeStatus('shocked');
+  t.addStatus('shocked', time, f, 2);
+  zapBurst(f.match.vfx, t.chest(), 1.2);
+  f.match.vfx.shockwave(t.chest(), YELLOW, 2.2, 0.25, { normal: f.forward(new THREE.Vector3()) });
+  f.match.hud.popup('OVERLOADED', t.pos, YELLOW, 'small');
+}
+
+/** Setup flip: a scissor kick that Overloads the target. */
+const SC = S.stormScissors;
+const stormScissors = acrobat('stormScissors', SC, volt(), {
+  anim: 'scissorKick',
+  leap: [5, 4],
+  single: true,
+  ai: { min: 0, max: 2.8, kind: 'melee', weight: 1.1 },
+  trail: (f) => {
+    limbSparks(f, 'footR');
+    limbSparks(f, 'footL');
   },
-  onActive(f, m) {
-    limbSparks(f, 'handR');
-    if (m.connected) return;
-    const hits = meleeSweep(f, m, { range: OP.range, arc: 90, height: 2.2, max: 1, spec: spec(f, { name: OP.name, type: 'STRIKE', damage: OP.damage * (f.awakened ? 1.25 : 1), knockback: OP.knockback, lift: 2, hitstun: 0.4 }) });
-    for (const h of hits) {
-      // Two stacks of Shocked = Overload (consumed by the next hit).
-      h.removeStatus('shocked');
-      h.addStatus('shocked', OP.overloadTime, f, 2);
-      zapBurst(f.match.vfx, h.chest(), 1.2);
-      f.match.vfx.shockwave(h.chest(), YELLOW, 2.2, 0.25, { normal: f.forward(new THREE.Vector3()) });
-      f.match.hud.popup('OVERLOADED', h.pos, YELLOW, 'small');
-    }
-  },
-  onEndlagStart(_f, m) {
-    m.lunge = null;
-  },
-};
+  onHit: (f, t) => overload(f, t, SC.overloadTime),
+});
 
 /** Long launcher: a flying knee that covers 6 m before it connects. */
 const TK = S.thunderKnee;
@@ -262,7 +247,7 @@ const thunderKnee: MoveDef = {
 /** Resource dump: Static pips speed the flurry up and power the finisher. */
 const VF = S.voltFlurry;
 const baseFlurry = flurry('voltFlurry', VF, volt(), {
-  anims: ['kick', 'knee'],
+  anims: ['raveL', 'raveR'],
   finisherAnim: 'axeKick',
   trail: (f) => {
     limbSparks(f, 'footR');
@@ -299,6 +284,55 @@ const voltFlurry: MoveDef = {
     if (pips > 0 && m.data.next !== before) m.data.next = (m.data.next as number) - VF.hitInterval * 0.18 * pips;
   },
 };
+
+// ---------------------------------------------------------------------------
+// Skill combinations
+// ---------------------------------------------------------------------------
+/** Thunder Knee -> Volt Flurry: an aerial kick storm that spikes the target down. */
+const skyfallRave = acrobat('skyfallRave', X.skyfallRave, volt(4), {
+  anim: 'raveL',
+  anims: ['raveL', 'raveR'],
+  dive: [3, 0],
+  every: 0.06,
+  spike: true,
+  ai: { min: 0, max: 3, kind: 'melee', weight: 1.3 },
+  trail: (f) => {
+    limbSparks(f, 'footR');
+    limbSparks(f, 'footL');
+  },
+  onHit: (f, t) => {
+    const g = t.pos.clone().setY(Math.max(0, t.groundY));
+    f.match.vfx.bolt(t.chest().setY(t.pos.y + 8), g, YELLOW, { width: 0.3, segments: 10, branches: 2, life: 0.25 });
+    f.match.audio.play('thunder', { pos: t.pos, vol: 0.7 });
+  },
+});
+
+/** Arc Dash -> Thunder Knee: a homing knee off the last target. */
+const reboundKnee = acrobat('reboundKnee', X.reboundKnee, volt(4), {
+  anim: 'risingKnee',
+  dive: [30, 0],
+  home: true,
+  single: true,
+  selfLift: 12,
+  ai: { min: 0, max: 10, kind: 'melee', weight: 1.3 },
+  trail: (f) => limbSparks(f, 'kneeR'),
+  onHit: (f, t) => overload(f, t, X.reboundKnee.overloadTime),
+});
+
+/** Storm Scissors -> Arc Dash: every hop Overloads. */
+const chainOverload = variant(arcDash, {
+  id: 'chainOverload',
+  name: X.chainOverload.name,
+  desc: X.chainOverload.desc,
+  anim: 'corkscrew',
+  onHitTarget: (f, t) => overload(f, t, X.chainOverload.overloadTime),
+});
+
+const COMBOS = linkCombos('juno', [
+  [thunderKnee, voltFlurry, skyfallRave],
+  [arcDash, thunderKnee, reboundKnee],
+  [stormScissors, arcDash, chainOverload],
+]);
 
 // ---------------------------------------------------------------------------
 // Thunderhead: a storm over the whole arena strikes every enemy three times.
@@ -380,7 +414,8 @@ export const JUNO: CharacterDef = {
   numbers: C,
   buildRig: buildJunoRig,
   m1: makeM1Moves(C, 'lightning'),
-  skills: [arcDash, overloadPalm, thunderKnee, voltFlurry],
+  skills: [arcDash, stormScissors, thunderKnee, voltFlurry],
+  combos: COMBOS,
   ultimate: thunderhead,
   resource: STATIC,
   awakening: {

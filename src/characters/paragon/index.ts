@@ -4,7 +4,8 @@ import { makeM1Moves } from '../../combat/common';
 import { meleeSweep, radialHit, spec, targetPoint, lineHit } from '../../combat/actions';
 import { beam } from '../../combat/fxmesh';
 import { distPointSegment, rand, randomUnit, TAU, turnToward, yawOf } from '../../core/math';
-import { emitFrom } from '../shared';
+import { emitFrom, linkCombos } from '../shared';
+import { acrobat, type Flavor } from '../../combat/melee';
 import { buildParagonRig } from './model';
 import type { CharacterDef, ResourceDef } from '../types';
 import type { Fighter } from '../../combat/fighter';
@@ -12,6 +13,7 @@ import type { ActiveMove, HitSpec, MoveDef } from '../../combat/types';
 
 const C = CHARACTERS.paragon;
 const S = C.skills;
+const X = C.combos;
 const GOLD = 0xffc640;
 const WHITE = 0xfff4c8;
 const _v = new THREE.Vector3();
@@ -53,7 +55,7 @@ const rocketPunch: MoveDef = {
   name: S.rocketPunch.name,
   type: 'RUSH',
   desc: S.rocketPunch.desc,
-  anim: 'dashPunch',
+  anim: 'corkscrew',
   startup: S.rocketPunch.startup,
   active: S.rocketPunch.active,
   endlag: S.rocketPunch.endlag,
@@ -313,6 +315,110 @@ const planetBreaker: MoveDef = {
   },
 };
 
+// ---------------------------------------------------------------------------
+// Skill combinations
+// ---------------------------------------------------------------------------
+const force: Flavor = { element: 'force', fx: (f, at, power) => f.match.vfx.burst(at, { count: Math.round(8 + power * 10), color: 0xffffff, color2: GOLD, speed: [4, 10 + power * 6], life: [0.12, 0.3], size: [0.06, 0.12], shape: 'spark', stretch: 3 }) };
+
+/** Rocket Punch -> Piston Barrage: blur after the target and pound them in mid-air. */
+const mbBase = acrobat('meteorBarrage', X.meteorBarrage, force, {
+  anim: 'jabL',
+  anims: ['jabL', 'jabR'],
+  dive: [0, 0],
+  every: 0.055,
+  spike: true,
+  ai: { min: 0, max: 18, kind: 'melee', weight: 1.4 },
+  trail: (f) => {
+    for (const j of ['handL', 'handR'] as const) f.match.vfx.burst(f.rig.worldPos(j, _v), { count: 1, color: 0xffffff, color2: GOLD, speed: [0.5, 2], life: [0.1, 0.2], size: [0.06, 0.1], shape: 'spark' });
+  },
+  onHit: (f, t) => megaImpact(f, t, new THREE.Vector3(0, -1, 0), 1.2),
+});
+const meteorBarrage: MoveDef = {
+  ...mbBase,
+  onActiveStart(f, m) {
+    mbBase.onActiveStart!(f, m);
+    const t = m.data.target as Fighter | null;
+    if (!t || !t.alive || t.pos.distanceTo(f.pos) > X.meteorBarrage.reach) return;
+    // Super speed: arrive right in front of them.
+    const from = f.pos.clone();
+    const d = _v.subVectors(t.pos, f.pos);
+    d.y = 0;
+    if (d.lengthSq() < 1e-4) d.set(0, 0, 1);
+    d.normalize();
+    f.teleport(t.pos.clone().addScaledVector(d, -1.4).setY(Math.max(t.pos.y, t.groundY + 1)));
+    f.facing = yawOf(d.x, d.z);
+    f.match.vfx.shockwave(from, WHITE, 2.4, 0.3, { normal: d.clone(), r0: 0.4 });
+    f.match.vfx.shockwave(f.chest(), GOLD, 2, 0.25, { normal: d.clone(), r0: 0.3 });
+    f.match.audio.play('sonicBoom', { pos: f.pos });
+  },
+};
+
+/** Planet Breaker -> Rocket Punch: a homing rocket uppercut out of the crater. */
+const reboundRocket = acrobat('reboundRocket', X.reboundRocket, force, {
+  anim: 'corkscrew',
+  dive: [44, 0],
+  home: true,
+  single: true,
+  selfLift: 16,
+  ai: { min: 0, max: 16, kind: 'melee', weight: 1.4 },
+  trail: (f, m) => {
+    const dir = (m.data.dir as THREE.Vector3 | undefined) ?? f.forward(_v);
+    f.match.vfx.burst(f.chest(), { count: 3, color: 0xffffff, color2: GOLD, speed: [1, 3], dir: dir.clone().negate(), spread: 0.3, life: [0.15, 0.3], size: [0.08, 0.14], shape: 'spark', stretch: 3 });
+  },
+  onHit: (f, t) => megaImpact(f, t, new THREE.Vector3(0, 1, 0), 1.4),
+});
+
+/** Piston Barrage -> Searing Gaze: one concentrated blast of heat vision at point-blank range. */
+const PG = X.pointBlankGaze;
+const pgBase = acrobat('pointBlankGaze', PG, { element: 'fire', status: 'burn', statusTime: PG.burnTime, fx: force.fx }, {
+  anim: 'castForward',
+  arc: 30,
+  single: true,
+  ai: { min: 0, max: PG.range, kind: 'ranged', weight: 1.3 },
+  onHit: (f, t) => {
+    t.addStatus('burn', PG.burnTime, f, 3);
+    megaImpact(f, t, f.forward(new THREE.Vector3()), 1.1);
+  },
+});
+const pointBlankGaze: MoveDef = {
+  ...pgBase,
+  onActiveStart(f, m) {
+    pgBase.onActiveStart!(f, m);
+    m.lunge = null;
+    // Two white-hot beams from the eyes for a moment.
+    const mt = f.match;
+    const head = f.rig.worldPos('neck', new THREE.Vector3());
+    head.y += 0.38;
+    const tip = head.clone().addScaledVector(f.forward(_v), PG.range);
+    const beams = [beam(0xffe890, 0.16), beam(0xffffff, 0.07), beam(0xff9a40, 0.5)];
+    for (const b of beams) {
+      b.position.copy(head);
+      b.lookAt(tip);
+      b.scale.z = PG.range;
+      mt.scene.add(b);
+    }
+    let t = 0;
+    mt.addEffect({
+      update(dt) {
+        t += dt;
+        for (const b of beams) (b.material as THREE.MeshBasicMaterial).opacity = Math.max(0, 0.9 * (1 - t / 0.3));
+        return t < 0.3;
+      },
+      dispose() {
+        for (const b of beams) mt.scene.remove(b);
+      },
+    });
+    mt.vfx.flash(head, 0xfff0a0, 2.4, 0.15);
+    mt.audio.play('zap', { pos: f.pos, vol: 0.9, pitch: 0.5 });
+  },
+};
+
+const COMBOS = linkCombos('paragon', [
+  [rocketPunch, pistonBarrage, meteorBarrage],
+  [planetBreaker, rocketPunch, reboundRocket],
+  [pistonBarrage, searingGaze, pointBlankGaze],
+]);
+
 const U = C.ultimate;
 const worldbreaker: MoveDef = {
   id: 'worldbreaker',
@@ -441,6 +547,7 @@ export const PARAGON: CharacterDef = {
   buildRig: buildParagonRig,
   m1: makeM1Moves(C, 'force'),
   skills: [rocketPunch, searingGaze, pistonBarrage, planetBreaker],
+  combos: COMBOS,
   ultimate: worldbreaker,
   resource: SOLAR,
   awakening: {

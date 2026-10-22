@@ -59,6 +59,19 @@ export interface ResourceDef {
   reset?(f: Fighter): void;
 }
 
+/**
+ * Skill combination: using skill `from` and then skill `to` (during the first
+ * one's recovery, or within a short window after it) unleashes `move`, a
+ * special variant that takes the second skill's slot and cooldown.
+ */
+export interface ComboDef {
+  from: string;
+  to: string;
+  move: MoveDef;
+  /** Fighter (or the Forge) the combo belongs to; custom fighters inherit it with both moves. */
+  owner: BaseCharId | 'forge';
+}
+
 export interface CharacterDef {
   id: CharId;
   name: string;
@@ -80,6 +93,10 @@ export interface CharacterDef {
   grab?: MoveDef;
   /** Attack out of a slide (built for everyone in characters/shared). */
   slideKick?: MoveDef;
+  /** Attack out of an air dash: a diving kick (built for everyone in the registry). */
+  diveKick?: MoveDef;
+  /** Skill combinations (special variants unlocked by chaining two skills). */
+  combos?: ComboDef[];
   awakening: AwakeningDef;
   /** Unique resource meter. */
   resource?: ResourceDef;

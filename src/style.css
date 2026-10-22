@@ -1151,6 +1151,28 @@ input[type='range'] {
     transform: scale(1.06);
   }
 }
+/* A ready skill combination: the slot shows the variant with a gold pulse. */
+.slot.combo {
+  border-color: #ffd24a;
+  animation: slotCombo 0.35s ease-in-out infinite alternate;
+}
+.slot.combo .sname {
+  color: #ffd24a;
+  max-width: 96px;
+}
+@keyframes slotCombo {
+  from {
+    box-shadow:
+      0 0 8px #ffd24a,
+      0 4px 0 var(--ink);
+  }
+  to {
+    box-shadow:
+      0 0 24px #ffd24a,
+      0 4px 0 var(--ink);
+    transform: translateY(-4px) scale(1.08);
+  }
+}
 
 /* Feed & board */
 .hud-feed {
@@ -3299,4 +3321,248 @@ input[type='range'].nav-focus {
 }
 .cc-op.cc-mine {
   background: #3a8aff;
+}
+
+/* Combo List: fighters on the left, the model in the middle, combos on the right. */
+.combo-layout {
+  display: grid;
+  grid-template-columns: 210px minmax(240px, 1fr) minmax(420px, 560px);
+  grid-template-rows: minmax(0, 1fr);
+  gap: 18px;
+  width: 100%;
+  max-width: 1400px;
+  flex: 1;
+  min-height: 0;
+}
+.combo-fighters {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  overflow-y: auto;
+  min-height: 0;
+  padding: 6px;
+}
+.combo-card {
+  display: grid;
+  grid-template-columns: 40px 1fr;
+  grid-template-rows: auto auto;
+  column-gap: 8px;
+  align-items: center;
+  cursor: pointer;
+  pointer-events: auto;
+  padding: 5px 8px;
+  background: var(--panel2);
+  border: 3px solid var(--ink);
+  border-radius: 10px;
+  box-shadow: 0 4px 0 var(--ink);
+  transition: transform 0.1s;
+}
+.combo-card img {
+  grid-row: span 2;
+  width: 40px;
+  height: 40px;
+  object-fit: contain;
+}
+.combo-card b {
+  font-family: var(--font-heavy);
+  font-weight: 900;
+  font-size: 15px;
+  letter-spacing: 0.05em;
+  -webkit-text-stroke: 1px var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.combo-card span {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  opacity: 0.8;
+}
+.combo-card:hover {
+  transform: translateX(3px);
+}
+.combo-card.on {
+  background: var(--c);
+  transform: translateX(5px) scale(1.02);
+}
+.combo-mid {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.combo-body {
+  background: var(--panel);
+  border: 3px solid var(--ink);
+  border-radius: 14px;
+  padding: 12px 14px;
+  overflow-y: auto;
+  min-height: 0;
+  pointer-events: auto;
+  font-size: 14px;
+}
+.combo-howto {
+  font-size: 13px;
+  line-height: 1.35;
+  opacity: 0.92;
+  margin-bottom: 6px;
+}
+.combo-howto b {
+  color: #ffd24a;
+}
+.combo-section {
+  font-family: var(--font-heavy);
+  font-weight: 900;
+  font-style: italic;
+  letter-spacing: 0.1em;
+  color: var(--gold);
+  margin: 12px 0 4px;
+}
+.combo-row {
+  cursor: pointer;
+  padding: 8px 6px;
+  border-top: 2px solid rgba(255, 255, 255, 0.08);
+  border-radius: 8px;
+}
+.combo-row:hover,
+.combo-row.nav-focus {
+  background: rgba(255, 210, 74, 0.1);
+}
+.cr-seq {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+.cr-skill {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 1;
+}
+.cr-skill img {
+  width: 32px;
+  height: 32px;
+  flex: none;
+}
+.cr-skill span {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  font-size: 13px;
+}
+.cr-skill b {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cr-then {
+  font-style: normal;
+  font-weight: 900;
+  color: #ffd24a;
+  font-size: 18px;
+}
+.cr-result {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+}
+.cr-result img {
+  width: 52px;
+  height: 52px;
+  flex: none;
+}
+.cr-name {
+  font-family: var(--font-heavy);
+  font-weight: 900;
+  font-size: 17px;
+  letter-spacing: 0.04em;
+  color: #ffd24a;
+  -webkit-text-stroke: 0.5px var(--ink);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.cr-desc {
+  font-size: 13px;
+  opacity: 0.88;
+  line-height: 1.3;
+  margin-top: 2px;
+}
+.combo-empty {
+  font-size: 13px;
+  opacity: 0.8;
+  padding: 8px 0;
+}
+.tech-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.tech-row {
+  display: grid;
+  grid-template-columns: 150px 1fr;
+  gap: 10px;
+  align-items: start;
+  padding: 6px 0;
+  border-top: 2px solid rgba(255, 255, 255, 0.08);
+}
+.tech-row .tk {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  align-items: center;
+  font-size: 12px;
+  font-weight: 800;
+}
+.tech-row b {
+  display: block;
+  font-size: 15px;
+}
+.tech-row span {
+  font-size: 13px;
+  opacity: 0.88;
+  line-height: 1.3;
+}
+@media (max-width: 1100px) {
+  .combo-layout {
+    grid-template-columns: 180px 1fr;
+  }
+  .combo-mid {
+    display: none;
+  }
+}
+/* Creator: combos the current loadout unlocks. */
+.cr-combos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.cr-combo {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 4px 10px 4px 4px;
+  border: 2px solid #ffd24a;
+  border-radius: 10px;
+  background: rgba(255, 210, 74, 0.08);
+}
+.cr-combo img {
+  width: 40px;
+  height: 40px;
+}
+.cr-combo b {
+  display: block;
+  color: #ffd24a;
+  font-size: 14px;
+}
+.cr-combo span {
+  font-size: 12px;
+  opacity: 0.85;
 }

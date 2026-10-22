@@ -2,9 +2,10 @@ import * as THREE from 'three';
 import { CHARACTERS } from '../../config/characters';
 import { makeM1Moves } from '../../combat/common';
 import { radialHit, spec } from '../../combat/actions';
-import { grab, animSeg, type Flavor } from '../../combat/melee';
+import { acrobat, grab, slam, animSeg, type Flavor } from '../../combat/melee';
 import { boulder } from '../../combat/fxmesh';
-import { TAU, rand } from '../../core/math';
+import { TAU, rand, dampAngle } from '../../core/math';
+import { linkCombos } from '../shared';
 import { buildGorranRig } from './model';
 import type { CharacterDef, ResourceDef } from '../types';
 import type { Fighter } from '../../combat/fighter';
@@ -13,6 +14,7 @@ import type { VFX } from '../../render/vfx';
 
 const C = CHARACTERS.gorran;
 const S = C.skills;
+const X = C.combos;
 const _v = new THREE.Vector3();
 
 function rockBurst(vfx: VFX, p: THREE.Vector3, scale = 1): void {
@@ -139,59 +141,17 @@ const landslideCharge: MoveDef = {
   },
 };
 
-/** Ground control: a shockwave rolling along the floor that misses airborne targets. */
-const Q = S.quakeWave;
-const quakeWave: MoveDef = {
-  id: 'quakeWave',
-  name: Q.name,
-  type: 'SLAM',
-  desc: Q.desc,
-  anim: 'stomp',
-  startup: Q.startup,
-  active: Q.active,
-  endlag: Q.endlag,
-  cooldown: Q.cooldown,
-  damage: Q.damage,
-  canAir: false,
-  track: true,
-  moveMult: 0,
-  ai: { min: 2, max: Q.speed * Q.life, kind: 'ranged', weight: 1.1, needsGround: true },
-  onStart(f) {
-    f.match.audio.play('jump', { pos: f.pos, pitch: 0.6 });
+/** Armored backflip body splash: cracks the floor in a ring around the landing. */
+const MP = S.moonsaultPress;
+const moonsaultPress = slam('moonsaultPress', MP, earth(MP.crackTime), {
+  anim: 'moonsault',
+  leapHeight: 3.6,
+  armor: true,
+  onImpact: (f, at) => {
+    groundCracks(f.match.vfx, at, MP.radius);
+    rockBurst(f.match.vfx, at.clone().setY(at.y + 0.3), 1.2);
   },
-  onActiveStart(f) {
-    const mt = f.match;
-    const fwd = f.forward(new THREE.Vector3());
-    const g = f.pos.clone().setY(f.groundY + 0.06);
-    mt.vfx.shockwave(g, 0xc8b090, 3, 0.3);
-    mt.audio.play('stomp', { pos: g, vol: 1.2 });
-    mt.camRig.addTrauma(f.isPlayer ? 0.25 : 0.08);
-    let tick = 0;
-    mt.projectiles.spawn({
-      owner: f,
-      element: 'earth',
-      pos: g.clone().addScaledVector(fwd, 1.2).setY(Math.max(0, f.groundY) + 0.5),
-      vel: fwd.multiplyScalar(Q.speed * (f.awakened ? 1.2 : 1)),
-      radius: Q.radius * (f.awakened ? 1.3 : 1),
-      life: Q.life,
-      pierce: true,
-      reflectable: false,
-      filter: (_p, t) => t.grounded || t.hovering === false && t.pos.y - t.groundY < 1.4,
-      spec: (p) => spec(f, { name: Q.name, type: 'SLAM', damage: Q.damage * (f.awakened ? 1.25 : 1), knockback: 4, lift: Q.lift, ragdoll: true, heavy: true, status: 'cracked', statusTime: Q.crackTime, dir: p.vel.clone().normalize() }),
-      onUpdate: (p, dt) => {
-        const at = p.pos.clone().setY(Math.max(0, f.groundY) + 0.05);
-        mt.vfx.burst(at, { count: 3, color: 0x8a8074, color2: 0x6a6058, speed: [1, 3], up: 7, gravity: 26, life: [0.3, 0.6], size: [0.14, 0.3], shape: 'tetra', additive: false, radius: p.radius * 0.6 });
-        tick -= dt;
-        if (tick <= 0) {
-          tick = 0.08;
-          mt.vfx.shockwave(at, 0xd8c8a8, p.radius * 1.8, 0.25, { opacity: 0.6 });
-          mt.props.breakInRadius(at.clone().setY(0.8), p.radius, 8);
-        }
-      },
-      onHit: (_p, t) => rockBurst(mt.vfx, t.pos.clone().setY(t.pos.y - 0.6), 0.6),
-    });
-  },
-};
+});
 
 /** Armor-crushing suplex: works through super armor and keeps it broken. */
 const rockBottom = grab('rockBottom', S.rockBottom, earth(S.rockBottom.crackTime), {
@@ -350,6 +310,66 @@ function removeRock(f: Fighter, data: Record<string, unknown>): void {
 }
 
 // ---------------------------------------------------------------------------
+// Skill combinations
+// ---------------------------------------------------------------------------
+/** Rock Bottom -> Moonsault Press: a springboard splash onto the planted enemy. */
+const summitSplash = slam('summitSplash', X.summitSplash, earth(X.summitSplash.crackTime), {
+  anim: 'cannonball',
+  leapHeight: 2.6,
+  armor: true,
+  ai: { min: 0, max: 8, kind: 'melee', weight: 1.3 },
+  onImpact: (f, at) => {
+    groundCracks(f.match.vfx, at, X.summitSplash.radius);
+    rockBurst(f.match.vfx, at.clone().setY(at.y + 0.3), 1);
+  },
+});
+
+/** Bedrock -> Landslide Charge: a steerable armored boulder roll. */
+const rollBase = acrobat('boulderRoll', X.boulderRoll, earth(), {
+  anim: 'cannonball',
+  every: 0.12,
+  radial: true,
+  armor: true,
+  canAir: false,
+  ai: { min: 0, max: 9, kind: 'melee', weight: 1.2, needsGround: true },
+  trail: (f) => {
+    if (Math.random() < 0.5) rockBurst(f.match.vfx, f.pos.clone().setY(f.groundY + 0.1), 0.25);
+  },
+});
+const boulderRoll: MoveDef = {
+  ...rollBase,
+  onActive(f, m, dt) {
+    // Roll along the aim at charge speed.
+    f.facing = dampAngle(f.facing, f.intent.aimYaw, 3, dt);
+    m.lunge = f.forward(new THREE.Vector3()).multiplyScalar(f.awakened ? 15 : 13);
+    m.keepVy = true;
+    m.data.bulldoze = true;
+    rollBase.onActive!(f, m, dt);
+  },
+};
+
+/** Moonsault Press -> Rock Bottom: catch a tumbling enemy and piledrive them. */
+const mountainDriver = grab('mountainDriver', X.mountainDriver, earth(X.mountainDriver.crackTime), {
+  finish: 'slam',
+  hold: 0.28,
+  finishAnim: 'slamDown',
+  catchDowned: 3.5,
+  ai: { min: 0, max: 3.4, kind: 'melee', weight: 1.4 },
+  onFinish: (f, e) => {
+    groundCracks(f.match.vfx, e.pos.clone().setY(Math.max(0, e.groundY)), 3.4);
+    e.armorTimer = 0;
+    e.armorBreak = Math.max(e.armorBreak, X.mountainDriver.armorBreak);
+    f.match.camRig.addTrauma(f.isPlayer ? 0.45 : 0.15);
+  },
+});
+
+const COMBOS = linkCombos('gorran', [
+  [rockBottom, moonsaultPress, summitSplash],
+  [bedrock, landslideCharge, boulderRoll],
+  [moonsaultPress, rockBottom, mountainDriver],
+]);
+
+// ---------------------------------------------------------------------------
 export const GORRAN: CharacterDef = {
   id: 'gorran',
   name: 'Gorran Flint',
@@ -362,7 +382,8 @@ export const GORRAN: CharacterDef = {
   numbers: C,
   buildRig: buildGorranRig,
   m1: makeM1Moves(C, 'earth'),
-  skills: [landslideCharge, quakeWave, rockBottom, bedrock],
+  skills: [landslideCharge, moonsaultPress, rockBottom, bedrock],
+  combos: COMBOS,
   ultimate: avalanche,
   resource: GRIT,
   absorbHit(f, _att, _s, dmg) {

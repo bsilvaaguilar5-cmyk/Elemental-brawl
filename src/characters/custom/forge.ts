@@ -5,7 +5,7 @@
 // ============================================================================
 import * as THREE from 'three';
 import { lineHit, meleeSweep, radialHit, spec, targetPoint } from '../../combat/actions';
-import { animSeg, counter, counterHit, flurry, grab, launcher, slam, type Flavor } from '../../combat/melee';
+import { acrobat, animSeg, counter, counterHit, flurry, grab, launcher, slam, variant, type Flavor } from '../../combat/melee';
 import { ELEMENT_COLORS, GLOW, impactFx } from '../../render/vfx';
 import { clamp, yawOf } from '../../core/math';
 import type { Fighter } from '../../combat/fighter';
@@ -13,6 +13,8 @@ import type { AttackType, ElementId, MoveDef, StatusId } from '../../combat/type
 import type { Sfx } from '../../core/audio';
 import type { MoveNumbers } from '../../config/characters';
 import type { ForgeSkillId, ForgeUltId } from './data';
+import type { ComboDef } from '../types';
+import { linkCombos } from '../shared';
 
 /** The status each element inflicts (Forge hits, Elemental Edge). */
 export const EDGE: Record<ElementId, { status: StatusId; time: number }> = {
@@ -1178,3 +1180,53 @@ export function forgeAbsorb(f: Fighter, dmg: number): number | undefined {
 /** Battle Cry buff. */
 export const crying = (f: Fighter) => ((f.kit.cryUntil as number) ?? 0) > f.match.time;
 
+
+// ============================================================================
+// Forge combinations: pairs of Forge skills that chain into a special variant,
+// built in the fighter's element like the skills themselves.
+// ============================================================================
+const comboCache = new Map<ElementId, ComboDef[]>();
+
+export function forgeCombos(element: ElementId): ComboDef[] {
+  const hit = comboCache.get(element);
+  if (hit) return hit;
+  const E = el(element);
+  const sk = (id: ForgeSkillId) => forgeSkill(id, element);
+  const meteorSpiral = acrobat('fc_meteorSpiral', N('Meteor Spiral', 'SLAM', 'From the top of the spiral, drill-kick straight down onto a target and spike them into the floor.', { damage: 9, cooldown: 12, startup: 5, active: 20, endlag: 14, range: 2.3, reach: 16, knockback: 3, spikeSpeed: 24 }), E.fl, {
+    anim: 'drillKick',
+    dive: [28, 0],
+    home: true,
+    spike: true,
+    single: true,
+    landStop: true,
+    trail: (f) => f.match.vfx.burst(f.chest(), { count: 2, color: E.light, color2: E.main, speed: [0.5, 2], life: [0.15, 0.3], size: [0.08, 0.14], shape: 'spark', stretch: 2 }),
+    onLand: (f) => elemBurst(f, f.pos.clone().setY(f.groundY + 0.3), 1, E),
+  });
+  const hookRush = variant(sk('barrage'), { id: 'fc_hookRush', name: 'Hook Rush', desc: 'Reel the hooked enemy straight into a barrage that starts at once and hits 25% harder.', power: 1.25, startup: 3 });
+  const blindside = variant(sk('breaker'), { id: 'fc_blindside', name: 'Blindside Breaker', desc: 'Reappear behind them already wound up: a much faster Breaker Fist that hits 30% harder.', power: 1.3, startup: 9 });
+  const pillarRider = launcher('fc_pillarRider', N('Pillar Rider', 'LAUNCHER', 'Ride your own pillar upward in a spinning kick that launches everyone around you higher than the pillar did.', { damage: 8, cooldown: 11, startup: 4, active: 10, endlag: 18, radius: 3, knockback: 3, lift: 20, selfLift: 15 }), E.fl, {
+    anim: 'tornadoKick',
+    radial: true,
+    trail: (f) => f.match.vfx.burst(f.pos.clone().setY(f.pos.y - 0.6), { count: 2, color: E.light, color2: E.main, speed: [0.3, 1.2], up: 5, life: [0.2, 0.35], size: [0.14, 0.22], shape: 'spark' }),
+  });
+  const suplexComet = slam('fc_suplexComet', N('Suplex Comet', 'SLAM', 'Spring off the suplex and come down on the planted enemy as a comet of your element.', { damage: 8, cooldown: 12, startup: 13, active: 8, endlag: 16, range: 9, radius: 3, knockback: 7, lift: 11 }), E.fl, {
+    anim: 'axeFlip',
+    leapHeight: 3.2,
+    onImpact: (f, at) => elemBurst(f, at.clone().setY(at.y + 0.4), 1.2, E),
+  });
+  const phantomSurge = variant(sk('surge'), { id: 'fc_phantomSurge', name: 'Phantom Surge', desc: 'Burst out of the afterimage into a Surge Dash that is untouchable and hits 20% harder.', power: 1.2, invuln: true });
+  const implosionNova = variant(sk('nova'), { id: 'fc_implosionNova', name: 'Implosion Nova', desc: 'Detonate a Nova Pulse in the middle of the gathered crowd that hits 35% harder.', power: 1.35, startup: 6 });
+  const boltStep = variant(sk('flash'), { id: 'fc_boltStep', name: 'Bolt Step', desc: 'Ride your own bolt: a Flash Step that starts at once and backfists 20% harder.', power: 1.2, startup: 3 });
+  const list = linkCombos('forge', [
+    [sk('spiral'), sk('comet'), meteorSpiral],
+    [sk('chain'), sk('barrage'), hookRush],
+    [sk('flash'), sk('breaker'), blindside],
+    [sk('pillar'), sk('spiral'), pillarRider],
+    [sk('suplex'), sk('comet'), suplexComet],
+    [sk('afterimage'), sk('surge'), phantomSurge],
+    [sk('vortex'), sk('nova'), implosionNova],
+    [sk('bolt'), sk('flash'), boltStep],
+  ]);
+  comboCache.set(element, list);
+  return list;
+}

@@ -1,8 +1,8 @@
 # Elemental Brawl
 
 A fast, close-range 3D battlegrounds brawler with elemental powers. Fights are built on acrobatic combo
-strings, directional dashes, blocking, grabs, air juggles and big knockback finishers that slam rivals into the
-floor and the arena dome. Fourteen original fighters battle on a floating stone plaza above the clouds at sunset.
+strings, flips, dive kicks, wall kicks and pursuit dashes, blocking, grabs, air juggles, skill combinations that
+unleash special variants, and big knockback finishers that slam rivals into the floor and the arena dome. Fourteen original fighters battle on a floating stone plaza above the clouds at sunset.
 Every model, texture, icon and sound is generated in code; the project needs zero asset downloads.
 
 Built with **Vite + TypeScript + Three.js + Rapier**, wrapped as a native macOS app with **Electron**.
@@ -43,6 +43,11 @@ architectures, `@electron/universal` merges them (needs `lipo` or `llvm-lipo`), 
 | Q while comboed | ○ while comboed | **Evasive**: break out of a combo or grab (long cooldown) |
 | F (or right click) | L1 | Block (front only; heavies and grabs break through) |
 | 1 2 3 4 | L2 + □ △ ○ ✕ | Abilities 1-4 |
+| Ability, then ability | L2 + button, then another | **Skill combination**: the second slot glows gold and unleashes its special variant |
+| Q in the air, then left click | ○ in the air, then □ | **Dive Kick** |
+| Q right after a launch | ○ right after a launch | **Pursuit Dash** after the launched enemy |
+| Space during a landed ability | ✕ during a landed ability | **Jump Cancel**: backflip out of the recovery |
+| Space next to the dome in mid-air | ✕ next to the dome in mid-air | **Wall Kick** (twice per jump) |
 | G | R2 | Awaken when the meter is full; press again while awakened for the Ultimate |
 | Shift (or W + W) | L3 | Sprint |
 | Middle click / Tab | R3 | Lock-on |
@@ -87,20 +92,20 @@ mechanic; no two abilities work the same way. The full design sheet, with each a
 
 | Fighter | Element | Style | Resource | Abilities | Ultimate |
 | --- | --- | --- | --- | --- | --- |
-| Vesta Ashgrove, *The Kindler* | Fire | Rushdown | Heat → Overheat | Flare Jab, Rising Flame, Blaze Barrage, Flame Wheel | Supernova |
-| Nerissa Vale, *The Undertow* | Water | Control | Tide | Riptide, Tide Lash, Undertow Kick, Still Water | Tidal Crush |
-| Gorran Flint, *The Bulwark* | Earth | Tank | Grit | Landslide Charge, Quake Wave, Rock Bottom, Bedrock | Avalanche |
-| Juno Voss, *The Livewire* | Lightning | Speed | Static pips | Arc Dash, Overload Palm, Thunder Knee, Volt Flurry | Thunderhead |
+| Vesta Ashgrove, *The Kindler* | Fire | Rushdown | Heat → Overheat | Meteor Heel, Rising Flame, Blaze Barrage, Flame Wheel | Supernova |
+| Nerissa Vale, *The Undertow* | Water | Control | Tide | Riptide, Tide Lash, Breaker Handspring, Still Water | Tidal Crush |
+| Gorran Flint, *The Bulwark* | Earth | Tank | Grit | Landslide Charge, Moonsault Press, Rock Bottom, Bedrock | Avalanche |
+| Juno Voss, *The Livewire* | Lightning | Speed | Static pips | Arc Dash, Storm Scissors, Thunder Knee, Volt Flurry | Thunderhead |
 | Tamsin Reed, *The Crosswind* | Wind | Aerial | Gale | Tailwind, Updraft, Cyclone Kick, Downburst | Tempest Rush |
-| Halvard Rime, *The Stillpoint* | Frost | Defender | Glacier Armor | Shield Bash, Ice Pillar, Glacial Lock, Frozen Mirror | Blizzard Prison |
-| Vesper Kade, *The Eclipse* | Shadow | Trickster | Umbra | Shadow Swap, Night Rend, Shadow Grasp, Fade | Eclipse Execution |
-| Briar Thornwood, *The Overgrowth* | Nature | Controller | Growth stages | Grapple Vine, Root Eruption, Strangle Vine, Thornskin | Worldroot Crush |
+| Halvard Rime, *The Stillpoint* | Frost | Defender | Glacier Armor | Shield Bash, Pillar Vault, Glacial Lock, Frozen Mirror | Blizzard Prison |
+| Vesper Kade, *The Eclipse* | Shadow | Trickster | Umbra | Shadow Swap, Night Rend, Crescent Flip, Fade | Eclipse Execution |
+| Briar Thornwood, *The Overgrowth* | Nature | Controller | Growth stages | Grapple Vine, Thorn Pinwheel, Strangle Vine, Thornskin | Worldroot Crush |
 | Kaelen Voss, *The Phase Runner* | Plasma | Striker | Flux charges | Phase Blink, Plasma Snare, Ion Lance, Flux Rupture | Supercollider |
-| Sora Vance, *The Resonant* | Sound | Disruptor | Tempo (beat) | Sonic Boom, Silence Shriek, Resonant Strike, Doppler Dash | Crescendo |
-| Magnus Golem, *The Prism Bastion* | Crystal | Juggernaut | Crystal Integrity | Prism Aegis, Quartz Catapult, Mirror Shards, Crystal Lance | Titanform |
-| Zephyrine Nightshade, *The Gravity Weaver* | Void | Technical | Void | Gravity Well, Void Dive, Gravity Crush, Rift Recall | Collapse |
+| Sora Vance, *The Resonant* | Sound | Disruptor | Tempo (beat) | Sonic Somersault, Silence Shriek, Resonant Strike, Doppler Dash | Crescendo |
+| Magnus Golem, *The Prism Bastion* | Crystal | Juggernaut | Crystal Integrity | Prism Aegis, Geode Cannonball, Mirror Shards, Crystal Lance | Titanform |
+| Zephyrine Nightshade, *The Gravity Weaver* | Void | Technical | Void | Gravity Well, Void Dive, Orbit Kick, Rift Recall | Collapse |
 | Orion Vance, *The Paragon* | Force | **Overpowered** | Solar | Rocket Punch, Searing Gaze, Piston Barrage, Planet Breaker | Worldbreaker |
-| Super Mateo Potato, *The Spectrum* | Prism (all) | **Overpowered** | Element wheel | Rainbow Dash, Prism Cannon, Element Shift, Spud Meteor | Infinite Spectrum |
+| Super Mateo Potato, *The Spectrum* | Prism (all) | **Overpowered** | Element wheel | Rainbow Dash, Rainbow Rave, Element Shift, Spud Meteor | Infinite Spectrum |
 
 Ability types: **Rush**, **Launcher**, **Grab** (goes through blocks and counters), **Flurry**, **Slam**,
 **Counter** (a whiffed counter is punishable), **Beam**, **Projectile** (reflectable by Prism Aegis) and
@@ -120,6 +125,77 @@ again to unleash the ultimate (with slow motion, a camera punch-in and a distort
 **Orion Vance** and **Super Mateo Potato** are deliberately overpowered flying heroes. Hold **Space** to rise,
 **C/Ctrl** to descend, and sprint while airborne to fly along your aim. They are player-only, so bots never
 pick them at random. Mateo leaves a rainbow contrail and rotates through six elemental stances.
+
+### Acrobatics and skill combinations
+
+Movement is built for acrobatic, fast-paced fights:
+
+- **Flip jumps:** the double jump flips toward the stick (front flip, backflip or side flip).
+- **Dive Kick:** air dash, then attack, to dive heel-first at the target. It spikes airborne enemies, knocks
+  grounded ones down and bounces you back up with your air jump and air dash restored.
+- **Pursuit Dash:** dash right after launching someone to home in on them through the air and keep the juggle going.
+- **Jump Cancel:** jump during the recovery of an ability that hit to backflip straight out of it.
+- **Wall Kick:** jump next to the arena dome in mid-air to kick off it (twice per jump, air dash restored).
+- Dashes recharge 15% faster than before and air control is tighter.
+
+Eleven abilities were replaced with acrobatic ones (Meteor Heel, Breaker Handspring, Moonsault Press, Storm
+Scissors, Pillar Vault, Crescent Flip, Thorn Pinwheel, Sonic Somersault, Geode Cannonball, Orbit Kick and
+Rainbow Rave), and many others now flip, corkscrew or spin (Rising Flame's somersault, Rocket Punch's and Ion
+Lance's corkscrews, Volt Flurry's spinning kicks, Blaze Barrage's butterfly-kick finisher).
+
+**Skill combinations:** use one skill, then a second one while the first is recovering (or within 0.9 s after it
+ends), and the second becomes a **special variant**. Its HUD slot glows gold and shows the combo's own icon while
+the combo is ready, and the combo takes over that slot's cooldown. Every fighter has three; the **Combo List**
+(main menu → Fighters → Combo List, or the pause menu) lists every fighter's combinations with their keys, plus
+the shared acrobatics. Bots use combos, pursuit dashes and dive kicks too.
+
+| Fighter | First ▸ second | Combo |
+| --- | --- | --- |
+| Vesta | Rising Flame ▸ Meteor Heel | **Phoenix Drop** |
+| Vesta | Flame Wheel ▸ Blaze Barrage | **Inferno Rave** |
+| Vesta | Meteor Heel ▸ Rising Flame | **Solar Flare** |
+| Nerissa | Riptide ▸ Tide Lash | **Maelstrom Lash** |
+| Nerissa | Breaker Handspring ▸ Riptide | **Undertow Snap** |
+| Nerissa | Still Water ▸ Breaker Handspring | **Geyser Spring** |
+| Gorran | Rock Bottom ▸ Moonsault Press | **Summit Splash** |
+| Gorran | Bedrock ▸ Landslide Charge | **Boulder Roll** |
+| Gorran | Moonsault Press ▸ Rock Bottom | **Mountain Driver** |
+| Juno | Thunder Knee ▸ Volt Flurry | **Skyfall Rave** |
+| Juno | Arc Dash ▸ Thunder Knee | **Rebound Knee** |
+| Juno | Storm Scissors ▸ Arc Dash | **Chain Overload** |
+| Tamsin | Updraft ▸ Cyclone Kick | **Sky Cyclone** |
+| Tamsin | Tailwind ▸ Downburst | **Falcon Dive** |
+| Tamsin | Cyclone Kick ▸ Updraft | **Twister Launch** |
+| Halvard | Frozen Mirror ▸ Pillar Vault | **Mirror Spire** |
+| Halvard | Pillar Vault ▸ Glacial Lock | **Iceberg Suplex** |
+| Halvard | Glacial Lock ▸ Shield Bash | **Glacier Ram** |
+| Vesper | Shadow Swap ▸ Night Rend | **Backstab Frenzy** |
+| Vesper | Fade ▸ Crescent Flip | **Eclipse Flip** |
+| Vesper | Crescent Flip ▸ Shadow Swap | **Moonfall Swap** |
+| Briar | Grapple Vine ▸ Thorn Pinwheel | **Vine Cyclone** |
+| Briar | Strangle Vine ▸ Grapple Vine | **Sling Kick** |
+| Briar | Thornskin ▸ Thorn Pinwheel | **Bramble Storm** |
+| Orion | Rocket Punch ▸ Piston Barrage | **Meteor Barrage** |
+| Orion | Planet Breaker ▸ Rocket Punch | **Rebound Rocket** |
+| Orion | Piston Barrage ▸ Searing Gaze | **Point-Blank Gaze** |
+| Kaelen | Phase Blink ▸ Ion Lance | **Phase Lance** |
+| Kaelen | Ion Lance ▸ Flux Rupture | **Flux Pinwheel** |
+| Kaelen | Flux Rupture ▸ Phase Blink | **Quantum Flip** |
+| Sora | Doppler Dash ▸ Resonant Strike | **Sonic Rebound** |
+| Sora | Resonant Strike ▸ Silence Shriek | **Feedback Shriek** |
+| Sora | Sonic Somersault ▸ Doppler Dash | **Mach Chase** |
+| Magnus | Crystal Lance ▸ Mirror Shards | **Shatter Lance** |
+| Magnus | Prism Aegis ▸ Geode Cannonball | **Prism Comet** |
+| Magnus | Geode Cannonball ▸ Crystal Lance | **Vaulting Lance** |
+| Zephyrine | Gravity Well ▸ Orbit Kick | **Accretion Disc** |
+| Zephyrine | Orbit Kick ▸ Void Dive | **Slingshot Meteor** |
+| Zephyrine | Rift Recall ▸ Orbit Kick | **Rift Orbit** |
+| Mateo | Rainbow Dash ▸ Rainbow Rave | **Double Rainbow** |
+| Mateo | Element Shift ▸ Rainbow Dash | **Prism Shift Dash** |
+| Mateo | Rainbow Rave ▸ Spud Meteor | **Spud Spike** |
+
+Custom fighters unlock a combo whenever they carry both of its skills, including eight Forge pairs built in their
+own element: Spiral Ascent ▸ Comet Drop = **Meteor Spiral**, Chain Hook ▸ Element Barrage = **Hook Rush**, Flash Step ▸ Breaker Fist = **Blindside Breaker**, Rising Pillar ▸ Spiral Ascent = **Pillar Rider**, Burst Suplex ▸ Comet Drop = **Suplex Comet**, Afterimage ▸ Surge Dash = **Phantom Surge**, Vortex Snare ▸ Nova Pulse = **Implosion Nova**, Element Bolt ▸ Flash Step = **Bolt Step**.
 
 ### Fighter Creator
 
@@ -195,7 +271,8 @@ settings.
 
 The main menu is a tabbed hub (Home, Play, Fighters, Customise) over a live, blurred arena brawl. It works
 with the mouse, the keyboard (arrows / Enter / Esc, Q and E for tabs) or a controller (D-pad / ✕ / ○, L1 and
-R1 for tabs).
+R1 for tabs). On every fighter grid you pick a fighter by clicking it (or Enter / ✕); hovering or moving the
+focus only highlights, so the pick never changes on the way to the FIGHT button.
 
 An energy dome covers the arena, so nobody falls off. Fighters launched into it bounce back and take wall-slam
 damage, launched fighters that hit the floor hard bounce off a crater, and props shatter when someone is

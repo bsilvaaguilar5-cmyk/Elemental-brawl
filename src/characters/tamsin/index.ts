@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { CHARACTERS } from '../../config/characters';
 import { makeM1Moves } from '../../combat/common';
 import { meleeSweep, spec } from '../../combat/actions';
-import { launcher, flurry, animSeg, type Flavor } from '../../combat/melee';
+import { acrobat, launcher, flurry, animSeg, type Flavor } from '../../combat/melee';
+import { linkCombos } from '../shared';
 import { beam } from '../../combat/fxmesh';
 import { rand, TAU, yawOf } from '../../core/math';
 import { buildTamsinRig } from './model';
@@ -13,6 +14,7 @@ import type { VFX } from '../../render/vfx';
 
 const C = CHARACTERS.tamsin;
 const S = C.skills;
+const X = C.combos;
 const WIND = 0xd8ffe8;
 const WIND2 = 0x8fe8b0;
 const _v = new THREE.Vector3();
@@ -60,7 +62,7 @@ const tailwind: MoveDef = {
   name: TW.name,
   type: 'RUSH',
   desc: TW.desc,
-  anim: 'airDash',
+  anim: 'butterflyKick',
   startup: TW.startup,
   active: TW.active,
   endlag: TW.endlag,
@@ -149,7 +151,7 @@ const downburst: MoveDef = {
   name: DB.name,
   type: 'SLAM',
   desc: DB.desc,
-  anim: 'axeKick',
+  anim: 'axeFlip',
   startup: DB.startup,
   active: DB.active,
   endlag: DB.endlag,
@@ -207,6 +209,61 @@ const downburst: MoveDef = {
     f.airCharges = Math.max(0, f.airCharges - 1);
   },
 };
+
+// ---------------------------------------------------------------------------
+// Skill combinations
+// ---------------------------------------------------------------------------
+/** Updraft -> Cyclone Kick: juggle the launched crowd in a mid-air whirlwind. */
+const SKY = X.skyCyclone;
+const skyCyclone = acrobat('skyCyclone', SKY, wind(SKY.windTime), {
+  anim: 'raveL',
+  anims: ['raveL', 'raveR'],
+  dive: [0, 0.5],
+  every: 0.08,
+  radial: true,
+  ai: { min: 0, max: 3.2, kind: 'melee', weight: 1.3 },
+  trail: (f) => {
+    spiral(f, SKY.radius * 0.6);
+    spiral(f, SKY.radius);
+  },
+});
+
+/** Tailwind -> Downburst: a homing drill kick that spikes and bounces. */
+const FD = X.falconDive;
+const falconDive = acrobat('falconDive', FD, wind(FD.windTime), {
+  anim: 'drillKick',
+  dive: [28, 0],
+  home: true,
+  spike: true,
+  bounce: 12,
+  landStop: true,
+  ai: { min: 0, max: 12, kind: 'melee', weight: 1.3 },
+  trail: (f, m) => {
+    spiral(f, 0.7);
+    f.match.vfx.burst(f.chest(), { count: 2, color: 0xffffff, color2: WIND2, speed: [0.5, 1.5], dir: (m.data.dir as THREE.Vector3 | undefined)?.clone().negate(), spread: 0.3, life: [0.2, 0.35], size: [0.05, 0.08], shape: 'spark', stretch: 3 });
+  },
+  onHit: (f, t) => {
+    gust(f.match.vfx, t.chest(), 1.1, new THREE.Vector3(0, -1, 0));
+    f.airCharges = Math.max(0, f.airCharges - 1);
+  },
+});
+
+/** Cyclone Kick -> Updraft: the whirlwind becomes a launching twister. */
+const twisterLaunch = launcher('twisterLaunch', X.twisterLaunch, wind(X.twisterLaunch.windTime), {
+  anim: 'tornadoKick',
+  radial: true,
+  ai: { min: 0, max: 4, kind: 'melee', weight: 1.3 },
+  trail: (f) => {
+    spiral(f, 1.6);
+    spiral(f, 2.6);
+  },
+});
+
+const COMBOS = linkCombos('tamsin', [
+  [updraft, cycloneKick, skyCyclone],
+  [tailwind, downburst, falconDive],
+  [cycloneKick, updraft, twisterLaunch],
+]);
 
 // ---------------------------------------------------------------------------
 // Tempest Rush: catch the target in a cyclone, spin them into the sky and spike them down.
@@ -300,6 +357,7 @@ export const TAMSIN: CharacterDef = {
   buildRig: buildTamsinRig,
   m1: makeM1Moves(C, 'wind'),
   skills: [tailwind, updraft, cycloneKick, downburst],
+  combos: COMBOS,
   ultimate: tempestRush,
   resource: GALE,
   awakening: {

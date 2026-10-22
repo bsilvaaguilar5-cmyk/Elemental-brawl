@@ -2,11 +2,11 @@ import * as THREE from 'three';
 import { CHARACTERS } from '../../config/characters';
 import { makeM1Moves } from '../../combat/common';
 import { spec } from '../../combat/actions';
-import { animSeg, type Flavor } from '../../combat/melee';
+import { acrobat, animSeg, type Flavor } from '../../combat/melee';
 import { Tether, dropTether, floorAhead } from '../kitfx';
 import { merge, cone, cyl, dodeca, SHARED } from '../../render/toon';
 import { rand, TAU } from '../../core/math';
-import { emitFrom } from '../shared';
+import { emitFrom, linkCombos } from '../shared';
 import { buildBriarRig } from './model';
 import type { CharacterDef, ResourceDef } from '../types';
 import type { Fighter } from '../../combat/fighter';
@@ -14,6 +14,7 @@ import type { HitSpec, MoveDef } from '../../combat/types';
 import type { VFX } from '../../render/vfx';
 
 const C = CHARACTERS.briar;
+const X = C.combos;
 const S = C.skills;
 const GREEN = 0x6cc24a;
 const LEAF = 0xb8f29a;
@@ -142,83 +143,32 @@ const grappleVine: MoveDef = {
   },
 };
 
-/** Line immobilize: a travelling row of roots that Roots everyone it passes. */
-const RE = S.rootEruption;
-const rootEruption: MoveDef = {
-  id: 'rootEruption',
-  name: RE.name,
-  type: 'SLAM',
-  desc: RE.desc,
-  anim: 'summon',
-  startup: RE.startup,
-  active: RE.active,
-  endlag: RE.endlag,
-  cooldown: RE.cooldown,
-  damage: RE.damage,
-  canAir: false,
-  track: true,
-  moveMult: 0,
-  ai: { min: 2, max: RE.length, kind: 'ranged', weight: 1.1, needsGround: true },
-  onActiveStart(f) {
-    const mt = f.match;
-    const fwd = f.forward(new THREE.Vector3());
-    const start = f.pos.clone().setY(Math.max(0, f.groundY));
-    const hit = new Set<Fighter>();
-    const spikes: { mesh: THREE.Mesh; born: number }[] = [];
-    const geo = rootSpikeGeo();
-    let time = 0;
-    let made = 0;
-    const SEGS = 10;
-    const rootTime = RE.rootTime * rootMult(f);
-    mt.audio.play('vine', { pos: f.pos, vol: 1.2 });
-    mt.addEffect({
-      update(dt) {
-        time += dt;
-        const front = Math.min(1, time / RE.travel);
-        while (made < SEGS && made / SEGS < front) {
-          made++;
-          const at = start.clone().addScaledVector(fwd, (made / SEGS) * RE.length);
-          const mesh = new THREE.Mesh(geo, SHARED.toonVC);
-          mesh.add(new THREE.Mesh(geo, SHARED.outline));
-          mesh.position.copy(at);
-          mesh.rotation.y = Math.random() * TAU;
-          mesh.scale.set(1, 0.01, 1);
-          mt.scene.add(mesh);
-          spikes.push({ mesh, born: time });
-          mt.vfx.burst(at.clone().setY(at.y + 0.1), { count: 6, color: 0x8a6a48, color2: 0x5a4a38, speed: [1.5, 4], up: 4, gravity: 18, life: [0.3, 0.6], size: [0.1, 0.2], shape: 'tetra', additive: false });
-          // Root everyone near this segment.
-          for (const e of f.enemies()) {
-            if (hit.has(e) || Math.abs(e.pos.y - at.y) > 2.4) continue;
-            if (Math.hypot(e.pos.x - at.x, e.pos.z - at.z) > RE.width + 0.45) continue;
-            hit.add(e);
-            const r = mt.combat.applyHit(f, e, spec(f, { name: RE.name, type: 'SLAM', damage: RE.damage * (f.awakened ? 1.25 : 1), knockback: 0, lift: 0, hitstun: 0.3, status: 'rooted', statusTime: rootTime }), at);
-            if (r === 'hit') leaves(mt.vfx, e.pos, 0.8);
-          }
-        }
-        for (const s of spikes) {
-          const age = time - s.born;
-          s.mesh.scale.y = age < 0.1 ? Math.max(0.01, age / 0.1) : Math.max(0.01, 1 - Math.max(0, age - 0.55) / 0.2);
-        }
-        return time < RE.travel + 0.8;
-      },
-      dispose() {
-        for (const s of spikes) s.mesh.removeFromParent();
-        geo.dispose();
-      },
-    });
-  },
-};
-
-function rootSpikeGeo(): THREE.BufferGeometry {
-  const parts: THREE.BufferGeometry[] = [];
-  for (let i = 0; i < 4; i++) {
-    const a = (i / 4) * TAU + 0.3;
-    const h = 1.2 + (i % 2) * 0.6;
-    parts.push(cone(0.22, h, 5, i % 2 ? 0x5a3e24 : 0x6e4a2a, { x: Math.cos(a) * 0.35, y: h / 2, z: Math.sin(a) * 0.35, rx: -Math.sin(a) * 0.3, rz: Math.cos(a) * 0.3 }));
-  }
-  parts.push(dodeca(0.14, 0x6ac24a, { y: 0.9, x: 0.2 }));
-  return merge(parts, true);
+/** Roots from Briar's moves grow with her: re-root longer at higher Growth. */
+function growRoots(f: Fighter, t: Fighter, s: HitSpec): void {
+  if (s.status !== 'rooted' || !t.alive || t.state === 'ragdoll') return;
+  t.addStatus('rooted', (s.statusTime ?? 1) * rootMult(f), f);
+  leaves(f.match.vfx, t.pos, 0.5);
 }
+
+/** Thorned kicks flying off a windmill spin. */
+function pinwheelTrail(f: Fighter, r: number): void {
+  const a = Math.random() * TAU;
+  f.match.vfx.burst(f.pos.clone().add(new THREE.Vector3(Math.cos(a) * r, -0.6, Math.sin(a) * r)), { count: 2, color: 0x8a5a32, color2: 0x7ad65a, speed: [2, 4], dir: new THREE.Vector3(Math.cos(a), 0.2, Math.sin(a)), spread: 0.3, life: [0.2, 0.35], size: [0.08, 0.14], shape: 'tetra', additive: false, stretch: 2 });
+}
+
+/** Close-range control: a windmill of kicks that Roots everyone around at the end. */
+const TP = S.thornPinwheel;
+const thornPinwheel: MoveDef = {
+  ...acrobat('thornPinwheel', TP, nature(TP.rootTime), {
+    anim: 'helicopter',
+    every: 0.1,
+    radial: true,
+    canAir: false,
+    ai: { min: 0, max: 3, kind: 'melee', weight: 1.2, needsGround: true },
+    trail: (f) => pinwheelTrail(f, TP.radius),
+  }),
+  onHitTarget: growRoots,
+};
 
 /** Leash: tether an enemy; straying too far yanks them back. */
 const SV = S.strangleVine;
@@ -319,6 +269,73 @@ const thornskin: MoveDef = {
     }
   },
 };
+
+// ---------------------------------------------------------------------------
+// Skill combinations
+// ---------------------------------------------------------------------------
+/** Grapple Vine -> Thorn Pinwheel: a wider windmill whose vines drag enemies in. */
+const VC = X.vineCyclone;
+const vineCyclone: MoveDef = {
+  ...acrobat('vineCyclone', VC, nature(VC.rootTime), {
+    anim: 'helicopter',
+    every: 0.1,
+    radial: true,
+    canAir: false,
+    ai: { min: 0, max: 5, kind: 'melee', weight: 1.3, needsGround: true },
+    trail: (f, _m, dt) => {
+      pinwheelTrail(f, VC.radius);
+      for (const e of f.enemies()) {
+        _v.subVectors(f.pos, e.pos).setY(0);
+        const d = _v.length();
+        if (d < 1.2 || d > VC.pullRadius || e.invuln > 0 || e.state === 'ragdoll') continue;
+        const k = (VC.pull * dt) / d;
+        e.nudge(_v.x * k, 0, _v.z * k);
+        if (Math.random() < dt * 12) leaves(f.match.vfx, e.chest(), 0.2);
+      }
+    },
+  }),
+  onHitTarget: growRoots,
+};
+
+/** Strangle Vine -> Grapple Vine: reel in along the leash into a drop kick. */
+const slingKick: MoveDef = {
+  ...acrobat('slingKick', X.slingKick, nature(X.slingKick.rootTime), {
+    anim: 'dropKick',
+    dive: [26, 0],
+    home: true,
+    single: true,
+    ai: { min: 2, max: 12, kind: 'melee', weight: 1.3 },
+    trail: (f) => leaves(f.match.vfx, f.rig.worldPos('footR', _v), 0.15),
+  }),
+  onHitTarget: growRoots,
+};
+
+/** Thornskin -> Thorn Pinwheel: the armor bursts into a storm of thorns. */
+const BS = X.brambleStorm;
+const brambleStorm: MoveDef = {
+  ...acrobat('brambleStorm', BS, nature(BS.rootTime), {
+    anim: 'helicopter',
+    radial: true,
+    single: true,
+    ai: { min: 0, max: 6, kind: 'area', weight: 1.3 },
+    onRelease: (f) => {
+      f.kit.thornsUntil = 0;
+      for (let i = 0; i < 24; i++) {
+        const a = (i / 24) * TAU;
+        f.match.vfx.burst(f.chest(), { count: 1, color: 0x8a5a32, color2: 0x7ad65a, speed: [10, 14], dir: new THREE.Vector3(Math.cos(a), 0.05, Math.sin(a)), spread: 0.05, life: [0.35, 0.45], size: [0.12, 0.18], shape: 'tetra', additive: false, stretch: 3 });
+      }
+      f.match.vfx.shockwave(f.pos.clone().setY(f.groundY + 0.05), LEAF, BS.radius * 2, 0.4);
+      f.match.audio.play('vine', { pos: f.pos, vol: 1.3 });
+    },
+  }),
+  onHitTarget: growRoots,
+};
+
+const COMBOS = linkCombos('briar', [
+  [grappleVine, thornPinwheel, vineCyclone],
+  [strangleVine, grappleVine, slingKick],
+  [thornskin, thornPinwheel, brambleStorm],
+]);
 
 // ---------------------------------------------------------------------------
 // Worldroot Crush: roots burst up around the target, wrap them and slam them repeatedly.
@@ -423,13 +440,14 @@ export const BRIAR: CharacterDef = {
   title: 'The Overgrowth',
   element: 'nature',
   playstyle: 'Controller',
-  blurb: 'A bark-armored warden who grows tougher through the fight: she grapples across the arena, Roots whole lines of enemies, leashes runners and punishes anyone who hits her thorns.',
+  blurb: 'A bark-armored warden who grows tougher through the fight: she grapples across the arena, windmills through crowds to Root them, leashes runners and punishes anyone who hits her thorns.',
   color: 0x6cc24a,
   ratings: { power: 4, speed: 2, range: 3, defense: 4, difficulty: 3 },
   numbers: C,
   buildRig: buildBriarRig,
   m1: makeM1Moves(C, 'nature'),
-  skills: [grappleVine, rootEruption, strangleVine, thornskin],
+  skills: [grappleVine, thornPinwheel, strangleVine, thornskin],
+  combos: COMBOS,
   ultimate: worldrootCrush,
   resource: GROWTH,
   absorbHit(f, att, s, dmg) {

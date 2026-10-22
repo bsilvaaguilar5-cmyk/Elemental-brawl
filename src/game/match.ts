@@ -17,7 +17,7 @@ import { BotController } from '../ai/bot';
 import { getSource, kbmSource, type InputKind, type KeyLabels } from '../core/sources';
 import { createMode, type ModeRules } from './modes';
 import type { App } from '../core/app';
-import type { CharacterDef } from '../characters/types';
+import type { CharacterDef, ComboDef } from '../characters/types';
 import type { MoveDef, CharId } from '../combat/types';
 import { GLOBAL, type Difficulty } from '../config/characters';
 import { clamp } from '../core/math';
@@ -308,6 +308,38 @@ export class Match {
 
   onMoveStart(f: Fighter, def: MoveDef): void {
     this.mode.onMoveStart?.(f, def);
+  }
+
+  /** A skill combination fired: name it, flash and a short slow-mo punch for local players. */
+  onSkillCombo(f: Fighter, c: ComboDef): void {
+    const ec = ELEMENT_COLORS[f.def.element];
+    this.hud.popup(`${c.move.name.toUpperCase()}!`, f.pos.clone().setY(f.pos.y + 0.6), ec.light, 'big');
+    this.vfx.shockwave(f.chest(), ec.light, 2.6, 0.25, { normal: f.forward(new THREE.Vector3()) });
+    this.vfx.flash(f.chest(), 0xffffff, 2.2, 0.1);
+    this.audio.play('recover', { pos: f.pos, pitch: 1.6, vol: 0.55 });
+    if (f.isPlayer || this.locals.some((L) => L.fighter === f)) {
+      this.slowmo(0.6, 0.1);
+      this.camRig.kickFov(4);
+    }
+    this.rumble(f, 0.4, 0.6, 140);
+    this.mode.onSkillCombo?.(f, c);
+  }
+
+  /** Kicked off the dome wall: ripple where the feet met it. */
+  onWallKick(f: Fighter, n: THREE.Vector3): void {
+    const at = f.pos.clone().addScaledVector(n, GLOBAL.dome.pad);
+    this.dome.ripple(at, ELEMENT_COLORS[f.def.element].light, 0.7);
+    this.vfx.burst(at, { count: 10, color: 0xffffff, color2: ELEMENT_COLORS[f.def.element].light, speed: [2, 6], dir: n.clone().negate(), spread: 0.6, life: [0.15, 0.3], size: [0.06, 0.1], shape: 'spark' });
+    this.audio.play('jump', { pos: f.pos, pitch: 1.4 });
+    this.audio.play('domeHit', { pos: at, vol: 0.4, pitch: 1.3 });
+    if (f.isPlayer) this.camRig.kickFov(3);
+  }
+
+  /** Pursuit dash toward a launched enemy. */
+  onPursuit(f: Fighter, _t: Fighter): void {
+    const ec = ELEMENT_COLORS[f.def.element];
+    this.vfx.shockwave(f.chest(), ec.light, 2, 0.2, { normal: f.forward(new THREE.Vector3()) });
+    if (f.isPlayer) this.camRig.kickFov(6);
   }
 
   onCounterWhiff(f: Fighter): void {

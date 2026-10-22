@@ -6,7 +6,7 @@ import { MODES } from '../config/characters';
 import type { Match, MatchConfig, MatchResult } from './match';
 import type { Fighter } from '../combat/fighter';
 import type { MoveDef } from '../combat/types';
-import type { CharacterDef } from '../characters/types';
+import type { CharacterDef, ComboDef } from '../characters/types';
 
 export interface HudLine {
   text: string;
@@ -19,6 +19,7 @@ export interface ModeRules {
   update(dt: number): void;
   onKO(victim: Fighter, killer: Fighter | null): void;
   onMoveStart?(f: Fighter, def: MoveDef): void;
+  onSkillCombo?(f: Fighter, c: ComboDef): void;
   onKey?(code: string): void;
   /** False once the round/match is decided, so stray KOs don't count. */
   countsKO?(): boolean;

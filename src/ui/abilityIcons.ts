@@ -2,7 +2,7 @@
 // Each icon is composed from a small vector toolkit in a [-1, 1] coordinate
 // space, inked with a dark outline for the chunky toy look.
 import type { CharacterDef } from '../characters/types';
-import type { AttackType, BaseCharId, ElementId } from '../combat/types';
+import type { AttackType, BaseCharId, ElementId, MoveDef } from '../combat/types';
 import { ELEMENT_COLORS } from '../render/vfx';
 import { hexToCss } from '../core/math';
 import { drawElementGlyph, TYPE_COLORS } from './icons';
@@ -391,6 +391,50 @@ function flower(P: Pen, x: number, y: number, s: number, petal = '#ff9ad0', core
   P.circle(x, y, s * 0.32, core, 0.1);
 }
 
+/** Limb as [angle, bend]: 0 points down, +PI/2 points forward (+x). */
+type Limb = [number, number];
+interface Fig {
+  armL: Limb;
+  armR: Limb;
+  legL: Limb;
+  legR: Limb;
+}
+
+/** Acrobatic poses for the posed figure. */
+const FIG = {
+  axe: { armL: [2.3, 0.3], armR: [-2.0, -0.3], legL: [-0.15, 0.25], legR: [2.9, 0] },
+  kick: { armL: [-0.9, -0.8], armR: [0.6, 1.2], legL: [-0.3, 0.45], legR: [1.65, 0] },
+  tuck: { armL: [1.2, 1.4], armR: [1.4, 1.2], legL: [1.6, -2.2], legR: [1.9, -2.3] },
+  split: { armL: [2.5, 0], armR: [-2.5, 0], legL: [-1.5, 0], legR: [1.5, 0] },
+  dive: { armL: [-2.5, 0.2], armR: [-2.2, 0.2], legL: [0.3, 0.4], legR: [1.1, 0] },
+  punch: { armL: [-0.6, 1.6], armR: [1.57, 0], legL: [-0.5, 0.5], legR: [0.5, 0.25] },
+  hand: { armL: [2.95, 0], armR: [3.1, 0], legL: [-0.3, 0.2], legR: [0.3, 0.2] },
+  uppercut: { armL: [0.6, 1.4], armR: [2.9, 0], legL: [-0.3, 0.6], legR: [0.4, 0.1] },
+  bicycle: { armL: [-1.4, 0], armR: [1.4, 0.3], legL: [0.4, 0.9], legR: [3.0, 0] },
+  windmill: { armL: [0.25, 0], armR: [-0.25, 0], legL: [-2.0, 0], legR: [2.0, 0] },
+  grab: { armL: [1.4, 0.2], armR: [1.7, -0.2], legL: [-0.4, 0.4], legR: [0.5, 0.2] },
+} satisfies Record<string, Fig>;
+
+/** A posed figure (facing +x) for acrobatic icons. */
+function acroFig(P: Pen, x: number, y: number, s: number, rot: number, fig: Fig, fill = W): void {
+  const t = T(x, y, s, rot);
+  const hip: Pt = [0, 0.18];
+  const neck: Pt = [0, -0.38];
+  const seg = 0.34;
+  const limb = (o: Pt, [a, b]: Limb, w: number) => {
+    const k: Pt = [o[0] + Math.sin(a) * seg, o[1] + Math.cos(a) * seg];
+    const e: Pt = [k[0] + Math.sin(a + b) * seg, k[1] + Math.cos(a + b) * seg];
+    P.stroke([t(o[0], o[1]), t(k[0], k[1]), t(e[0], e[1])], fill, w * s);
+  };
+  limb(neck, fig.armL, 0.13);
+  limb(hip, fig.legL, 0.17);
+  P.stroke([t(hip[0], hip[1]), t(neck[0], neck[1])], fill, 0.28 * s);
+  limb(hip, fig.legR, 0.17);
+  limb(neck, fig.armR, 0.13);
+  const h = t(0, -0.64);
+  P.circle(h[0], h[1], 0.19 * s, fill, 0.1);
+}
+
 // ---------------------------------------------------------------------------
 // Icon recipes, per character & slot
 // ---------------------------------------------------------------------------
@@ -432,8 +476,12 @@ const evasiveIcon: Draw = (P) => {
 const ICONS: Record<BaseCharId, Partial<Record<IconSlot, Draw>>> = {
   vesta: {
     skill1: (P) => {
-      for (let i = 0; i < 3; i++) flame(P, -0.55 - i * 0.12, -0.35 + i * 0.35, 0.3 + (i === 1 ? 0.06 : 0), -Math.PI / 2, P.accent);
-      fist(P, 0.22, 0, 0.62);
+      // Meteor Heel: a front flip coming down heel-first in flame
+      ground(P, 0.86);
+      P.burst(0.1, 0.78, 0.12, 0.3, 7, P.accent);
+      P.ring(-0.05, -0.2, 0.62, W, 0.06, Math.PI * 1.05, Math.PI * 1.75);
+      acroFig(P, 0, -0.15, 0.62, 0.35, FIG.axe);
+      flame(P, 0.22, 0.42, 0.3, Math.PI, P.accent);
     },
     skill2: (P) => {
       flame(P, 0, 0.15, 0.85, 0, P.accent);
@@ -499,14 +547,12 @@ const ICONS: Record<BaseCharId, Partial<Record<IconSlot, Draw>>> = {
       drop(P, 0.8, -0.05, 0.22, Math.PI / 2, P.accent);
     },
     skill3: (P) => {
-      // Undertow Kick: a low surf slide under an attack passing overhead
-      ground(P, 0.75);
-      const t = T(0.2, 0.42, 0.62, 0);
-      P.ink([t(-0.4, -0.8), t(0.15, -0.8), t(0.15, 0.05), t(0.8, 0.2), t(0.85, 0.55), t(-0.45, 0.55)], W);
-      P.stroke(curve(-0.5, 0.35, 0.36, Math.PI * 0.15, Math.PI * 1.55), P.accent, 0.14);
-      drop(P, -0.15, 0.55, 0.13, 0, P.accent);
-      arrow(P, [-0.85, -0.55], [0.85, -0.55], W, 0.08, 0.2);
-      P.detail([[-0.6, -0.3], [0.6, -0.3]], 0.04);
+      // Breaker Handspring: hands down, feet up, springing back
+      ground(P, 0.84);
+      acroFig(P, 0.05, 0.08, 0.7, Math.PI, FIG.hand);
+      arrow(P, [0.75, -0.55], [-0.35, -0.85], W, 0.09, 0.2);
+      drop(P, -0.65, 0.35, 0.18, 0, P.accent);
+      drop(P, 0.68, 0.45, 0.14, 0, P.accent);
     },
     skill4: (P) => {
       // Still Water: a bubble barrier drinking incoming blows
@@ -540,13 +586,13 @@ const ICONS: Record<BaseCharId, Partial<Record<IconSlot, Draw>>> = {
       P.speedLines(-0.6, 0.0, 0.45, 3, 0.35, Math.PI, P.accent);
     },
     skill2: (P) => {
-      // Quake Wave: a stomp sends a shockwave rolling along the floor
-      ground(P, 0.8);
-      const t = T(-0.5, 0.2, 0.55);
-      P.ink([t(-0.45, -0.95), t(0.1, -0.95), t(0.1, 0.0), t(0.75, 0.15), t(0.8, 0.6), t(-0.5, 0.6)], W);
-      for (const r of [0.5, 0.8, 1.1]) P.stroke(curve(-0.3, 0.8, r, -Math.PI * 0.42, -Math.PI * 0.06, 10), P.accent, 0.09);
-      rock(P, 0.55, 0.42, 0.15, 0.3);
-      rock(P, 0.8, 0.12, 0.11, -0.5);
+      // Moonsault Press: a backflip body splash onto a cracked floor
+      ground(P, 0.86);
+      crack(P, 0, 0.86, 0.9);
+      P.ring(0, -0.1, 0.72, W, 0.06, Math.PI * 1.15, Math.PI * 1.9);
+      acroFig(P, 0.05, -0.15, 0.68, -2.3, FIG.tuck);
+      rock(P, -0.62, 0.62, 0.18, 0.3, P.accent);
+      rock(P, 0.66, 0.6, 0.16, 1, P.accent);
     },
     skill3: (P) => {
       // Rock Bottom: hoist overhead and slam down
@@ -586,11 +632,10 @@ const ICONS: Record<BaseCharId, Partial<Record<IconSlot, Draw>>> = {
       bolt(P, -0.72, 0.62, 0.2, 0.5, P.accent);
     },
     skill2: (P) => {
-      // Overload Palm: a charged palm wrapped in rings of current
-      for (const r of [0.95, 0.76]) P.ring(0, 0.05, r, P.accent, 0.05);
-      P.ink(rrect(T(0, 0, 1), -0.38, -0.3, 0.76, 0.8, 0.24), W);
-      for (const x of [-0.26, -0.09, 0.08, 0.25]) P.stroke([[x, -0.25], [x, -0.62]], W, 0.13);
-      bolt(P, 0, 0.12, 0.34, 0.2, P.accent);
+      // Storm Scissors: a front flip with the legs split around a bolt
+      P.ring(0, 0, 0.82, P.accent, 0.06, -0.4, 1.4);
+      acroFig(P, 0, 0, 0.7, 0.7, FIG.split);
+      bolt(P, 0.5, 0.45, 0.32, 0.3, P.accent);
     },
     skill3: (P) => {
       // Thunder Knee: a rising knee wrapped in lightning
@@ -683,10 +728,12 @@ const ICONS: Record<BaseCharId, Partial<Record<IconSlot, Draw>>> = {
       arrow(P, [0.3, 0.66], [0.9, 0.66], W, 0.08, 0.18);
     },
     skill2: (P) => {
-      ground(P, 0.75);
-      P.ink([[-0.25, 0.75], [0.0, -0.9], [0.28, 0.75]], W);
-      P.ink([[-0.75, 0.75], [-0.48, -0.25], [-0.25, 0.75]], P.accent);
-      P.ink([[0.28, 0.75], [0.55, -0.15], [0.8, 0.75]], P.accent);
+      // Pillar Vault: an ice pillar catapulting him into a flip
+      ground(P, 0.88);
+      P.ink([[-0.6, 0.88], [-0.48, 0.05], [-0.3, -0.1], [-0.15, 0.08], [-0.05, 0.88]], '#dff6ff');
+      P.ink([[-0.15, 0.88], [-0.05, 0.4], [0.1, 0.3], [0.2, 0.88]], P.accent);
+      acroFig(P, 0.35, -0.45, 0.52, 1.0, FIG.tuck);
+      P.ring(0.1, -0.15, 0.5, W, 0.05, Math.PI * 1.2, Math.PI * 1.95);
     },
     skill3: (P) => {
       // Glacial Lock: a frozen enemy kicked like a bowling ball
@@ -750,14 +797,9 @@ const ICONS: Record<BaseCharId, Partial<Record<IconSlot, Draw>>> = {
       }
     },
     skill3: (P) => {
-      const pool = new Path2D();
-      pool.ellipse(0, 0.6, 0.9, 0.26, 0, 0, Math.PI * 2);
-      P.ink(pool, '#2a1650');
-      for (const [x, h, r] of [[-0.55, 0.85, -0.3], [-0.15, 1.2, -0.1], [0.25, 1.05, 0.15], [0.6, 0.75, 0.35]] as [number, number, number][]) {
-        const t = T(x, 0.6, 1, r);
-        P.ink([t(-0.1, 0), t(-0.04, -h), t(0.02, -h * 0.82), t(0.1, 0)], '#3a2a5a', 0.1);
-        P.ink([t(-0.04, -h), t(0.02, -h * 0.82), t(0.06, -h * 0.98)], P.accent, 0.06);
-      }
+      // Crescent Flip: an overhead bicycle kick trailing a shadow crescent
+      crescentMoon(P, 0.1, -0.15, 0.78, P.accent, -2.2);
+      acroFig(P, -0.05, 0.1, 0.62, -1.6, FIG.bicycle);
     },
     skill4: (P) => {
       crescentMoon(P, -0.1, 0, 0.8, P.accent, 0);
@@ -799,9 +841,14 @@ const ICONS: Record<BaseCharId, Partial<Record<IconSlot, Draw>>> = {
       arrow(P, [-0.86, -0.25], [-0.32, -0.66], W, 0.07, 0.16);
     },
     skill2: (P) => {
-      ground(P, 0.75);
-      [0.25, 0.35, 0.48, 0.62, 0.78].forEach((h, i) => thorn(P, -0.75 + i * 0.36, 0.75, 0.16, h * 1.25));
-      arrow(P, [-0.85, -0.65], [0.6, -0.65], P.accent, 0.1, 0.22);
+      // Thorn Pinwheel: a breakdance windmill with thorns flying off
+      ground(P, 0.82);
+      P.ring(0, 0.2, 0.78, P.accent, 0.06, Math.PI * 1.05, Math.PI * 1.95);
+      for (let i = 0; i < 5; i++) {
+        const a = Math.PI * (1.1 + i * 0.2);
+        thorn(P, Math.cos(a) * 0.85, 0.2 + Math.sin(a) * 0.85, 0.09, 0.18);
+      }
+      acroFig(P, 0, 0.45, 0.62, Math.PI / 2, FIG.windmill);
     },
     skill3: (P) => {
       person(P, 0, -0.05, 0.75, W);
@@ -929,10 +976,9 @@ const ICONS: Record<BaseCharId, Partial<Record<IconSlot, Draw>>> = {
   },
   sora: {
     skill1: (P) => {
-      // Sonic Boom: a widening wall of sound shoving a figure away
-      for (const [r, c] of [[0.35, W], [0.62, P.accent], [0.9, W]] as [number, string][]) P.stroke(curve(-0.75, 0.1, r, -0.75, 0.75, 12), c, 0.1);
-      person(P, 0.62, 0.25, 0.42, '#2a5a6a');
-      arrow(P, [0.35, -0.65], [0.88, -0.65], W, 0.07, 0.16);
+      // Sonic Somersault: a flip kicking a crescent of sound off the heel
+      acroFig(P, -0.35, 0.05, 0.6, 0.9, FIG.kick);
+      for (let i = 0; i < 3; i++) P.ring(0.05 + i * 0.22, 0, 0.42 + i * 0.12, i === 1 ? P.accent : W, 0.07, -0.9, 0.9);
     },
     skill2: (P) => {
       // Silence Shriek: a shout crossed out
@@ -985,14 +1031,15 @@ const ICONS: Record<BaseCharId, Partial<Record<IconSlot, Draw>>> = {
       arrow(P, [0.85, 0.5], [0.45, 0.2], W, 0.07, 0.16);
     },
     skill2: (P) => {
-      // Quartz Catapult: a crystal lobbed in an arc
-      ground(P, 0.82);
-      const g = P.g;
-      g.setLineDash([0.1, 0.08]);
-      P.stroke(curve(0, 0.82, 0.78, Math.PI * 1.05, Math.PI * 1.95, 14), W, 0.05);
-      g.setLineDash([]);
-      P.ink([[0.05, -0.62], [0.25, -0.35], [0.05, -0.08], [-0.15, -0.35]], P.accent);
-      P.burst(0.72, 0.82, 0.1, 0.3, 7, P.accent);
+      // Geode Cannonball: a crystal ball crashing down
+      ground(P, 0.86);
+      P.ink([[0, -0.55], [0.48, -0.2], [0.45, 0.32], [0, 0.6], [-0.45, 0.32], [-0.48, -0.2]], P.accent);
+      P.detail([[0, -0.55], [0, 0.6]], 0.05);
+      P.detail([[-0.48, -0.2], [0.45, 0.32]], 0.05);
+      P.detail([[0.48, -0.2], [-0.45, 0.32]], 0.05);
+      P.speedLines(-0.55, -0.75, 0.4, 3, 0.25, -Math.PI * 0.7);
+      shard(P, -0.72, 0.7, 0.22, -0.5, W);
+      shard(P, 0.72, 0.7, 0.22, 0.5, W);
     },
     skill3: (P) => {
       // Mirror Shards: crystal armor blasting outward
@@ -1036,12 +1083,11 @@ const ICONS: Record<BaseCharId, Partial<Record<IconSlot, Draw>>> = {
       P.burst(0.55, 0.86, 0.1, 0.3, 7, P.accent);
     },
     skill3: (P) => {
-      // Gravity Crush: a weight slamming a flyer into the floor
-      ground(P, 0.86);
-      P.ink(rrect(T(0, -0.6, 1), -0.32, -0.25, 0.64, 0.4, 0.08), '#3a2a5a');
-      P.detail([[-0.15, -0.6], [0.15, -0.6]], 0.06);
-      person(P, 0, 0.35, 0.42, W);
-      for (const x of [-0.6, 0.6]) arrow(P, [x, -0.5], [x, 0.6], P.accent, 0.08, 0.18);
+      // Orbit Kick: circling a target, kicking from every side
+      ellipse(P, 0, 0.1, 0.85, 0.32, W, 0.07);
+      P.circle(0, 0.1, 0.22, P.accent, 0.1);
+      acroFig(P, 0.62, -0.05, 0.46, -0.4, FIG.kick);
+      arrow(P, [-0.6, 0.32], [-0.85, 0.05], W, 0.08, 0.18);
     },
     skill4: (P) => {
       // Rift Recall: a portal with a return arrow
@@ -1077,10 +1123,9 @@ const ICONS: Record<BaseCharId, Partial<Record<IconSlot, Draw>>> = {
       fist(P, 0.35, 0, 0.58);
     },
     skill2: (P) => {
-      // Prism Cannon: white light in, seven colours out
-      P.stroke([[-0.95, 0.05], [-0.35, 0.05]], W, 0.1);
-      ['#ff4a4a', '#ff9a2a', '#ffe14a', '#5ae05a', '#4ab0ff', '#8a5aff', '#ff7ab0'].forEach((c, i) => P.stroke([[0.15, 0.05], [0.95, -0.6 + i * 0.2]], c, 0.07));
-      P.ink([[-0.15, -0.55], [0.3, 0.45], [-0.6, 0.45]], '#e8f4ff');
+      // Rainbow Rave: a spinning kick storm in every colour
+      ['#ff4a4a', '#ff9a2a', '#ffe14a', '#5ae05a', '#4ab0ff', '#8a5aff'].forEach((c, i) => P.ring(0, 0, 0.88 - i * 0.07, c, 0.05, -0.6 + i * 0.15, 2.4 + i * 0.15));
+      acroFig(P, 0, 0.05, 0.55, -0.25, FIG.kick);
     },
     skill3: (P) => {
       // Element Shift: the six-colour wheel turning
@@ -1314,6 +1359,344 @@ const FORGE_ICONS: Record<string, Draw> = {
   },
 };
 
+
+// ---------------------------------------------------------------------------
+// Skill-combination icons (one per combo move id). They wear a gold combo frame.
+// ---------------------------------------------------------------------------
+const GOLD = '#ffd24a';
+const RAINBOW6 = ['#ff4a4a', '#ff9a2a', '#ffe14a', '#5ae05a', '#4ab0ff', '#8a5aff'];
+const COMBO_ICONS: Record<string, Draw> = {
+  // Vesta
+  phoenixDrop: (P) => {
+    ground(P, 0.88);
+    wing(P, -0.1, -0.35, 0.55, -1, P.accent);
+    wing(P, 0.1, -0.35, 0.55, 1, P.accent);
+    acroFig(P, 0, -0.2, 0.55, 0.2, FIG.axe);
+    arrow(P, [0.42, 0.05], [0.42, 0.7], W, 0.09, 0.2);
+    P.burst(0.42, 0.82, 0.08, 0.2, 6, P.accent);
+  },
+  infernoRave: (P) => {
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      flame(P, Math.cos(a) * 0.72, Math.sin(a) * 0.72, 0.2, a + Math.PI / 2, i % 2 ? W : P.accent);
+    }
+    acroFig(P, 0, 0.02, 0.55, -0.3, FIG.kick);
+  },
+  solarFlare: (P) => {
+    ground(P, 0.86);
+    P.circle(0, -0.55, 0.3, '#fff2b0', 0.1);
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      P.stroke([[Math.cos(a) * 0.38, -0.55 + Math.sin(a) * 0.38], [Math.cos(a) * 0.5, -0.55 + Math.sin(a) * 0.5]], P.accent, 0.07);
+    }
+    swirl(P, 0, 0.35, 0.42, 1.4, P.accent);
+    acroFig(P, 0, 0.25, 0.45, 0, FIG.uppercut);
+  },
+  // Nerissa
+  maelstromLash: (P) => {
+    swirl(P, 0, 0, 0.9, 2.2, P.accent);
+    person(P, 0, 0.12, 0.5);
+    drop(P, 0.7, -0.6, 0.16, 0.6, W);
+  },
+  undertowSnap: (P) => {
+    P.stroke(curve(0.1, -0.2, 0.7, Math.PI * 0.1, Math.PI * 0.9), P.accent, 0.08);
+    acroFig(P, -0.35, 0.05, 0.55, 0, FIG.uppercut);
+    person(P, 0.45, 0.25, 0.42);
+    arrow(P, [0.8, -0.35], [0.25, -0.35], W, 0.08, 0.18);
+  },
+  geyserSpring: (P) => {
+    ground(P, 0.9);
+    P.ink([[-0.35, 0.9], [-0.2, 0.1], [0.2, 0.1], [0.35, 0.9]], P.accent);
+    for (const x of [-0.25, 0, 0.25]) drop(P, x, 0.1 - Math.abs(x) * 0.5, 0.14, 0, W);
+    acroFig(P, 0.05, -0.45, 0.48, -1.7, FIG.bicycle);
+  },
+  // Gorran
+  summitSplash: (P) => {
+    ground(P, 0.86);
+    P.ink([[-0.9, 0.86], [-0.45, -0.15], [-0.2, 0.25], [0.05, 0.86]], '#9a8a78');
+    acroFig(P, 0.35, -0.35, 0.55, Math.PI / 2, FIG.split);
+    person(P, 0.4, 0.62, 0.32, P.accent);
+  },
+  boulderRoll: (P) => {
+    ground(P, 0.86);
+    rock(P, 0.15, 0.18, 0.62, 0.4, P.accent);
+    acroFig(P, 0.15, 0.18, 0.32, 1.2, FIG.tuck);
+    P.speedLines(-0.6, 0.15, 0.32, 3, 0.25, Math.PI);
+  },
+  mountainDriver: (P) => {
+    ground(P, 0.86);
+    crack(P, 0.1, 0.86, 0.8);
+    person(P, 0.1, 0.38, 0.5);
+    acroFig(P, 0.1, -0.35, 0.48, Math.PI, FIG.hand, P.accent);
+    arrow(P, [0.75, -0.6], [0.75, 0.5], W, 0.09, 0.2);
+  },
+  // Juno
+  skyfallRave: (P) => {
+    P.ring(0.05, -0.25, 0.5, P.accent, 0.06, -0.3, 4.2);
+    acroFig(P, 0.05, -0.28, 0.48, 0.5, FIG.kick);
+    bolt(P, 0.05, 0.55, 0.38, 0, P.accent);
+    ground(P, 0.9);
+  },
+  reboundKnee: (P) => {
+    arrow(P, [-0.85, 0.6], [-0.25, 0.1], W, 0.08, 0.18);
+    arrow(P, [-0.25, 0.1], [0.35, -0.6], P.accent, 0.08, 0.18);
+    acroFig(P, 0.3, -0.25, 0.5, -0.4, { armL: [1.2, 1.2], armR: [1.4, 1.1], legL: [1.9, -2.3], legR: [-0.2, 0.4] });
+    P.burst(-0.25, 0.1, 0.08, 0.2, 6, P.accent);
+  },
+  chainOverload: (P) => {
+    for (const [x, y] of [[-0.6, 0.45], [0, -0.35], [0.6, 0.4]] as Pt[]) person(P, x, y, 0.34, P.accent);
+    P.stroke([[-0.6, 0.3], [-0.3, 0.1], [-0.15, -0.15], [0, -0.45]], W, 0.07);
+    P.stroke([[0, -0.45], [0.2, -0.1], [0.4, 0.05], [0.6, 0.25]], W, 0.07);
+    bolt(P, 0.7, -0.6, 0.22, 0.3, W);
+  },
+  // Tamsin
+  skyCyclone: (P) => {
+    funnel(P, 0, 0.05, 0.85, 'rgba(255,255,255,0.85)');
+    acroFig(P, 0, -0.55, 0.4, 0.4, FIG.kick, P.accent);
+    person(P, -0.6, -0.15, 0.25);
+    person(P, 0.62, 0.05, 0.25);
+  },
+  falconDive: (P) => {
+    ground(P, 0.88);
+    wing(P, -0.25, -0.45, 0.45, -1, W);
+    acroFig(P, 0.05, -0.15, 0.55, 2.4, FIG.dive, P.accent);
+    swirl(P, 0.35, 0.55, 0.28, 1.4, W);
+  },
+  twisterLaunch: (P) => {
+    funnel(P, 0, 0.1, 0.9, P.accent);
+    for (const x of [-0.45, 0.45]) arrow(P, [x, 0.3], [x, -0.75], W, 0.08, 0.18);
+    acroFig(P, 0, -0.62, 0.32, 0, FIG.split);
+  },
+  // Halvard
+  mirrorSpire: (P) => {
+    ground(P, 0.88);
+    P.ink([[-0.75, 0.88], [-0.6, -0.4], [-0.45, 0.88]], '#dff6ff');
+    snowflake(P, 0.4, 0.5, 0.32, W);
+    person(P, 0.4, 0.5, 0.36, P.accent);
+    acroFig(P, -0.05, -0.5, 0.42, 1.2, FIG.axe);
+  },
+  icebergSuplex: (P) => {
+    ground(P, 0.88);
+    P.ink([[-0.75, 0.88], [-0.55, 0.35], [-0.1, 0.4], [0.05, 0.88]], '#dff6ff');
+    acroFig(P, 0.25, 0.05, 0.55, -2.4, FIG.grab, P.accent);
+    P.ring(0.05, 0.05, 0.62, W, 0.06, Math.PI * 1.1, Math.PI * 1.9);
+  },
+  glacierRam: (P) => {
+    shield(P, -0.25, 0.05, 0.6, P.accent);
+    P.ink(rrect(T(0.55, 0.15, 1), -0.25, -0.3, 0.5, 0.6, 0.06), '#dff6ff');
+    crack(P, 0.55, 0.12, 0.45);
+    P.speedLines(-0.75, -0.3, 0.35, 3, 0.25, Math.PI);
+  },
+  // Vesper
+  backstabFrenzy: (P) => {
+    person(P, 0.25, 0.1, 0.55);
+    for (let i = 0; i < 3; i++) P.stroke([[-0.85 + i * 0.12, -0.6 + i * 0.35], [-0.25 + i * 0.12, -0.2 + i * 0.35]], P.accent, 0.1);
+    P.ring(0.25, 0.1, 0.72, W, 0.06, Math.PI * 0.6, Math.PI * 1.4);
+  },
+  eclipseFlip: (P) => {
+    P.circle(0.15, -0.15, 0.6, '#1a0e24', 0.12);
+    P.ring(0.15, -0.15, 0.6, P.accent, 0.06, 0, Math.PI * 2);
+    acroFig(P, 0, 0.1, 0.56, -1.6, FIG.bicycle);
+  },
+  moonfallSwap: (P) => {
+    ground(P, 0.88);
+    crescentMoon(P, -0.35, -0.55, 0.35, P.accent, 0.4);
+    acroFig(P, 0.2, -0.3, 0.45, 0.3, FIG.axe);
+    person(P, 0.25, 0.55, 0.3, P.accent);
+    P.stroke([[-0.75, 0.55], [-0.45, 0.2], [-0.15, 0.4], [0.05, 0.05]], W, 0.05);
+  },
+  // Briar
+  vineCyclone: (P) => {
+    for (let i = 0; i < 4; i++) P.stroke(curve(0, 0.15, 0.4 + i * 0.13, Math.PI * (0.2 + i * 0.4), Math.PI * (0.9 + i * 0.4)), i % 2 ? P.accent : W, 0.07);
+    acroFig(P, 0, 0.35, 0.5, Math.PI / 2, FIG.windmill);
+    leaf(P, 0.75, -0.6, 0.18, 0.5, P.accent);
+  },
+  slingKick: (P) => {
+    P.stroke([[-0.9, -0.7], [-0.5, -0.35], [-0.1, -0.15]], '#8a5a32', 0.09);
+    acroFig(P, 0.15, 0, 0.55, -0.15, { armL: [-2.6, 0], armR: [-2.4, 0], legL: [1.5, 0], legR: [1.65, 0] });
+    leaf(P, -0.55, 0.55, 0.2, -0.5, P.accent);
+    P.speedLines(-0.5, 0.25, 0.3, 2, 0.25, Math.PI);
+  },
+  brambleStorm: (P) => {
+    P.circle(0, 0, 0.32, P.accent, 0.1);
+    for (let i = 0; i < 10; i++) {
+      const a = (i / 10) * Math.PI * 2;
+      P.ink([[Math.cos(a) * 0.4, Math.sin(a) * 0.4], [Math.cos(a + 0.12) * 0.92, Math.sin(a + 0.12) * 0.92], [Math.cos(a + 0.25) * 0.45, Math.sin(a + 0.25) * 0.45]], '#8a5a32', 0.08);
+    }
+    flower(P, 0, 0, 0.18);
+  },
+  // Orion
+  meteorBarrage: (P) => {
+    ground(P, 0.88);
+    for (const [x, y] of [[-0.45, -0.55], [0.0, -0.25], [-0.5, 0.05], [0.05, 0.3]] as Pt[]) fist(P, x, y, 0.28, Math.PI / 4, W);
+    P.burst(0.45, 0.72, 0.1, 0.24, 7, P.accent);
+    arrow(P, [0.35, -0.6], [0.5, 0.45], P.accent, 0.08, 0.18);
+  },
+  reboundRocket: (P) => {
+    ground(P, 0.86);
+    crack(P, -0.3, 0.86, 0.6);
+    fist(P, 0.15, -0.15, 0.5, -Math.PI / 2, P.accent);
+    P.ring(0.15, -0.1, 0.42, W, 0.06, Math.PI * 0.2, Math.PI * 0.8);
+    P.ring(0.15, 0.25, 0.42, W, 0.06, Math.PI * 0.2, Math.PI * 0.8);
+    P.speedLines(0.15, 0.6, 0.3, 3, 0.18, Math.PI / 2);
+  },
+  pointBlankGaze: (P) => {
+    eye(P, -0.45, -0.1, 0.32);
+    P.stroke([[-0.15, -0.15], [0.9, -0.35]], P.accent, 0.16);
+    P.stroke([[-0.15, -0.05], [0.9, 0.15]], P.accent, 0.16);
+    P.burst(0.72, -0.1, 0.1, 0.28, 8, '#fff2b0');
+  },
+  // Kaelen
+  phaseLance: (P) => {
+    P.ring(-0.55, 0.15, 0.3, P.accent, 0.07, 0, Math.PI * 2);
+    P.stroke([[-0.3, 0.05], [0.85, -0.25]], W, 0.14);
+    P.ink([[0.85, -0.25], [0.55, -0.42], [0.62, -0.08]], P.accent, 0.08);
+    for (let i = 0; i < 3; i++) P.ring(0.2 + i * 0.2, -0.12 - i * 0.05, 0.18, P.accent, 0.05, 0, Math.PI * 2);
+  },
+  fluxPinwheel: (P) => {
+    P.ring(0, 0.1, 0.8, P.accent, 0.08, 0, Math.PI * 2);
+    for (let i = 0; i < 4; i++) arrow(P, [Math.cos(i * 1.57) * 0.95, 0.1 + Math.sin(i * 1.57) * 0.95], [Math.cos(i * 1.57) * 0.62, 0.1 + Math.sin(i * 1.57) * 0.62], W, 0.06, 0.14);
+    acroFig(P, 0, 0.12, 0.45, Math.PI / 2, FIG.split);
+  },
+  quantumFlip: (P) => {
+    person(P, -0.4, 0.25, 0.42, 'rgba(255,255,255,0.45)');
+    acroFig(P, 0.35, -0.15, 0.5, -0.9, FIG.kick, P.accent);
+    P.stroke([[-0.4, -0.25], [-0.15, -0.5], [0.1, -0.35], [0.3, -0.65]], W, 0.06);
+  },
+  // Sora
+  sonicRebound: (P) => {
+    ground(P, 0.86);
+    acroFig(P, -0.35, 0.2, 0.5, Math.PI, FIG.hand);
+    for (let i = 0; i < 3; i++) P.ring(0.35 + i * 0.16, -0.05, 0.25 + i * 0.12, i === 1 ? P.accent : W, 0.06, -1, 1);
+    shield(P, 0.75, 0.45, 0.22, '#9a8aa8');
+  },
+  feedbackShriek: (P) => {
+    P.circle(-0.5, 0, 0.26, W, 0.1);
+    P.ink([[-0.3, -0.08], [-0.1, 0], [-0.3, 0.08]], INK, 0.04);
+    for (let i = 0; i < 4; i++) P.ring(-0.35, 0, 0.35 + i * 0.18, i % 2 ? P.accent : W, 0.07, -0.7, 0.7);
+    bolt(P, 0.7, -0.55, 0.18, 0.2, P.accent);
+  },
+  machChase: (P) => {
+    for (let i = 0; i < 3; i++) P.ring(-0.5 + i * 0.25, 0, 0.5 - i * 0.08, i === 0 ? P.accent : W, 0.06, -1.1, 1.1);
+    acroFig(P, 0.45, 0, 0.45, 1.25, FIG.dive, P.accent);
+    P.burst(0.82, 0.05, 0.06, 0.16, 6, W);
+  },
+  // Magnus
+  shatterLance: (P) => {
+    P.stroke([[-0.85, 0.5], [0.15, -0.1]], W, 0.12);
+    P.ink([[0.15, -0.1], [-0.05, -0.32], [0.3, -0.25]], P.accent, 0.08);
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2 + 0.3;
+      shard(P, 0.45 + Math.cos(a) * 0.4, -0.2 + Math.sin(a) * 0.4, 0.18, a, i % 2 ? P.accent : W);
+    }
+  },
+  prismComet: (P) => {
+    ground(P, 0.88);
+    shield(P, 0.15, 0.1, 0.42, P.accent);
+    P.speedLines(-0.35, -0.55, 0.45, 3, 0.22, -Math.PI * 0.72);
+    P.burst(0.2, 0.8, 0.1, 0.26, 7, W);
+  },
+  vaultingLance: (P) => {
+    ground(P, 0.88);
+    P.stroke([[-0.75, 0.88], [0.1, -0.55]], W, 0.1);
+    acroFig(P, 0.25, -0.55, 0.4, 1.1, FIG.tuck, P.accent);
+    P.ink([[0.6, 0.88], [0.45, 0.4], [0.75, 0.45]], P.accent, 0.08);
+  },
+  // Zephyrine
+  accretionDisc: (P) => {
+    ellipse(P, 0, 0.05, 0.9, 0.35, P.accent, 0.1);
+    ellipse(P, 0, 0.05, 0.6, 0.22, W, 0.07);
+    P.circle(0, 0.05, 0.16, '#1a0e24', 0.1);
+    acroFig(P, 0, -0.35, 0.36, 0.3, FIG.kick);
+  },
+  slingshotMeteor: (P) => {
+    ellipse(P, -0.3, 0.45, 0.5, 0.18, W, 0.06);
+    P.stroke(curve(0.15, 0.1, 0.7, Math.PI * 1.0, Math.PI * 1.7), P.accent, 0.08);
+    acroFig(P, 0.55, -0.35, 0.36, 2.4, FIG.dive, P.accent);
+    P.burst(-0.3, 0.45, 0.06, 0.16, 6, W);
+  },
+  riftOrbit: (P) => {
+    P.ink([[-0.75, -0.6], [-0.55, 0], [-0.75, 0.6], [-0.85, 0]], '#1a0e24', 0.1);
+    P.ring(-0.72, 0, 0.36, P.accent, 0.05, -1.4, 1.4);
+    ellipse(P, 0.3, 0.1, 0.55, 0.22, W, 0.06);
+    P.circle(0.3, 0.1, 0.16, P.accent, 0.08);
+    acroFig(P, 0.75, -0.1, 0.3, -0.4, FIG.kick);
+  },
+  // Mateo
+  doubleRainbow: (P) => {
+    RAINBOW6.forEach((c, i) => P.stroke(curve(0, 0.7, 0.92 - i * 0.07, Math.PI, Math.PI * 2), c, 0.06));
+    RAINBOW6.forEach((c, i) => P.stroke(curve(0, 0.7, 0.45 - i * 0.05, Math.PI, Math.PI * 2), c, 0.04));
+    acroFig(P, 0, -0.05, 0.36, -0.3, FIG.kick);
+  },
+  prismShiftDash: (P) => {
+    RAINBOW6.forEach((c, i) => P.stroke([[-0.9, -0.35 + i * 0.12], [0.1, -0.35 + i * 0.12]], c, 0.07));
+    acroFig(P, 0.45, 0, 0.5, 0.2, FIG.punch);
+    P.circle(-0.6, -0.65, 0.16, W, 0.08);
+  },
+  spudSpike: (P) => {
+    ground(P, 0.88);
+    P.ink([[-0.25, -0.75], [0.3, -0.85], [0.6, -0.55], [0.4, -0.25], [-0.15, -0.25], [-0.4, -0.5]], '#d8a83a');
+    acroFig(P, -0.25, 0.15, 0.42, 0.4, FIG.axe);
+    person(P, 0.4, 0.55, 0.28, P.accent);
+  },
+  // Forge (drawn in the fighter's element)
+  fc_meteorSpiral: (P) => {
+    ground(P, 0.88);
+    swirl(P, -0.35, -0.35, 0.42, 1.6, W);
+    acroFig(P, 0.2, 0.1, 0.48, 2.6, FIG.dive, P.accent);
+    P.burst(0.4, 0.78, 0.08, 0.2, 6, W);
+  },
+  fc_hookRush: (P) => {
+    P.stroke([[-0.9, 0.5], [-0.55, 0.2], [-0.3, 0.3], [0.05, 0.05]], W, 0.07);
+    for (const [x, y] of [[0.3, -0.35], [0.5, 0.05], [0.3, 0.45]] as Pt[]) fist(P, x, y, 0.28, 0, P.accent);
+  },
+  fc_blindside: (P) => {
+    person(P, -0.45, 0.15, 0.45, 'rgba(255,255,255,0.45)');
+    fist(P, 0.35, 0.05, 0.55, Math.PI, P.accent);
+    shield(P, -0.05, 0.1, 0.3, '#9a8aa8');
+    P.detail([[-0.2, -0.05], [0.05, 0.15], [-0.1, 0.3]], 0.06);
+  },
+  fc_pillarRider: (P) => {
+    ground(P, 0.9);
+    P.ink(rrect(T(0, 0.45, 1), -0.25, -0.45, 0.5, 0.9, 0.08), P.accent);
+    acroFig(P, 0, -0.45, 0.4, 0, FIG.uppercut);
+    for (const x of [-0.65, 0.65]) arrow(P, [x, 0.5], [x, -0.4], W, 0.07, 0.16);
+  },
+  fc_suplexComet: (P) => {
+    ground(P, 0.88);
+    P.stroke(curve(-0.2, 0.3, 0.6, Math.PI * 1.1, Math.PI * 1.9), W, 0.07);
+    acroFig(P, 0.4, -0.35, 0.4, 2.0, FIG.axe, P.accent);
+    person(P, -0.45, 0.6, 0.3);
+  },
+  fc_phantomSurge: (P) => {
+    for (let i = 0; i < 3; i++) person(P, -0.6 + i * 0.35, 0.1, 0.42, i === 2 ? P.accent : `rgba(255,255,255,${0.25 + i * 0.2})`);
+    P.speedLines(-0.2, -0.5, 0.5, 2, 0.2, Math.PI);
+  },
+  fc_implosionNova: (P) => {
+    P.burst(0, 0, 0.35, 0.85, 10, P.accent);
+    for (let i = 0; i < 4; i++) arrow(P, [Math.cos(i * 1.57 + 0.78) * 0.95, Math.sin(i * 1.57 + 0.78) * 0.95], [Math.cos(i * 1.57 + 0.78) * 0.5, Math.sin(i * 1.57 + 0.78) * 0.5], W, 0.06, 0.14);
+    P.circle(0, 0, 0.22, W, 0.08);
+  },
+  fc_boltStep: (P) => {
+    bolt(P, -0.45, 0, 0.55, -0.4, P.accent);
+    person(P, 0.45, 0.15, 0.45);
+    arrow(P, [-0.1, -0.6], [0.6, -0.6], W, 0.07, 0.16);
+  },
+};
+
+/** Icon for a skill combination, drawn in the fighter's element with the gold combo frame. */
+export function comboIcon(def: CharacterDef, move: MoveDef, size = 96): string {
+  return renderIcon(`${def.id}-${def.rev ?? 0}-combo-${move.id}-${size}`, def.element, 'skill1', move.type, COMBO_ICONS[move.id], size, false, true);
+}
+
+/** Combo icon in a given element (Combo List for the Forge). */
+export function comboIconIn(element: ElementId, move: MoveDef, size = 96): string {
+  return renderIcon(`el-${element}-combo-${move.id}-${size}`, element, 'skill1', move.type, COMBO_ICONS[move.id], size, false, true);
+}
+
+/** Every combo move that has a hand-drawn icon (tests). */
+export const COMBO_ICON_IDS = Object.keys(COMBO_ICONS);
+
 // ---------------------------------------------------------------------------
 const cache = new Map<string, string>();
 
@@ -1339,7 +1722,7 @@ export function forgeIcon(id: string, element: ElementId, type: AttackType, ult:
   return renderIcon(`forge-${id}-${element}-${size}`, element, ult ? 'ultimate' : 'skill1', type, FORGE_ICONS[id], size, true);
 }
 
-function renderIcon(key: string, element: ElementId, slot: IconSlot, type: AttackType | null, draw: Draw | undefined, size: number, badge = false): string {
+function renderIcon(key: string, element: ElementId, slot: IconSlot, type: AttackType | null, draw: Draw | undefined, size: number, badge = false, combo = false): string {
   const hit = cache.get(key);
   if (hit) return hit;
   const c = document.createElement('canvas');
@@ -1400,6 +1783,32 @@ function renderIcon(key: string, element: ElementId, slot: IconSlot, type: Attac
     g.fill();
     g.scale(size * 0.085, size * 0.085);
     drawElementGlyph(g, element, hexToCss(col.light));
+    g.restore();
+  }
+  // Skill combinations: a gold inner frame and a double-chevron badge.
+  if (combo) {
+    g.save();
+    g.strokeStyle = GOLD;
+    g.lineWidth = size * 0.035;
+    g.beginPath();
+    g.roundRect(size * 0.08, size * 0.08, size * 0.84, size * 0.84, size * 0.13);
+    g.stroke();
+    g.translate(size * 0.8, size * 0.2);
+    g.fillStyle = INK;
+    g.beginPath();
+    g.arc(0, 0, size * 0.13, 0, Math.PI * 2);
+    g.fill();
+    g.strokeStyle = GOLD;
+    g.lineWidth = size * 0.03;
+    g.lineCap = 'round';
+    g.lineJoin = 'round';
+    for (const dx of [-0.045, 0.03]) {
+      g.beginPath();
+      g.moveTo(size * (dx - 0.03), -size * 0.055);
+      g.lineTo(size * (dx + 0.025), 0);
+      g.lineTo(size * (dx - 0.03), size * 0.055);
+      g.stroke();
+    }
     g.restore();
   }
   // Attack-type stripe

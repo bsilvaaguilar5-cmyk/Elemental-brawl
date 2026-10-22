@@ -2,10 +2,9 @@ import * as THREE from 'three';
 import { CHARACTERS } from '../../config/characters';
 import { makeM1Moves } from '../../combat/common';
 import { spec, groundAhead } from '../../combat/actions';
-import { flurry, counter, counterHit, type Flavor } from '../../combat/melee';
-import { merge, cone, SHARED } from '../../render/toon';
+import { acrobat, flurry, counter, counterHit, variant, type Flavor } from '../../combat/melee';
 import { rand, TAU, yawOf } from '../../core/math';
-import { emitFrom } from '../shared';
+import { emitFrom, linkCombos } from '../shared';
 import { buildVesperRig } from './model';
 import type { CharacterDef, ResourceDef } from '../types';
 import type { Fighter } from '../../combat/fighter';
@@ -14,6 +13,7 @@ import type { VFX } from '../../render/vfx';
 
 const C = CHARACTERS.vesper;
 const S = C.skills;
+const X = C.combos;
 const VIOLET = 0x9a5cff;
 const PALE = 0xd9c2ff;
 const _v = new THREE.Vector3();
@@ -26,23 +26,6 @@ function smoke(vfx: VFX, p: THREE.Vector3, scale = 1): void {
 }
 
 const shadow = (hexTime?: number): Flavor => ({ element: 'shadow', status: hexTime ? 'hexed' : undefined, statusTime: hexTime, fx: (f, at, power) => smoke(f.match.vfx, at, 0.4 + power * 0.5) });
-
-/** Claw-like shadow hands that rise around a point; they belong to the grab and vanish with it. */
-function shadowHandsMesh(): THREE.Mesh {
-  const parts: THREE.BufferGeometry[] = [];
-  const n = 5;
-  for (let i = 0; i < n; i++) {
-    const a = (i / n) * TAU + rand(-0.2, 0.2);
-    const r = rand(0.6, 0.9);
-    const h = rand(1.3, 1.9);
-    parts.push(cone(0.2, h, 5, i % 2 ? 0x1a0d30 : 0x2e1a52, { x: Math.cos(a) * r, y: h / 2, z: Math.sin(a) * r, rx: Math.sin(a) * 0.5, rz: -Math.cos(a) * 0.5 }));
-    parts.push(cone(0.07, h * 0.45, 4, 0x9a5cff, { x: Math.cos(a) * r * 0.86, y: h * 0.9, z: Math.sin(a) * r * 0.86, rx: Math.sin(a) * 0.8, rz: -Math.cos(a) * 0.8 }));
-  }
-  const geo = merge(parts, true);
-  const mesh = new THREE.Mesh(geo, SHARED.toonVC);
-  mesh.add(new THREE.Mesh(geo, SHARED.outline));
-  return mesh;
-}
 
 // ---------------------------------------------------------------------------
 // Umbra: builds while she goes untouched and pays out on her next ability
@@ -122,93 +105,26 @@ const nightRend = flurry('nightRend', S.nightRend, shadow(S.nightRend.hexTime), 
   },
 });
 
-/** Ranged grab: a hand crawls along the floor and drags its catch under. */
-const SG = S.shadowGrasp;
-const shadowGrasp: MoveDef = {
-  id: 'shadowGrasp',
-  name: SG.name,
-  type: 'GRAB',
-  desc: SG.desc,
-  anim: 'castDown',
-  startup: SG.startup,
-  active: SG.active,
-  endlag: SG.endlag,
-  cooldown: SG.cooldown,
-  damage: SG.damage,
-  canAir: false,
-  track: true,
-  moveMult: 0,
-  ai: { min: 2, max: SG.range, kind: 'ranged', weight: 1.1, needsGround: true },
-  onActiveStart(f) {
-    const mt = f.match;
-    const fwd = f.forward(new THREE.Vector3());
-    const floor = Math.max(0, f.groundY);
-    mt.audio.play('shade', { pos: f.pos, pitch: 0.7 });
-    mt.projectiles.spawn({
-      owner: f,
-      element: 'shadow',
-      pos: f.pos.clone().addScaledVector(fwd, 0.8).setY(floor + 0.3),
-      vel: fwd.multiplyScalar(SG.speed),
-      radius: 0.8,
-      life: SG.range / SG.speed,
-      reflectable: false,
-      filter: (_p, t) => t.grounded,
-      spec: () => spec(f, { name: SG.name, type: 'GRAB', damage: SG.damage, hitstun: 1.2, stunKind: 'grabbed', unblockable: true, noCounter: true, armorPierce: true, silent: true }),
-      onUpdate: (p) => {
-        mt.vfx.burst(p.pos.clone().setY(floor + 0.05), { count: 2, color: 0x2a1650, color2: 0x0e0818, speed: [0.3, 1], up: 0.5, life: [0.4, 0.7], size: [0.3, 0.5], sizeEnd: 0.1, shape: 'puff', additive: false, flat: true });
-        mt.vfx.burst(p.pos.clone().setY(floor + 0.1), { count: 1, color: PALE, color2: VIOLET, speed: [0.5, 1.5], up: 2, life: [0.2, 0.4], size: [0.05, 0.08], shape: 'spark' });
-      },
-      onHit: (_p, t, r) => {
-        if (r !== 'hit') return;
-        dragUnder(f, t);
-      },
-    });
-  },
-};
-
-/** The grasped target sinks into shadow hands, then is hurled back out. */
-function dragUnder(f: Fighter, t: Fighter): void {
-  const mt = f.match;
-  const base = t.pos.clone();
-  const floor = Math.max(0, t.groundY);
-  const hands = shadowHandsMesh();
-  hands.position.set(base.x, floor, base.z);
-  hands.scale.set(1, 0.01, 1);
-  mt.scene.add(hands);
-  smoke(mt.vfx, base, 1);
-  let time = 0;
-  let thrown = false;
-  mt.addEffect({
-    update(dt) {
-      time += dt;
-      hands.scale.y = Math.min(1, time * 5);
-      hands.rotation.y += dt * 3;
-      const holding = t.alive && t.state === 'stun' && t.stunKind === 'grabbed';
-      if (time < 0.55 && holding) {
-        t.teleport(base.clone().setY(base.y - time * 1.1));
-        t.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
-        if (Math.random() < 0.5) smoke(mt.vfx, base, 0.25);
-        return true;
-      }
-      if (!thrown) {
-        thrown = true;
-        if (holding) {
-          t.teleport(base);
-          smoke(mt.vfx, base.clone().setY(base.y + 0.4), 1.6);
-          mt.vfx.shockwave(base.clone().setY(floor + 0.05), PALE, 3.2, 0.3);
-          mt.audio.play('bigExplosion', { pos: base, vol: 0.5, pitch: 1.3 });
-          mt.combat.applyHit(f, t, spec(f, { name: SG.name, type: 'GRAB', damage: SG.slamDamage * (f.awakened ? 1.25 : 1), knockback: 4, lift: 16, ragdoll: true, ragdollTime: 1, heavy: true, unblockable: true, noCounter: true, armorPierce: true, status: 'hexed', statusTime: SG.hexTime }), base);
-        }
-      }
-      hands.scale.y = Math.max(0.01, 1 - (time - 0.55) * 5);
-      return time < 0.8;
-    },
-    dispose() {
-      hands.removeFromParent();
-      hands.geometry.dispose();
-    },
-  });
+/** A shadow crescent swept in an arc in front of her. */
+function crescentTrail(f: Fighter): void {
+  f.match.vfx.burst(f.rig.worldPos('footR', _v), { count: 3, color: PALE, color2: VIOLET, speed: [0.3, 1.2], life: [0.25, 0.45], size: [0.12, 0.22], shape: 'spark' });
+  f.match.vfx.burst(f.rig.worldPos('footR', _v), { count: 1, color: 0x2a1650, color2: 0x0e0818, speed: [0.1, 0.5], life: [0.4, 0.6], size: [0.25, 0.4], sizeEnd: 0.05, shape: 'puff', additive: false });
 }
+
+/** Launcher: an overhead bicycle kick that leaves her hanging after the target. */
+const CF = S.crescentFlip;
+const crescentFlip = acrobat('crescentFlip', CF, shadow(CF.hexTime), {
+  anim: 'bicycleKick',
+  leap: [3, 6],
+  single: true,
+  selfLift: 10,
+  ai: { min: 0, max: 3, kind: 'melee', weight: 1.2 },
+  trail: (f) => crescentTrail(f),
+  onHit: (f, t) => {
+    f.match.vfx.shockwave(t.chest(), PALE, 2.6, 0.25, { normal: new THREE.Vector3(1, 0, 0).applyAxisAngle(new THREE.Vector3(0, 1, 0), f.facing) });
+    smoke(f.match.vfx, t.chest(), 0.8);
+  },
+});
 
 /** Evasion counter: phase out and drift back; anything that passes through gets punished. */
 const FD = S.fade;
@@ -254,6 +170,69 @@ const fade: MoveDef = {
     f.visual.visible = true;
   },
 };
+
+// ---------------------------------------------------------------------------
+// Skill combinations
+// ---------------------------------------------------------------------------
+/** Shadow Swap -> Night Rend: a harder, hungrier frenzy from behind. */
+const backstabFrenzy = variant(nightRend, {
+  id: 'backstabFrenzy',
+  name: X.backstabFrenzy.name,
+  desc: X.backstabFrenzy.desc,
+  power: 1.3,
+  startup: X.backstabFrenzy.startup,
+  onHitTarget: (f, _t, s) => {
+    // Night Rend already heals; drink as much again.
+    if (s.damage > 0) f.health = Math.min(f.maxHealth, f.health + s.damage * f.damageMult() * X.backstabFrenzy.lifesteal);
+  },
+});
+
+/** Fade -> Crescent Flip: an unblockable bicycle kick on the attacker. */
+const eclipseFlip = acrobat('eclipseFlip', X.eclipseFlip, shadow(X.eclipseFlip.hexTime), {
+  anim: 'bicycleKick',
+  dive: [16, 4],
+  home: true,
+  single: true,
+  selfLift: 10,
+  ai: { min: 0, max: 8, kind: 'melee', weight: 1.4 },
+  trail: (f) => crescentTrail(f),
+});
+
+/** Crescent Flip -> Shadow Swap: blink above the launched target and spike them down. */
+const moonBase = acrobat('moonfallSwap', X.moonfallSwap, shadow(X.moonfallSwap.hexTime), {
+  anim: 'axeFlip',
+  dive: [26, 0],
+  home: true,
+  spike: true,
+  single: true,
+  landStop: true,
+  ai: { min: 0, max: 12, kind: 'melee', weight: 1.4 },
+  trail: (f) => crescentTrail(f),
+});
+const moonfallSwap: MoveDef = {
+  ...moonBase,
+  onStart(f, m) {
+    moonBase.onStart!(f, m);
+    const t = m.data.target as Fighter | null;
+    if (!t || !t.alive || t.pos.distanceTo(f.pos) > X.moonfallSwap.reach) return;
+    const from = f.pos.clone();
+    f.teleport(t.pos.clone().setY(t.pos.y + 1.8));
+    f.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+    m.lunge = new THREE.Vector3(0, 0, 0);
+    m.keepVy = false;
+    f.invuln = Math.max(f.invuln, 0.15);
+    smoke(f.match.vfx, from, 1);
+    smoke(f.match.vfx, f.chest(), 1);
+    f.match.vfx.bolt(from, f.pos.clone(), VIOLET, { width: 0.1, segments: 8, branches: 0, life: 0.2, jag: 0.4 });
+    f.match.audio.play('shade', { pos: f.pos, pitch: 1.3 });
+  },
+};
+
+const COMBOS = linkCombos('vesper', [
+  [shadowSwap, nightRend, backstabFrenzy],
+  [fade, crescentFlip, eclipseFlip],
+  [crescentFlip, shadowSwap, moonfallSwap],
+]);
 
 // ---------------------------------------------------------------------------
 // Eclipse Execution: blink between every enemy nearby, then one final slash for all.
@@ -340,7 +319,8 @@ export const VESPER: CharacterDef = {
   numbers: C,
   buildRig: buildVesperRig,
   m1: makeM1Moves(C, 'shadow'),
-  skills: [shadowSwap, nightRend, shadowGrasp, fade],
+  skills: [shadowSwap, nightRend, crescentFlip, fade],
+  combos: COMBOS,
   ultimate: eclipseExecution,
   resource: UMBRA,
   awakening: {

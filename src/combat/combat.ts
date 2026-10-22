@@ -183,7 +183,11 @@ export class CombatSystem {
     }
 
     // ---- Damage --------------------------------------------------------------
+    tgt.hitWhileFrozen = tgt.state === 'stun' && tgt.stunKind === 'frozen';
     let dmg = spec.damage * att.damageMult();
+    // Variant moves (skill combos) hit harder or softer than their base move.
+    const live = att.state === 'move' ? att.move : null;
+    if (live?.def.power) dmg *= live.def.power;
     // Combo scaling: long combos deal less per hit and leave less hitstun.
     const C = G.combo;
     const chain = tgt.hurtCombo.timer > 0 ? tgt.hurtCombo.hits : 0;
@@ -320,6 +324,8 @@ export class CombatSystem {
       const spikeGround = !!spec.spike && tgt.grounded;
       if (spikeGround) vel.y = G.m1Finisher.downslam.groundLift;
       const launch = !spec.airLaunch && (forceRagdoll || lift >= 12 || kb >= G.ragdoll.launchThreshold || tgt.state === 'ragdoll');
+      // Launching someone opens a pursuit window for the attacker.
+      if ((launch && vel.y > 6) || spec.airLaunch) att.launched = { target: tgt, at: m.time };
       if (launch) {
         tgt.enterRagdoll(vel, spec.ragdollTime ?? G.ragdoll.min);
         if (spikeGround) m.onGroundSlam(tgt, 20);
@@ -365,6 +371,7 @@ export class CombatSystem {
       if (tgt.isPlayer && heavy) m.hud.flash(0xffffff, Math.min(0.22, 0.06 + dmg * 0.01));
     }
     if (reaction) this.triggerReaction(reaction, att, tgt);
+    if (live) live.def.onHitTarget?.(att, tgt, spec);
     att.def.onHitDealt?.(att, tgt, spec);
     return armored ? 'armored' : 'hit';
   }

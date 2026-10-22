@@ -25,7 +25,8 @@ function parseAutoTest(): AutoTest | null {
 /** Debug view: every ability icon in one grid (open with ?iconsheet). */
 async function iconSheet(): Promise<void> {
   const { ROSTER } = await import('./characters/registry');
-  const { abilityIcon } = await import('./ui/abilityIcons');
+  const { abilityIcon, comboIcon, comboIconIn } = await import('./ui/abilityIcons');
+  const { forgeCombos } = await import('./characters/custom/forge');
   document.getElementById('loading')?.remove();
   const root = document.getElementById('root')!;
   root.style.cssText = 'overflow:auto;padding:16px;background:#2a1a2e;display:grid;gap:10px;';
@@ -41,8 +42,18 @@ async function iconSheet(): Promise<void> {
       cell.innerHTML = `<img width="80" height="80" src="${abilityIcon(c, sl)}"/><span>${names[i]}</span>`;
       row.appendChild(cell);
     });
+    for (const cb of c.combos ?? []) {
+      const cell = document.createElement('div');
+      cell.style.cssText = 'display:flex;flex-direction:column;align-items:center;width:96px;text-align:center;color:#ffd24a';
+      cell.innerHTML = `<img width="80" height="80" src="${comboIcon(c, cb.move)}"/><span>${cb.move.name}</span>`;
+      row.appendChild(cell);
+    }
     root.appendChild(row);
   }
+  const forge = document.createElement('div');
+  forge.style.cssText = 'display:flex;gap:12px;align-items:center;font:700 13px sans-serif;color:#ffd24a';
+  forge.innerHTML = '<div style="width:120px">Forge combos</div>' + forgeCombos('fire').map((cb) => `<div style="display:flex;flex-direction:column;align-items:center;width:96px;text-align:center"><img width="80" height="80" src="${comboIconIn('fire', cb.move)}"/><span>${cb.move.name}</span></div>`).join('');
+  root.appendChild(forge);
 }
 
 async function boot(): Promise<void> {

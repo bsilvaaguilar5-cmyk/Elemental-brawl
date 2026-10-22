@@ -54,9 +54,22 @@ export type AnimName =
   | 'backfist'
   | 'hammerFist'
   | 'slideKick'
-  | 'divePunch';
+  | 'divePunch'
+  | 'corkscrew'
+  | 'butterflyKick'
+  | 'raveL'
+  | 'raveR'
+  | 'scissorKick'
+  | 'handspring'
+  | 'bicycleKick'
+  | 'helicopter'
+  | 'cannonball'
+  | 'diveKick'
+  | 'drillKick'
+  | 'axeFlip'
+  | 'vaultKick';
 
-export type ClipName = 'dashF' | 'dashB' | 'dashL' | 'dashR' | 'airDash' | 'doubleJump' | 'slide' | 'landRoll' | 'land' | 'escape' | 'kipUp';
+export type ClipName = 'dashF' | 'dashB' | 'dashL' | 'dashR' | 'airDash' | 'doubleJump' | 'doubleJumpB' | 'doubleJumpL' | 'doubleJumpR' | 'slide' | 'landRoll' | 'land' | 'escape' | 'kipUp' | 'wallKick' | 'flipJump' | 'pursuit';
 
 type Ease = (k: number) => number;
 const ease = {
@@ -346,6 +359,119 @@ export const ATTACK_ANIMS: Record<AnimName, AttackAnim> = {
     antic: both({ spine: [0.6, 0, 0], hipL: [-0.9, 0, 0], kneeL: [1.2, 0, 0], hipR: [0.4, 0, 0], kneeR: [0.6, 0, 0] }, [0.9, 0, 0.3], [-0.3, 0, 0]),
     strike: both({ spine: [0.7, 0, 0], hipL: [-0.9, 0, 0], kneeL: [1.2, 0, 0], hipR: [0.4, 0, 0], kneeR: [0.6, 0, 0] }, [1.0, 0, 0.3], [-0.2, 0, 0]),
   },
+  // ---- Acrobatics (v1.9) -----------------------------------------------------
+  /** Flying punch in a full barrel roll. */
+  corkscrew: {
+    antic: { spine: [0.4, 0.7, 0], shoulderR: [0.5, 0, -0.2], elbowR: [-2.0, 0, 0], shoulderL: [-1.1, 0, 0.4], elbowL: [-1.5, 0, 0], ...crouchLegs, hipsY: -0.28 },
+    strike: { hips: [0.9, 0, 0], spine: [0.2, 0, 0], neck: [-0.7, 0, 0], shoulderR: [-3.0, 0, 0.05], elbowR: [0, 0, 0], shoulderL: [0.5, 0, 0.35], elbowL: [-0.3, 0, 0], hipL: [0.25, 0, 0.12], kneeL: [0.4, 0, 0], hipR: [0.1, 0, -0.12], kneeR: [0.2, 0, 0] },
+    follow: { spine: [0.5, -0.1, 0], shoulderR: [-1.5, 0, 0.1], elbowR: [-0.4, 0, 0], ...lungeLegs },
+    roll: TAU,
+    hop: 0.2,
+    span: 'active',
+  },
+  /** Body flat to the floor, legs scissoring through a horizontal spin. */
+  butterflyKick: {
+    antic: { ...crouchLegs, spine: [0.55, 1.1, 0], ...both({}, [-0.4, 0, 1.3], [-0.3, 0, 0]), hipsY: -0.42 },
+    strike: { hips: [1.3, 0, 0], spine: [0.1, 0, 0], neck: [-0.9, 0, 0], ...both({}, [-1.5, 0, 1.45], [-0.1, 0, 0]), hipL: [0.7, 0, 0.35], kneeL: [0.05, 0, 0], hipR: [-0.9, 0, -0.35], kneeR: [0.05, 0, 0] },
+    follow: { ...crouchLegs, spine: [0.35, 0, 0], ...both({}, [-0.6, 0, 0.9], [-0.6, 0, 0]), hipsY: -0.3 },
+    twist: TAU,
+    hop: 0.85,
+    span: 'active',
+  },
+  /** Mid-air spinning kick flurry (alternates with raveR; both share the spin). */
+  raveL: {
+    antic: { ...tuck, hipL: [-1.7, 0, 0.1], kneeL: [0.1, 0, 0] },
+    strike: { spine: [-0.2, 0, 0.3], hipL: [-1.6, 0, 0.4], kneeL: [0.05, 0, 0], hipR: [-0.6, 0, -0.2], kneeR: [1.6, 0, 0], ...both({}, [-0.6, 0, 1.3], [-0.3, 0, 0]) },
+    follow: { ...tuck },
+    twist: TAU * 2,
+    hop: 0.55,
+    span: 'all',
+  },
+  raveR: {
+    antic: { ...tuck, hipR: [-1.7, 0, -0.1], kneeR: [0.1, 0, 0] },
+    strike: { spine: [-0.2, 0, -0.3], hipR: [-1.6, 0, -0.4], kneeR: [0.05, 0, 0], hipL: [-0.6, 0, 0.2], kneeL: [1.6, 0, 0], ...both({}, [-0.6, 0, 1.3], [-0.3, 0, 0]) },
+    follow: { ...tuck },
+    twist: TAU * 2,
+    hop: 0.55,
+    span: 'all',
+  },
+  /** Front flip with the legs split front and back like scissors. */
+  scissorKick: {
+    antic: { ...crouchLegs, ...both({ spine: [0.45, 0, 0] }, [0.7, 0, 0.4], [-0.6, 0, 0]), hipsY: -0.42 },
+    strike: { spine: [0.1, 0, 0], hipL: [-1.75, 0, 0.1], kneeL: [0.05, 0, 0], hipR: [1.0, 0, -0.1], kneeR: [0.1, 0, 0], ...both({}, [-0.5, 0, 1.2], [-0.3, 0, 0]) },
+    follow: { ...lungeLegs, spine: [0.4, 0, 0], ...both({}, [-0.6, 0, 0.7], [-0.8, 0, 0]), hipsY: -0.22 },
+    flip: TAU,
+    hop: 0.9,
+    span: 'strike',
+  },
+  /** Back handspring (during startup), then both feet drive forward. */
+  handspring: {
+    antic: { spine: [-0.6, 0, 0], neck: [-0.6, 0, 0], ...both({}, [-3.0, 0, 0.3], [-0.1, 0, 0]), hipL: [0.3, 0, 0.1], hipR: [0.3, 0, -0.1], kneeL: [0.5, 0, 0], kneeR: [0.5, 0, 0] },
+    strike: { hips: [-1.0, 0, 0], spine: [0.3, 0, 0], neck: [0.5, 0, 0], hipL: [-0.5, 0, 0.1], hipR: [-0.5, 0, -0.1], kneeL: [0.05, 0, 0], kneeR: [0.05, 0, 0], footL: [-0.5, 0, 0], footR: [-0.5, 0, 0], ...both({}, [0.9, 0, 0.6], [-0.3, 0, 0]) },
+    follow: { ...crouchLegs, spine: [0.35, 0, 0], ...both({}, [-0.6, 0, 0.6], [-0.9, 0, 0]), hipsY: -0.3 },
+    flip: -TAU,
+    hop: 0.8,
+    span: 'startup',
+  },
+  /** Fall back into an overhead bicycle kick and come back upright. */
+  bicycleKick: {
+    antic: { ...crouchLegs, ...both({ spine: [0.3, 0, 0] }, [0.6, 0, 0.5], [-0.6, 0, 0]), hipsY: -0.38 },
+    strike: { spine: [-0.4, 0, 0], neck: [-0.6, 0, 0], hipR: [-2.9, 0, -0.1], kneeR: [0.05, 0, 0], hipL: [0.5, 0, 0.1], kneeL: [1.4, 0, 0], ...both({}, [0.8, 0, 1.1], [-0.2, 0, 0]) },
+    follow: { hipR: [-1.2, 0, 0], kneeR: [1.2, 0, 0], ...crouchLegs, spine: [0.3, 0, 0], ...both({}, [-0.5, 0, 0.7], [-0.7, 0, 0]) },
+    flip: -2.5,
+    hop: 1.15,
+    span: 'strike',
+    shape: 'pingpong',
+  },
+  /** Breakdance windmill: low to the floor, legs spread and spinning. */
+  helicopter: {
+    antic: { ...crouchLegs, spine: [0.9, 0.8, 0], ...both({}, [-0.6, 0, 0.3], [-0.2, 0, 0]), hipsY: -0.6 },
+    strike: { hips: [0.75, 0, 0.35], spine: [0.6, 0, 0], ...both({}, [-0.2, 0, 0.5], [-0.1, 0, 0]), hipL: [-0.4, 0, 1.35], kneeL: [0.05, 0, 0], hipR: [-0.4, 0, -1.35], kneeR: [0.05, 0, 0], hipsY: -0.62 },
+    follow: { ...crouchLegs, spine: [0.5, 0, 0], hipsY: -0.45 },
+    twist: TAU * 2,
+    span: 'all',
+  },
+  /** Tucked into a ball, tumbling forward. */
+  cannonball: {
+    antic: { ...crouchLegs, ...both({ spine: [0.6, 0, 0] }, [-1.0, 0, 0.3], [-1.8, 0, 0]), hipsY: -0.4 },
+    strike: { ...tuck },
+    follow: { ...crouchLegs, ...both({ spine: [0.4, 0, 0] }, [-0.7, 0, 0.6], [-1.0, 0, 0]), hipsY: -0.3 },
+    flip: TAU * 2,
+    hop: 0.3,
+    span: 'all',
+  },
+  /** Diagonal flying kick down at the target. */
+  diveKick: {
+    antic: { ...tuck, hipsY: 0 },
+    strike: { hips: [0.65, 0, 0], spine: [-0.15, 0, 0], neck: [-0.4, 0, 0], hipR: [-0.55, 0, -0.08], kneeR: [0.05, 0, 0], footR: [-0.5, 0, 0], hipL: [-1.6, 0, 0.12], kneeL: [2.1, 0, 0], ...both({}, [0.7, 0, 0.6], [-0.4, 0, 0]) },
+    follow: { ...crouchLegs, spine: [0.4, 0, 0], ...both({}, [-0.5, 0, 0.7], [-0.8, 0, 0]), hipsY: -0.35 },
+  },
+  /** Dive kick spinning like a drill. */
+  drillKick: {
+    antic: { ...tuck, hipsY: 0 },
+    strike: { hips: [0.8, 0, 0], spine: [-0.1, 0, 0], neck: [-0.5, 0, 0], hipR: [-0.4, 0, -0.05], kneeR: [0.05, 0, 0], footR: [-0.5, 0, 0], hipL: [-0.35, 0, 0.05], kneeL: [0.1, 0, 0], ...both({}, [-3.0, 0, 0.15], [-0.1, 0, 0]) },
+    follow: { ...crouchLegs, spine: [0.4, 0, 0], hipsY: -0.35 },
+    twist: TAU * 3,
+    span: 'active',
+  },
+  /** Front flip that comes out of the rotation heel-first. */
+  axeFlip: {
+    antic: { ...crouchLegs, ...both({ spine: [0.5, 0, 0] }, [0.7, 0, 0.3], [-0.6, 0, 0]), hipsY: -0.45 },
+    strike: { hipR: [-0.3, 0, 0], kneeR: [0.15, 0, 0], hipL: [0.6, 0, 0], kneeL: [1.1, 0, 0], spine: [0.7, 0, 0], ...both({}, [0.3, 0, 0.7], [-0.4, 0, 0]), hipsY: -0.24 },
+    follow: { hipR: [-0.5, 0, 0], kneeR: [0.6, 0, 0], ...crouchLegs, spine: [0.5, 0, 0], hipsY: -0.32 },
+    flip: TAU,
+    hop: 1.0,
+    span: 'startup',
+  },
+  /** Plant both hands, vault over them and kick out forward. */
+  vaultKick: {
+    antic: both({ spine: [1.1, 0, 0], neck: [-0.5, 0, 0], ...crouchLegs, hipsY: -0.5 }, [-1.2, 0, 0.2], [-0.1, 0, 0]),
+    strike: { spine: [-0.2, 0, 0], hipL: [-1.7, 0, 0.12], hipR: [-1.7, 0, -0.12], kneeL: [0.05, 0, 0], kneeR: [0.05, 0, 0], ...both({}, [0.6, 0, 0.5], [-0.3, 0, 0]) },
+    follow: { ...lungeLegs, spine: [0.3, 0, 0], ...both({}, [-0.6, 0, 0.6], [-0.9, 0, 0]) },
+    flip: TAU,
+    hop: 1.05,
+    span: 'startup',
+  },
   awaken: {
     antic: both({ ...crouchLegs, spine: [0.5, 0, 0], hipsY: -0.35 }, [0.2, 0, 0.3], [-2.0, 0, 0]),
     strike: both({ spine: [-0.45, 0, 0], neck: [-0.5, 0, 0], hipsY: 0.05 }, [-0.6, 0, 1.5], [-0.2, 0, 0]),
@@ -373,6 +499,12 @@ const MOVE_CLIPS: Record<ClipName, MoveClip> = {
   dashR: { pose: { ...both({}, [-3.0, 0, 0.35], [-0.1, 0, 0]), hipL: [-0.1, 0, 0.9], hipR: [-0.1, 0, -0.9], kneeL: [0.1, 0, 0], kneeR: [0.1, 0, 0] }, roll: -TAU, hop: 0.75 },
   airDash: { pose: { hips: [1.1, 0, 0], spine: [0.1, 0, 0], neck: [-0.8, 0, 0], ...both({}, [1.2, 0, 0.3], [-0.2, 0, 0]), hipL: [0.25, 0, 0.1], hipR: [0.1, 0, -0.1], kneeL: [0.6, 0, 0], kneeR: [0.2, 0, 0] } },
   doubleJump: { pose: tuck, to: { ...both({ spine: [0.1, 0, 0] }, [-0.5, 0, 1.0], [-0.4, 0, 0]), hipL: [-0.6, 0, 0.1], kneeL: [0.8, 0, 0], hipR: [0.1, 0, -0.1], kneeR: [0.4, 0, 0] }, flip: TAU },
+  doubleJumpB: { pose: tuck, to: { ...both({ spine: [-0.1, 0, 0] }, [-0.6, 0, 1.1], [-0.3, 0, 0]), hipL: [-0.5, 0, 0.1], kneeL: [0.9, 0, 0], hipR: [-0.1, 0, -0.1], kneeR: [0.5, 0, 0] }, flip: -TAU },
+  doubleJumpL: { pose: { ...both({}, [-2.9, 0, 0.45], [-0.1, 0, 0]), hipL: [-0.2, 0, 0.8], hipR: [-0.2, 0, -0.8], kneeL: [0.2, 0, 0], kneeR: [0.2, 0, 0] }, to: { ...both({}, [-0.6, 0, 1.0], [-0.4, 0, 0]), hipL: [-0.5, 0, 0.1], kneeL: [0.8, 0, 0] }, roll: TAU },
+  doubleJumpR: { pose: { ...both({}, [-2.9, 0, 0.45], [-0.1, 0, 0]), hipL: [-0.2, 0, 0.8], hipR: [-0.2, 0, -0.8], kneeL: [0.2, 0, 0], kneeR: [0.2, 0, 0] }, to: { ...both({}, [-0.6, 0, 1.0], [-0.4, 0, 0]), hipL: [-0.5, 0, 0.1], kneeL: [0.8, 0, 0] }, roll: -TAU },
+  wallKick: { pose: { ...tuck, hips: [-0.4, 0, 0] }, to: { ...both({ spine: [-0.2, 0, 0] }, [-0.5, 0, 1.2], [-0.3, 0, 0]), hipL: [-0.9, 0, 0.1], kneeL: [1.3, 0, 0], hipR: [0.1, 0, -0.1], kneeR: [0.3, 0, 0] }, flip: -TAU, hop: 0.2 },
+  flipJump: { pose: tuck, to: { ...both({ spine: [0.05, 0, 0] }, [-0.6, 0, 1.0], [-0.4, 0, 0]), hipL: [-0.7, 0, 0.1], kneeL: [1.0, 0, 0], hipR: [0, 0, -0.1], kneeR: [0.4, 0, 0] }, flip: -TAU, hop: 0.15 },
+  pursuit: { pose: { hips: [1.2, 0, 0], spine: [0.1, 0, 0], neck: [-0.85, 0, 0], ...both({}, [0.9, 0, 0.35], [-0.2, 0, 0]), hipL: [0.2, 0, 0.08], hipR: [0.05, 0, -0.08], kneeL: [0.5, 0, 0], kneeR: [0.25, 0, 0] }, roll: TAU },
   slide: { pose: { hips: [-0.65, 0, 0], spine: [0.35, 0, 0], neck: [0.2, 0, 0], hipL: [-1.35, 0, 0.05], kneeL: [0.1, 0, 0], hipR: [-0.45, 0, -0.1], kneeR: [1.7, 0, 0], ...both({}, [0.5, 0, 0.9], [-0.4, 0, 0]), hipsY: -0.58 } },
   landRoll: { pose: tuck, to: { ...crouchLegs, ...both({ spine: [0.4, 0, 0] }, [-0.6, 0, 0.5], [-1.0, 0, 0]), hipsY: -0.25 }, flip: TAU, hop: 0.2 },
   land: { pose: { ...crouchLegs, ...both({ spine: [0.45, 0, 0] }, [-0.3, 0, 0.7], [-0.9, 0, 0]), hipsY: -0.4 } },
@@ -388,6 +520,12 @@ export const CLIP_DUR: Record<ClipName, number> = {
   dashR: 0.3,
   airDash: 0.24,
   doubleJump: 0.42,
+  doubleJumpB: 0.44,
+  doubleJumpL: 0.42,
+  doubleJumpR: 0.42,
+  wallKick: 0.42,
+  flipJump: 0.4,
+  pursuit: 0.3,
   slide: 0.6,
   landRoll: 0.44,
   land: 0.16,

@@ -2,16 +2,18 @@ import * as THREE from 'three';
 import { CHARACTERS } from '../../config/characters';
 import { makeM1Moves } from '../../combat/common';
 import { radialHit, spec, targetPoint } from '../../combat/actions';
-import { TAU, rand } from '../../core/math';
-import { emitFrom } from '../shared';
+import { TAU, rand, yawOf } from '../../core/math';
+import { emitFrom, linkCombos } from '../shared';
+import { acrobat, variant, type Flavor } from '../../combat/melee';
 import { buildZephyrineRig } from './model';
 import type { CharacterDef, ResourceDef } from '../types';
 import type { Fighter } from '../../combat/fighter';
-import type { MoveDef } from '../../combat/types';
+import type { ActiveMove, MoveDef } from '../../combat/types';
 import type { VFX } from '../../render/vfx';
 
 const C = CHARACTERS.zephyrine;
 const S = C.skills;
+const X = C.combos;
 const VIOLET = 0x9c67d9;
 const LILAC = 0xe4c0ff;
 const _v = new THREE.Vector3();
@@ -181,36 +183,38 @@ const voidDive: MoveDef = {
   },
 };
 
-/** Anti-air: slams airborne enemies into the floor and Grounds them. */
-const GC = S.gravityCrush;
-const gravityCrush: MoveDef = {
-  id: 'gravityCrush',
-  name: GC.name,
-  type: 'SLAM',
-  desc: GC.desc,
-  anim: 'castDown',
-  startup: GC.startup,
-  active: GC.active,
-  endlag: GC.endlag,
-  cooldown: GC.cooldown,
-  damage: GC.damage,
-  canAir: true,
-  moveMult: 0,
-  ai: { min: 0, max: GC.radius, kind: 'area', weight: 1 },
-  onActiveStart(f) {
-    const mt = f.match;
-    const c = f.chest();
-    mt.vfx.shockwave(c, LILAC, GC.radius * 2, 0.35);
-    mt.vfx.shockwave(f.pos.clone().setY(f.groundY + 0.05), VIOLET, GC.radius * 2, 0.45);
-    mt.vfx.ripple(c, 0.5, 0.35);
-    voidBurst(mt.vfx, c, 1.2);
-    mt.audio.play('shade', { pos: f.pos, pitch: 0.4, vol: 1.3 });
-    for (const e of f.enemies()) {
-      if (e.pos.distanceTo(f.pos) > GC.radius + 0.5) continue;
-      const air = !e.grounded;
-      mt.combat.applyHit(f, e, spec(f, air ? { name: GC.name, type: 'SLAM', damage: GC.damage * 1.4 * (f.awakened ? 1.25 : 1), knockback: 1, lift: -28, ragdoll: true, spike: true, heavy: true, status: 'grounded', statusTime: GC.groundTime } : { name: GC.name, type: 'SLAM', damage: GC.damage * 0.6, knockback: 2, hitstun: 0.35, status: 'grounded', statusTime: GC.groundTime * 0.5 }), f.pos);
-      if (air) mt.vfx.burst(e.chest(), { count: 10, color: LILAC, color2: VIOLET, speed: [6, 10], dir: new THREE.Vector3(0, -1, 0), spread: 0.15, life: [0.15, 0.3], size: [0.05, 0.1], shape: 'spark', stretch: 4 });
-    }
+const voidFl = (groundTime: number): Flavor => ({ element: 'void', status: 'grounded', statusTime: groundTime, fx: (f, at, power) => voidBurst(f.match.vfx, at, 0.4 + power * 0.5) });
+
+/** Circle the locked target at a fixed radius, always facing in. */
+function orbitTarget(f: Fighter, m: ActiveMove, dt: number, radius: number, speed: number, reach: number): void {
+  const t = (m.data.locked ?? m.data.target) as Fighter | null;
+  if (!t || !t.alive || t.pos.distanceTo(f.pos) > reach + 1) return;
+  const a = ((m.data.orbit as number | undefined) ?? yawOf(f.pos.x - t.pos.x, f.pos.z - t.pos.z)) + speed * dt;
+  m.data.orbit = a;
+  const p = new THREE.Vector3(t.pos.x + Math.sin(a) * radius, Math.max(t.pos.y, t.groundY + 1), t.pos.z + Math.cos(a) * radius);
+  f.teleport(p);
+  f.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+  m.lunge = new THREE.Vector3(0, 0, 0);
+  m.keepVy = false;
+  f.facing = yawOf(t.pos.x - p.x, t.pos.z - p.z);
+  if (Math.random() < 0.6) f.match.vfx.burst(p, { count: 2, color: LILAC, color2: VIOLET, speed: [0.3, 1], life: [0.25, 0.45], size: [0.06, 0.12], shape: 'spark', stretch: 2 });
+}
+
+/** Close-range pressure: orbit the target, kicking from every side, then spike them Grounded. */
+const OK = S.orbitKick;
+const orbitBase = acrobat('orbitKick', OK, voidFl(OK.groundTime), {
+  anim: 'raveL',
+  anims: ['raveL', 'raveR'],
+  dive: [0, 0],
+  every: 0.07,
+  spike: true,
+  ai: { min: 0, max: OK.reach, kind: 'melee', weight: 1.2 },
+});
+const orbitKick: MoveDef = {
+  ...orbitBase,
+  onActive(f, m, dt) {
+    orbitTarget(f, m, dt, OK.orbitRadius, OK.orbitSpeed, OK.reach);
+    orbitBase.onActive!(f, m, dt);
   },
 };
 
@@ -275,6 +279,75 @@ const riftRecall: MoveDef = {
     radialHit(f, f.pos, RR.radius, spec(f, { name: RR.name, type: 'RUSH', damage: RR.damage * (f.awakened ? 1.25 : 1), knockback: 12, lift: 6, hitstun: 0.5 }));
   },
 };
+
+// ---------------------------------------------------------------------------
+// Skill combinations
+// ---------------------------------------------------------------------------
+/** Gravity Well -> Orbit Kick: a spinning disc of kicks that drags everyone in. */
+const AD = X.accretionDisc;
+const accretionDisc = acrobat('accretionDisc', AD, voidFl(AD.groundTime), {
+  anim: 'raveL',
+  anims: ['raveL', 'raveR'],
+  every: 0.07,
+  radial: true,
+  ai: { min: 0, max: 5, kind: 'melee', weight: 1.3 },
+  trail: (f, _m, dt) => {
+    pull(f, f.pos, AD.pullRadius * wellMult(f), AD.pull * wellMult(f), dt);
+    if (Math.random() < 0.6) f.match.vfx.burst(f.pos.clone().setY(f.pos.y - 0.4), { count: 2, color: LILAC, color2: VIOLET, speed: [-5, -2], radius: AD.radius, life: [0.3, 0.45], size: [0.05, 0.09], shape: 'spark', stretch: 2 });
+  },
+});
+
+/** Orbit Kick -> Void Dive: slingshot up and meteor straight back down on the target. */
+const SM = X.slingshotMeteor;
+const slingshotMeteor = acrobat('slingshotMeteor', SM, voidFl(SM.groundTime), {
+  anim: 'moonsault',
+  leap: [-2, 22],
+  dive: [34, 0],
+  home: true,
+  spike: true,
+  single: true,
+  landStop: true,
+  ai: { min: 0, max: 14, kind: 'melee', weight: 1.3 },
+  trail: (f) => f.match.vfx.burst(f.pos, { count: 3, color: LILAC, color2: VIOLET, speed: [1, 3], life: [0.2, 0.4], size: [0.1, 0.2], shape: 'spark', stretch: 3 }),
+  onLand: (f) => {
+    const mt = f.match;
+    const g = f.pos.clone().setY(f.groundY + 0.06);
+    voidBurst(mt.vfx, g.clone().setY(g.y + 0.6), 1.8);
+    mt.vfx.shockwave(g, VIOLET, SM.craterRadius * 2.2, 0.45);
+    mt.camRig.addTrauma(f.isPlayer ? 0.45 : 0.15);
+    radialHit(f, f.pos, SM.craterRadius, spec(f, { name: SM.name, type: 'SLAM', damage: SM.craterDamage * (f.awakened ? 1.25 : 1), knockback: 6, lift: 6, heavy: true, status: 'grounded', statusTime: SM.groundTime }), { height: 3 });
+  },
+});
+
+/** Rift Recall -> Orbit Kick: step through a rift onto the target and orbit them. */
+const riftOrbit = variant(orbitKick, {
+  id: 'riftOrbit',
+  name: X.riftOrbit.name,
+  desc: X.riftOrbit.desc,
+  power: 1.15,
+  startup: X.riftOrbit.startup,
+  onStart: (f, m) => {
+    const t = (m.data.target as Fighter | null) ?? f.match.combat.nearestEnemy(f, X.riftOrbit.reach);
+    if (!t || !t.alive || t.pos.distanceTo(f.pos) > X.riftOrbit.reach) return;
+    m.data.target = t;
+    const from = f.pos.clone();
+    const d = _v.subVectors(f.pos, t.pos).setY(0);
+    if (d.lengthSq() < 1e-4) d.set(0, 0, 1);
+    d.normalize().multiplyScalar(OK.orbitRadius);
+    f.teleport(t.pos.clone().add(d).setY(Math.max(t.pos.y, t.groundY + 1)));
+    f.invuln = Math.max(f.invuln, 0.15);
+    f.match.vfx.bolt(from, f.pos.clone(), VIOLET, { width: 0.12, segments: 8, branches: 0, life: 0.2, jag: 0.5 });
+    voidBurst(f.match.vfx, from, 0.8);
+    voidBurst(f.match.vfx, f.chest(), 1);
+    f.match.audio.play('teleport', { pos: f.pos, pitch: 0.7 });
+  },
+});
+
+const COMBOS = linkCombos('zephyrine', [
+  [gravityWell, orbitKick, accretionDisc],
+  [orbitKick, voidDive, slingshotMeteor],
+  [riftRecall, orbitKick, riftOrbit],
+]);
 
 // ---------------------------------------------------------------------------
 // Collapse: a singularity swallows everyone nearby, crushes them, then erupts.
@@ -367,7 +440,8 @@ export const ZEPHYRINE: CharacterDef = {
   numbers: C,
   buildRig: buildZephyrineRig,
   m1: makeM1Moves(C, 'void'),
-  skills: [gravityWell, voidDive, gravityCrush, riftRecall],
+  skills: [gravityWell, voidDive, orbitKick, riftRecall],
+  combos: COMBOS,
   ultimate: collapse,
   resource: VOID,
   awakening: { name: C.awakening.name, desc: C.awakening.desc, hover: true },

@@ -121,6 +121,88 @@ export function makeSlideKick(element: ElementId): MoveDef {
   };
 }
 
+/**
+ * Dive Kick: attack out of an air dash. A diagonal flying kick down at the
+ * nearest target that spikes airborne enemies and knocks grounded ones down,
+ * bouncing the kicker back up with their air jump and air dash restored.
+ */
+export function makeDiveKick(element: ElementId): MoveDef {
+  const ec = ELEMENT_COLORS[element];
+  const D = G.acro.diveKick;
+  return {
+    id: 'diveKick',
+    name: 'Dive Kick',
+    type: 'STRIKE',
+    desc: 'Attack out of an air dash to dive heel-first at the target and bounce off them.',
+    anim: 'diveKick',
+    startup: 3,
+    active: 28,
+    endlag: 10,
+    cooldown: 0,
+    damage: D.damage,
+    canAir: true,
+    moveMult: 0,
+    ai: { min: 0, max: 7, kind: 'melee' },
+    onStart(f, m) {
+      const t = f.match.combat.aimTarget(f, 10, 0.9);
+      const dir = f.forward(new THREE.Vector3());
+      dir.y = -0.75;
+      // Aim at a target below (or level): never shallower than a 20° dive.
+      if (t && t.pos.y < f.pos.y + 0.5) {
+        dir.subVectors(t.chest(), f.chest());
+        dir.y = Math.min(dir.y, -0.35 * Math.hypot(dir.x, dir.z));
+      }
+      dir.normalize();
+      m.data.dir = dir;
+      m.lunge = dir.clone().multiplyScalar(D.speed * 0.4);
+      m.keepVy = false;
+      f.match.audio.play('swingHeavy', { pos: f.pos, pitch: 1.15 });
+    },
+    onActiveStart(f, m) {
+      m.lunge = (m.data.dir as THREE.Vector3).clone().multiplyScalar(D.speed);
+      m.keepVy = false;
+    },
+    onActive(f, m) {
+      const mt = f.match;
+      mt.vfx.burst(f.rig.worldPos('footR', _v), { count: 2, color: ec.light, color2: ec.main, speed: [0.5, 2], life: [0.12, 0.25], size: [0.06, 0.12], shape: 'spark' });
+      if (!m.connected) {
+        const dir = m.data.dir as THREE.Vector3;
+        const tgt = f.enemies().find((e) => !m.hitSet.has(e) && e.pos.distanceTo(f.pos) < 2.4 && e.chest().sub(f.chest()).dot(dir) > -0.4);
+        if (tgt) {
+          m.hitSet.add(tgt);
+          const air = !tgt.grounded && tgt.state !== 'getup';
+          const s = spec(f, { name: 'Dive Kick', type: 'STRIKE', damage: D.damage, knockback: D.knockback, lift: air ? -D.spike : D.lift, ragdoll: true, ragdollTime: 0.7, spike: air, heavy: true, dir: dir.clone() });
+          const r = mt.combat.applyHit(f, tgt, s, f.pos);
+          if (r === 'hit' || r === 'armored' || r === 'blocked') {
+            m.connected = r !== 'blocked';
+            mt.vfx.shockwave(tgt.chest(), ec.light, 2.2, 0.22, { normal: dir });
+            m.t = Math.max(m.t, m.startup + m.active);
+          }
+          return;
+        }
+      }
+      if (f.grounded && m.t > m.startup + 0.05) {
+        // Hit the floor without a target: a puff of dust and a quick recovery.
+        mt.vfx.shockwave(f.pos.clone().setY(f.groundY + 0.05), 0xf0e6dc, 2, 0.25, { opacity: 0.6 });
+        mt.audio.play('land', { pos: f.pos, vol: 0.5 });
+        m.t = Math.max(m.t, m.startup + m.active);
+      }
+    },
+    onEndlagStart(f, m) {
+      m.lunge = null;
+      if (m.connected) {
+        // Bounce off the target, ready to keep the air combo going.
+        const dir = m.data.dir as THREE.Vector3;
+        f.vel.set(-dir.x * 3, D.bounce, -dir.z * 3);
+        f.body.setLinvel({ x: f.vel.x, y: f.vel.y, z: f.vel.z }, true);
+        f.airJumps = 0;
+        f.airDashes = 0;
+        m.endlag = 0.12;
+      } else if (!f.grounded) m.endlag = 0.05;
+    },
+  };
+}
+
 /** Awakening activation: invulnerable transformation burst that pushes enemies away. */
 export const AWAKEN_MOVE: MoveDef = {
   id: 'awaken',

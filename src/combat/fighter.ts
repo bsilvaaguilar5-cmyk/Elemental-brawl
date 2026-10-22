@@ -6,7 +6,7 @@ import { AnimController, CLIP_DUR, type AnimInput, type AnimName, type ClipName 
 import { Trail, ELEMENT_COLORS, elementTrailFx } from '../render/vfx';
 import { ContactShadow } from '../render/contact';
 import { clamp, forwardFromYaw, rand, turnToward, wrapAngle, yawOf, dampAngle } from '../core/math';
-import type { CharacterDef } from '../characters/types';
+import type { CharacterDef, ComboDef } from '../characters/types';
 import type { ActiveMove, MoveDef, StatusId } from './types';
 import type { Match } from '../game/match';
 import { AWAKEN_MOVE } from './common';
@@ -14,7 +14,7 @@ import { domeDepth, domeNormal } from '../world/dome';
 
 export type FState = 'free' | 'move' | 'dash' | 'stun' | 'ragdoll' | 'getup' | 'dead';
 export type StunKind = 'hit' | 'block' | 'guardbreak' | 'frozen' | 'trapped' | 'counter' | 'shock' | 'grabbed';
-export type DashKind = 'fwd' | 'side' | 'back' | 'air' | 'slide' | 'recover';
+export type DashKind = 'fwd' | 'side' | 'back' | 'air' | 'slide' | 'recover' | 'pursuit';
 export type PressAction = 'm1' | 'heavy' | 'grab' | 'jump' | 'dash' | 'skill1' | 'skill2' | 'skill3' | 'skill4' | 'awaken' | 'lock';
 
 export interface Intent {
@@ -76,7 +76,7 @@ const Y = new THREE.Vector3(0, 1, 0);
 /** Move types that snap fully onto a nearby target. */
 const CLOSE_TYPES = new Set<string>(['STRIKE', 'LAUNCHER', 'FLURRY', 'GRAB', 'COUNTER']);
 /** Animations whose trail follows the foot instead of the fists. */
-const FOOT_ANIMS = new Set<AnimName>(['kick', 'knee', 'stomp', 'spinKick', 'tornadoKick', 'axeKick', 'flipKick', 'moonsault', 'dropKick', 'cartwheelKick', 'risingKnee', 'sweep', 'slideKick']);
+const FOOT_ANIMS = new Set<AnimName>(['kick', 'knee', 'stomp', 'spinKick', 'tornadoKick', 'axeKick', 'flipKick', 'moonsault', 'dropKick', 'cartwheelKick', 'risingKnee', 'sweep', 'slideKick', 'butterflyKick', 'raveL', 'raveR', 'scissorKick', 'handspring', 'bicycleKick', 'helicopter', 'diveKick', 'drillKick', 'axeFlip', 'vaultKick']);
 
 let NEXT_ID = 1;
 
@@ -133,6 +133,15 @@ export class Fighter {
   /** Double jumps and air dashes used since leaving the ground. */
   airJumps = 0;
   airDashes = 0;
+  /** Dome wall kicks used since leaving the ground. */
+  private wallKicks = 0;
+  /** The last enemy this fighter launched: a dash soon after chases them (pursuit). */
+  launched: { target: Fighter; at: number } | null = null;
+  private pursuitTarget: Fighter | null = null;
+  /** The hit being resolved landed while this fighter was frozen solid (shatter effects). */
+  hitWhileFrozen = false;
+  /** Skill combos: the last skill used, open for a follow-up until `until`. */
+  private comboSrc: { id: string; until: number } | null = null;
   private prevDescend = false;
   /** Movement clip being played (dash flips, double jump, slide, rolls). */
   private clip: { name: ClipName; start: number } | null = null;
@@ -182,7 +191,7 @@ export class Fighter {
   private tiltT = 0;
   private ragdollYaw = 0;
 
-  readonly stats = { kos: 0, deaths: 0, damage: 0, taken: 0, reactions: 0, counters: 0, maxCombo: 0 };
+  readonly stats = { kos: 0, deaths: 0, damage: 0, taken: 0, reactions: 0, counters: 0, maxCombo: 0, skillCombos: 0 };
   readonly combo = { hits: 0, damage: 0, timer: 0 };
   /** Unique resource meter value (see CharacterDef.resource). */
   res = 0;
@@ -551,6 +560,7 @@ export class Fighter {
     if (!this.move) return;
     const m = this.move;
     this.move = null;
+    this.closeComboWindow();
     m.def.onCancel?.(this, m);
     this.trailsOff();
   }
@@ -674,7 +684,9 @@ export class Fighter {
     this.dashKind = kind;
     this.lastDashTime = this.match.time;
     const chill = this.hasStatus('chilled') ? G.status.chilled.dashMult : 1;
-    this.dashVel.copy(dir).setY(0).normalize().multiplyScalar(speed * chill);
+    this.dashVel.copy(dir);
+    if (kind !== 'pursuit') this.dashVel.setY(0);
+    this.dashVel.normalize().multiplyScalar(speed * chill);
     this.dashTime = duration;
     this.dashDur = duration;
     this.body.setGravityScale(kind === 'slide' ? 1 : 0, true);
@@ -683,11 +695,12 @@ export class Fighter {
       this.playClip('slide');
       this.match.audio.play('dash', { pos: this.pos, pitch: 0.7 });
     } else if (kind !== 'recover') {
-      const cd = this.def.numbers.stats.dashCooldown;
+      const cd = this.def.numbers.stats.dashCooldown * G.acro.dashCooldownMult;
       this.cooldowns.set('dash', cd);
       this.cooldownMax.set('dash', cd);
       this.match.audio.play('dash', { pos: this.pos });
       if (kind === 'air') this.playClip('airDash');
+      else if (kind === 'pursuit') this.playClip('pursuit');
       else if (kind === 'back') this.playClip('dashB');
       else if (kind === 'side') {
         // Cartwheel toward the dash side.
@@ -711,6 +724,8 @@ export class Fighter {
     }
     this.blocking = false;
     this.setState('move');
+    // Skills open a combo window; combo moves themselves don't chain further.
+    if (slot?.startsWith('skill')) this.comboSrc = def.combo ? null : { id: def.id, until: Infinity };
     this.move = {
       def,
       slot,
@@ -814,6 +829,9 @@ export class Fighter {
     this.pendingVel = null;
     this.frozenBody = false;
     this.m1Index = 0;
+    this.comboSrc = null;
+    this.launched = null;
+    this.wallKicks = 0;
     this.match.vfx.shockwave(p.clone().setY(0), ELEMENT_COLORS[this.def.element].light, 3, 0.5);
     this.match.vfx.burst(p, { count: 30, color: ELEMENT_COLORS[this.def.element].light, speed: [2, 6], up: 3, life: [0.4, 0.8], size: [0.08, 0.16], shape: 'cube', radius: 0.8 });
   }
@@ -1060,12 +1078,15 @@ export class Fighter {
     } else if (p.jump > 0 && this.hasStatus('winded') && canJump) {
       this.consume('jump');
       this.match.hud.popup('WINDED', this.pos, 0x8fe8b0, 'small');
+    } else if (p.jump > 0 && !canJump && !flyer && !rooted && !this.hasStatus('winded') && this.nearWall()) {
+      this.consume('jump');
+      this.wallKick();
     } else if (p.jump > 0 && !canJump && !flyer && !rooted && this.airJumps < 1 + (this.def.mods?.airJumps ?? 0) && !this.hasStatus('winded')) {
-      // Double jump with a front flip.
+      // Double jump: front flip, back flip or side flip toward the stick.
       this.consume('jump');
       this.airJumps++;
       this.vel.y = this.def.numbers.stats.jump * G.doubleJump;
-      this.playClip('doubleJump');
+      this.playClip(this.flipClip());
       const ec = ELEMENT_COLORS[this.def.element];
       this.match.vfx.shockwave(this.pos.clone().setY(this.pos.y - 0.9), ec.light, 1.6, 0.25, { opacity: 0.7 });
       this.match.vfx.burst(this.pos.clone().setY(this.pos.y - 0.8), { count: 8, color: ec.light, color2: 0xffffff, speed: [1.5, 3], life: [0.2, 0.35], size: [0.06, 0.1], shape: 'spark', flat: true });
@@ -1228,6 +1249,7 @@ export class Fighter {
 
   /** Directional dash: forward lunge, side cartwheel, back flip, or an air dash. */
   dashToward(dir: THREE.Vector3): void {
+    if (this.tryPursuit(dir)) return;
     const D = G.dashes;
     if (!this.grounded && !this.hovering) {
       if (this.airDashes >= 1) return;
@@ -1284,10 +1306,16 @@ export class Fighter {
     for (let i = 0; i < 4; i++) {
       const key = `skill${i + 1}` as PressAction;
       if (p[key] > 0 && !this.hasStatus('silenced')) {
-        const def = this.def.skills[i];
         const slot = `skill${i + 1}`;
-        const airOk = this.grounded || def.canAir || (this.awakened && !!this.def.awakening.hover);
-        if (this.cooldown(slot) <= 0 && airOk && (!def.canUse || def.canUse(this))) {
+        // A ready combo follow-up replaces the skill with its special variant.
+        const combo = this.comboFor(i);
+        if (combo && this.cooldown(slot) <= 0 && this.usable(combo.move)) {
+          this.consume(key);
+          this.startCombo(combo, slot);
+          return true;
+        }
+        const def = this.def.skills[i];
+        if (this.cooldown(slot) <= 0 && this.usable(def)) {
           this.consume(key);
           this.startMove(def, slot);
           return true;
@@ -1300,6 +1328,162 @@ export class Fighter {
       return true;
     }
     return false;
+  }
+
+  /** Can this move start right now (air, hover and kit checks)? */
+  private usable(def: MoveDef): boolean {
+    const airOk = this.grounded || def.canAir || (this.awakened && !!this.def.awakening.hover);
+    return airOk && (!def.canUse || def.canUse(this));
+  }
+
+  /** The combo a press of skill slot i would unleash right now, if any. */
+  comboFor(i: number): ComboDef | null {
+    const src = this.comboSrc;
+    const list = this.def.combos;
+    if (!src || !list?.length || this.match.time > src.until) return null;
+    const to = this.def.skills[i];
+    if (!to) return null;
+    return list.find((c) => c.from === src.id && c.to === to.id) ?? null;
+  }
+
+  /** The skill this fighter is chaining from (combo window open), if any. */
+  get comboFrom(): string | null {
+    return this.comboSrc && this.match.time <= this.comboSrc.until ? this.comboSrc.id : null;
+  }
+
+  private closeComboWindow(): void {
+    if (this.comboSrc && this.comboSrc.until === Infinity) this.comboSrc.until = this.match.time + G.skillCombo.window;
+  }
+
+  private startCombo(c: ComboDef, slot: string): void {
+    this.comboSrc = null;
+    this.startMove(c.move, slot);
+    this.stats.skillCombos++;
+    this.match.onSkillCombo(this, c);
+  }
+
+  /** Cancel the current skill's recovery into a combo follow-up, if one was pressed. */
+  private tryComboCancel(): boolean {
+    if (this.hasStatus('silenced')) return false;
+    const p = this.intent.press;
+    for (let i = 0; i < 4; i++) {
+      const key = `skill${i + 1}` as PressAction;
+      if (p[key] <= 0) continue;
+      const c = this.comboFor(i);
+      if (!c || this.cooldown(key) > 0 || !this.usable(c.move)) continue;
+      this.consume(key);
+      this.endMoveEarly();
+      this.startCombo(c, key);
+      return true;
+    }
+    return false;
+  }
+
+  private canFlipJump(): boolean {
+    if (this.def.numbers.flight || this.hasStatus('winded') || this.hasStatus('grounded') || this.hasStatus('rooted')) return false;
+    return this.grounded || this.airJumps < 1 + (this.def.mods?.airJumps ?? 0);
+  }
+
+  /** Jump cancel: a backflip straight up out of a move. */
+  private flipJump(): void {
+    if (!this.grounded) this.airJumps++;
+    this.vel.y = this.def.numbers.stats.jump * G.acro.jumpCancel.jumpMult;
+    this.body.setLinvel({ x: this.vel.x * 0.5, y: this.vel.y, z: this.vel.z * 0.5 }, true);
+    this.grounded = false;
+    this.lastGroundTime = -99;
+    this.playClip('flipJump');
+    const ec = ELEMENT_COLORS[this.def.element];
+    this.match.vfx.shockwave(this.pos.clone().setY(this.pos.y - 0.9), ec.light, 1.4, 0.22, { opacity: 0.6 });
+    this.match.audio.play('jump', { pos: this.pos, pitch: 1.2 });
+  }
+
+  /** Flip toward the stick for the double jump. */
+  private flipClip(): ClipName {
+    const mv = this.intent.move;
+    if (mv.lengthSq() < 0.04) return 'doubleJump';
+    const fx = Math.sin(this.facing);
+    const fz = Math.cos(this.facing);
+    const along = mv.x * fx + mv.y * fz;
+    const side = mv.x * -fz + mv.y * fx;
+    if (along < -0.5) return 'doubleJumpB';
+    if (Math.abs(side) > 0.6) return side > 0 ? 'doubleJumpR' : 'doubleJumpL';
+    return 'doubleJump';
+  }
+
+  /** Close enough to the dome wall (and not under its roof) to kick off it. */
+  private nearWall(): boolean {
+    const A = G.acro.wallKick;
+    if (this.grounded || this.wallKicks >= A.max) return false;
+    if (domeDepth(this.pos, G.dome.pad) < -A.reach) return false;
+    return domeNormal(this.pos, _dn).y < 0.75;
+  }
+
+  /** Kick off the dome: spring back into the arena with the air dash restored. */
+  private wallKick(): void {
+    const A = G.acro.wallKick;
+    const n = domeNormal(this.pos, _dn);
+    const away = _v.set(-n.x, 0, -n.z).normalize();
+    this.wallKicks++;
+    this.airDashes = 0;
+    this.vel.set(away.x * A.push, A.up, away.z * A.push);
+    this.body.setLinvel({ x: this.vel.x, y: this.vel.y, z: this.vel.z }, true);
+    this.playClip('wallKick');
+    this.match.onWallKick(this, n);
+  }
+
+  /** Dash right after launching someone: chase them through the air. */
+  private tryPursuit(dir: THREE.Vector3): boolean {
+    const L = this.launched;
+    const P = G.acro.pursuit;
+    if (!L || this.match.time - L.at > P.window || this.cooldown('dash') > 0) return false;
+    const t = L.target;
+    const airborne = !t.grounded && (t.state === 'ragdoll' || t.state === 'stun');
+    if (!t.alive || !airborne || t.invuln > 0) return false;
+    const to = _v3.subVectors(t.chest(), this.chest());
+    const d = to.length();
+    if (d > P.range || d < 1.2) return false;
+    // Only when dashing their way (or with the stick at rest).
+    const hz = _v2.set(to.x, 0, to.z).normalize();
+    if (this.intent.move.lengthSq() > 0.01 && dir.clone().setY(0).normalize().dot(hz) < P.cone) return false;
+    this.launched = null;
+    this.pursuitTarget = t;
+    this.startDash(to, P.speed, P.maxTime, 'pursuit');
+    this.facing = yawOf(to.x, to.z);
+    this.match.onPursuit(this, t);
+    return true;
+  }
+
+  /** Home in on the pursued target; stop just short of them, ready to strike. */
+  private updatePursuit(): void {
+    const t = this.pursuitTarget;
+    const P = G.acro.pursuit;
+    const to = t && t.alive ? _v3.subVectors(t.chest(), this.chest()) : null;
+    if (to && to.length() > P.stopDist && this.dashTime > 0) {
+      this.dashVel.copy(to).normalize().multiplyScalar(P.speed);
+      this.facing = yawOf(to.x, to.z);
+      this.body.setLinvel({ x: this.dashVel.x, y: this.dashVel.y, z: this.dashVel.z }, true);
+      this.vel.copy(this.dashVel);
+      if (Math.random() < 0.6) this.match.vfx.burst(this.chest(), { count: 1, color: ELEMENT_COLORS[this.def.element].light, speed: [0.2, 1], life: [0.15, 0.3], size: [0.08, 0.14], shape: 'spark' });
+      // Attack on arrival straight out of the chase.
+      const p = this.intent.press;
+      if (to.length() < P.stopDist * 2 && (p.m1 > 0 || p.skill1 > 0 || p.skill2 > 0 || p.skill3 > 0 || p.skill4 > 0 || p.heavy > 0)) this.endPursuit();
+      return;
+    }
+    this.endPursuit();
+  }
+
+  private endPursuit(): void {
+    this.pursuitTarget = null;
+    this.setState('free');
+    this.trailsOff();
+    this.body.setGravityScale(this.gravityScale(), true);
+    const v = this.dashVel.clone().multiplyScalar(0.15);
+    v.y = Math.max(2, v.y);
+    this.body.setLinvel({ x: v.x, y: v.y, z: v.z }, true);
+    this.vel.copy(v);
+    this.airJumps = 0;
+    this.airDashes = 0;
+    this.tryActions();
   }
 
   private startM1(): void {
@@ -1335,6 +1519,15 @@ export class Fighter {
     // any move's recovery short (not ultimates or grabs in progress).
     if (m.phase !== 'startup' && this.intent.block && this.intent.press.dash > 0 && !def.isUltimate && !m.data.held && !this.awakened && this.meter >= G.burst.cost) {
       this.burstCancel();
+      return;
+    }
+    // Skill combos: the next skill of a combo cancels this one's recovery.
+    if (m.slot?.startsWith('skill') && m.phase === 'endlag' && (!def.noCancel || !!m.data.finished) && this.tryComboCancel()) return;
+    // Jump cancel: a landed ability's recovery flips straight into a jump.
+    if (m.connected && m.phase === 'endlag' && !def.isM1 && !def.noCancel && !def.isUltimate && this.intent.press.jump > 0 && this.canFlipJump()) {
+      this.consume('jump');
+      this.endMoveEarly();
+      this.flipJump();
       return;
     }
     // Cancel windows: basic hits can be dashed or blocked out of once they land,
@@ -1376,6 +1569,7 @@ export class Fighter {
 
     if (m.t >= m.startup + m.active + m.endlag) {
       this.move = null;
+      this.closeComboWindow();
       this.trailsOff();
       this.setState('free');
       def.onEnd?.(this, m);
@@ -1418,9 +1612,7 @@ export class Fighter {
     if (p.heavy > 0 && this.def.heavy && this.cooldown('heavy') <= 0) return true;
     if (p.grab > 0 && this.def.grab && this.grounded && this.cooldown('grab') <= 0) return true;
     for (let i = 0; i < 4; i++) {
-      const def = this.def.skills[i];
-      const airOk = this.grounded || def.canAir || (this.awakened && !!this.def.awakening.hover);
-      if (p[`skill${i + 1}` as PressAction] > 0 && this.cooldown(`skill${i + 1}`) <= 0 && airOk && (!def.canUse || def.canUse(this))) return true;
+      if (p[`skill${i + 1}` as PressAction] > 0 && this.cooldown(`skill${i + 1}`) <= 0 && this.usable(this.comboFor(i)?.move ?? this.def.skills[i])) return true;
     }
     return p.awaken > 0 && ((this.awakened && !this.ultimateUsed) || (!this.awakened && this.meter >= 100));
   }
@@ -1461,6 +1653,19 @@ export class Fighter {
         return;
       }
       if (this.dashTime <= 0 || !this.grounded) this.setState('free');
+      return;
+    }
+    if (this.dashKind === 'pursuit') {
+      this.updatePursuit();
+      return;
+    }
+    // Air dash + attack: a diving kick at the target.
+    if (this.dashKind === 'air' && this.def.diveKick && this.intent.press.m1 > 0 && this.dashDur - this.dashTime > 0.03) {
+      this.consume('m1');
+      this.setState('free');
+      this.trailsOff();
+      this.body.setGravityScale(this.gravityScale(), true);
+      this.startMove(this.def.diveKick, null);
       return;
     }
     // Dash-cancel into an attack (keeps some momentum for a lunging strike).
@@ -1574,6 +1779,7 @@ export class Fighter {
       this.airCharges = 0;
       this.airJumps = 0;
       this.airDashes = 0;
+      this.wallKicks = 0;
       this.def.onLand?.(this);
     }
     // Energy dome: nobody leaves the arena.

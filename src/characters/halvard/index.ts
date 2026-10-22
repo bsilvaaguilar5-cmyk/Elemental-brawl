@@ -2,10 +2,10 @@ import * as THREE from 'three';
 import { CHARACTERS, GLOBAL as G } from '../../config/characters';
 import { makeM1Moves } from '../../combat/common';
 import { meleeSweep, radialHit, spec, targetPoint } from '../../combat/actions';
-import { grab, counter, type Flavor } from '../../combat/melee';
+import { grab, counter, slam, variant, type Flavor } from '../../combat/melee';
 import { box, merge, SHARED } from '../../render/toon';
 import { TAU } from '../../core/math';
-import { emitFrom } from '../shared';
+import { emitFrom, linkCombos } from '../shared';
 import { buildHalvardRig } from './model';
 import type { CharacterDef, ResourceDef } from '../types';
 import type { Fighter } from '../../combat/fighter';
@@ -14,6 +14,7 @@ import type { VFX } from '../../render/vfx';
 
 const C = CHARACTERS.halvard;
 const S = C.skills;
+const X = C.combos;
 const ICE = 0xbff0ff;
 const ICE2 = 0x7cc8ff;
 const _v = new THREE.Vector3();
@@ -113,61 +114,49 @@ const shieldBash: MoveDef = {
   },
 };
 
-/** Ranged launcher: a telegraphed pillar erupts under the aimed spot. */
-const IP = S.icePillar;
-const icePillar: MoveDef = {
-  id: 'icePillar',
-  name: IP.name,
-  type: 'LAUNCHER',
-  desc: IP.desc,
-  anim: 'castDown',
-  startup: IP.startup,
-  active: IP.active,
-  endlag: IP.endlag,
-  cooldown: IP.cooldown,
-  damage: IP.damage,
-  canAir: true,
-  track: true,
-  moveMult: 0,
-  ai: { min: 3, max: IP.range, kind: 'ranged', weight: 1.2 },
+/** Raise an ice spire that grows out of the floor and crumbles away. */
+function raiseSpire(f: Fighter, at: THREE.Vector3): void {
+  const mt = f.match;
+  const pillar = iceSpire();
+  pillar.position.copy(at);
+  pillar.scale.set(1, 0.01, 1);
+  mt.scene.add(pillar);
+  let t = 0;
+  mt.addEffect({
+    update(dt) {
+      t += dt;
+      pillar.scale.set(1, Math.min(1, t / 0.1), 1);
+      if (t > 0.5) pillar.scale.setScalar(Math.max(0.01, 1 - (t - 0.5) / 0.12));
+      return t < 0.62;
+    },
+    dispose() {
+      pillar.removeFromParent();
+      pillar.geometry.dispose();
+      frostBurst(mt.vfx, at.clone().setY(at.y + 1.5), 0.8);
+    },
+  });
+  frostBurst(mt.vfx, at.clone().setY(at.y + 0.5), 1.4);
+  mt.vfx.shockwave(at.clone().setY(at.y + 0.05), ICE, 4, 0.35);
+  mt.audio.play('shatter', { pos: at, vol: 1.1 });
+}
+
+const frostbite: Flavor = { ...frost(), status: 'frostbite', statusTime: 4 };
+
+/** Vault: a pillar launches him (and anyone beside him) into a flip onto the target. */
+const PV = S.pillarVault;
+const vaultBase = slam('pillarVault', PV, frostbite, {
+  anim: 'axeFlip',
+  leapHeight: 4.2,
+  trail: (f) => gauntletFrost(f),
+  onImpact: (f, at) => frostBurst(f.match.vfx, at.clone().setY(at.y + 0.4), 1.2),
+});
+const pillarVault: MoveDef = {
+  ...vaultBase,
   onStart(f, m) {
-    const tp = targetPoint(f, IP.range, 7);
-    m.data.at = tp.pos;
-    m.data.tf = tp.target;
-    f.match.vfx.marker(tp.pos.clone().setY(tp.pos.y + 0.05), IP.radius, ICE, m.startup + 0.05);
-    f.match.audio.play('ice', { pos: tp.pos, vol: 0.6, pitch: 1.3 });
-  },
-  onUpdate(f, m) {
-    if (m.phase !== 'startup') return;
-    const at = m.data.at as THREE.Vector3;
-    // Frost creeps across the floor at the mark.
-    if (Math.random() < 0.6) f.match.vfx.burst(at.clone().setY(at.y + 0.05), { count: 1, color: 0xeaf8ff, color2: ICE2, speed: [0.3, 1], life: [0.3, 0.5], size: [0.1, 0.2], shape: 'tetra', additive: false, flat: true, radius: IP.radius * 0.8 });
-  },
-  onActiveStart(f, m) {
-    const mt = f.match;
-    const at = m.data.at as THREE.Vector3;
-    const pillar = iceSpire();
-    pillar.position.copy(at);
-    pillar.scale.set(1, 0.01, 1);
-    mt.scene.add(pillar);
-    let t = 0;
-    mt.addEffect({
-      update(dt) {
-        t += dt;
-        pillar.scale.set(1, Math.min(1, t / 0.1), 1);
-        if (t > 0.5) pillar.scale.setScalar(Math.max(0.01, 1 - (t - 0.5) / 0.12));
-        return t < 0.62;
-      },
-      dispose() {
-        pillar.removeFromParent();
-        pillar.geometry.dispose();
-        frostBurst(mt.vfx, at.clone().setY(at.y + 1.5), 0.8);
-      },
-    });
-    frostBurst(mt.vfx, at.clone().setY(at.y + 0.5), 1.4);
-    mt.vfx.shockwave(at.clone().setY(at.y + 0.05), ICE, IP.radius * 2.2, 0.35);
-    mt.audio.play('shatter', { pos: at, vol: 1.1 });
-    radialHit(f, at, IP.radius, spec(f, { name: IP.name, type: 'LAUNCHER', damage: IP.damage * (f.awakened ? 1.25 : 1), knockback: 1.5, lift: IP.lift, ragdoll: true, ragdollTime: 1, heavy: true, status: 'frostbite' }), { height: 2.6 });
+    vaultBase.onStart!(f, m);
+    const at = f.pos.clone().setY(Math.max(0, f.groundY));
+    raiseSpire(f, at);
+    radialHit(f, at, PV.pillarRadius, spec(f, { name: PV.name, type: 'LAUNCHER', damage: PV.pillarDamage * (f.awakened ? 1.25 : 1), knockback: 3, lift: PV.pillarLift, ragdoll: true, status: 'frostbite' }), { height: 2.6 });
   },
 };
 
@@ -256,6 +245,69 @@ const frozenMirror = counter('frozenMirror', S.frozenMirror, frost(), (f, att) =
   att.removeStatus('frostbite');
   att.addStatus('frostbite', 4, f, G.status.frostbite.maxStacks);
 });
+
+// ---------------------------------------------------------------------------
+// Skill combinations
+// ---------------------------------------------------------------------------
+/** Frozen solid (by Frozen Mirror or a block): the next blow shatters the ice for bonus damage. */
+function shatterFrozen(f: Fighter, t: Fighter, dmg: number): void {
+  if (!t.hitWhileFrozen || !t.alive) return;
+  t.hitWhileFrozen = false;
+  const mt = f.match;
+  mt.combat.dot(t, dmg * f.damageMult(), f, 'Shatter');
+  frostBurst(mt.vfx, t.chest(), 1.8);
+  mt.audio.play('shatter', { pos: t.pos, vol: 1.3, pitch: 0.8 });
+  mt.hud.popup('SHATTER!', t.pos, ICE, 'big');
+}
+
+/** Frozen Mirror -> Pillar Vault: vault onto the frozen attacker and shatter them. */
+const MS = X.mirrorSpire;
+const spireBase = slam('mirrorSpire', MS, frostbite, {
+  anim: 'vaultKick',
+  leapHeight: 3.6,
+  ai: { min: 0, max: 10, kind: 'melee', weight: 1.4 },
+  trail: (f) => gauntletFrost(f),
+  onImpact: (f, at) => frostBurst(f.match.vfx, at.clone().setY(at.y + 0.4), 1.3),
+});
+const mirrorSpire: MoveDef = {
+  ...spireBase,
+  onStart(f, m) {
+    spireBase.onStart!(f, m);
+    raiseSpire(f, f.pos.clone().setY(Math.max(0, f.groundY)));
+  },
+  onHitTarget: (f, t) => shatterFrozen(f, t, MS.shatterDamage),
+};
+
+/** Pillar Vault -> Glacial Lock: catch them in the air and suplex them into the ice. */
+const icebergSuplex = grab('icebergSuplex', X.icebergSuplex, frost(3), {
+  finish: 'suplex',
+  hold: 0.26,
+  finishAnim: 'suplex',
+  catchDowned: 3.5,
+  ai: { min: 0, max: 3.4, kind: 'melee', weight: 1.4 },
+  holding: (f, e) => frostBurst(f.match.vfx, e.chest(), 0.15),
+  onFinish: (f, e) => {
+    e.addStatus('frostbite', 4, f, 2);
+    raiseSpire(f, e.pos.clone().setY(Math.max(0, e.groundY)));
+  },
+});
+
+/** Glacial Lock -> Shield Bash: run down the sliding block and shatter it. */
+const glacierRam = variant(shieldBash, {
+  id: 'glacierRam',
+  name: X.glacierRam.name,
+  desc: X.glacierRam.desc,
+  startup: X.glacierRam.startup,
+  active: X.glacierRam.active,
+  onActiveStart: (_f, m) => m.lunge?.multiplyScalar(1.8),
+  onHitTarget: (f, t) => shatterFrozen(f, t, X.glacierRam.shatterDamage),
+});
+
+const COMBOS = linkCombos('halvard', [
+  [frozenMirror, pillarVault, mirrorSpire],
+  [pillarVault, glacialLock, icebergSuplex],
+  [glacialLock, shieldBash, glacierRam],
+]);
 
 // ---------------------------------------------------------------------------
 // Blizzard Prison: an ice dome freezes everyone around him, then shatters.
@@ -365,13 +417,14 @@ export const HALVARD: CharacterDef = {
   title: 'The Stillpoint',
   element: 'frost',
   playstyle: 'Defender',
-  blurb: 'A calm, methodical defender. Glacier Armor lets his abilities walk through attacks; he spaces with Shield Bash and Ice Pillar and stacks Frostbite until you freeze solid.',
+  blurb: 'A calm, methodical defender. Glacier Armor lets his abilities walk through attacks; he spaces with Shield Bash, vaults in on ice pillars and stacks Frostbite until you freeze solid.',
   color: 0x7cc8ff,
   ratings: { power: 4, speed: 2, range: 2, defense: 4, difficulty: 3 },
   numbers: C,
   buildRig: buildHalvardRig,
   m1: makeM1Moves(C, 'frost'),
-  skills: [shieldBash, icePillar, glacialLock, frozenMirror],
+  skills: [shieldBash, pillarVault, glacialLock, frozenMirror],
+  combos: COMBOS,
   ultimate: blizzardPrison,
   resource: GLACIER,
   absorbHit(f, _att, _s, dmg) {

@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { CHARACTERS, GLOBAL as G } from '../../config/characters';
 import { makeM1Moves } from '../../combat/common';
 import { radialHit, spec, targetPoint } from '../../combat/actions';
-import { rush } from '../../combat/melee';
+import { acrobat, rush, variant, type Flavor } from '../../combat/melee';
+import { linkCombos } from '../shared';
 import { beam, spark } from '../../combat/fxmesh';
 import { dodeca, merge, SHARED } from '../../render/toon';
 import { ELEMENT_COLORS, impactFx, type ElementId } from '../../render/vfx';
@@ -14,6 +15,7 @@ import type { MoveDef, StatusId } from '../../combat/types';
 
 const C = CHARACTERS.mateo;
 const S = C.skills;
+const X = C.combos;
 const _v = new THREE.Vector3();
 
 /** The element wheel: each stop has a status and a stance passive. */
@@ -77,74 +79,25 @@ const rainbowDash = rush('rainbowDash', S.rainbowDash, { element: 'prism', fx: (
   onHit: (f, t) => applyElement(f, t),
 });
 
-/** Homing split projectile: one orb, seven rainbow shards. */
-const PC = S.prismCannon;
-const prismCannon: MoveDef = {
-  id: 'prismCannon',
-  name: PC.name,
-  type: 'PROJECTILE',
-  desc: PC.desc,
-  anim: 'castForward',
-  startup: PC.startup,
-  active: PC.active,
-  endlag: PC.endlag,
-  cooldown: PC.cooldown,
-  damage: PC.damage,
-  canAir: true,
-  track: true,
-  moveMult: 0.3,
-  ai: { min: 3, max: 20, kind: 'ranged', weight: 1.2 },
-  onActiveStart(f) {
-    const mt = f.match;
-    const dir = f.forward(new THREE.Vector3());
-    const t = mt.combat.aimTarget(f, 30, 0.6);
-    if (t) dir.subVectors(t.chest(), f.chest()).normalize();
-    const orb = spark(0xffffff, 0.4);
-    mt.audio.play('charge', { pos: f.pos, element: 'prism', vol: 0.7 });
-    mt.projectiles.spawn({
-      owner: f,
-      element: 'prism',
-      pos: f.chest().addScaledVector(dir, 1),
-      vel: dir.multiplyScalar(PC.speed),
-      radius: 0.5,
-      life: 2,
-      mesh: orb,
-      spec: () => spec(f, { name: PC.name, type: 'PROJECTILE', damage: PC.damage * 2, knockback: 6, lift: 3, hitstun: 0.4 }),
-      onUpdate: (p) => {
-        mt.vfx.burst(p.pos, { count: 2, color: 0xffffff, color2: RAINBOW[Math.floor(p.t * 20) % 7], speed: [0.5, 1.5], life: [0.15, 0.3], size: [0.08, 0.14], shape: 'spark' });
-        if (p.t < PC.split) return;
-        // Split into seven homing shards.
-        p.alive = false;
-        prismBurst(f, p.pos, 1.2);
-        mt.audio.play('shatter', { pos: p.pos, pitch: 1.6, vol: 0.7 });
-        const fwd = p.vel.clone().normalize();
-        const side = new THREE.Vector3(-fwd.z, 0, fwd.x);
-        for (let i = 0; i < PC.shards; i++) {
-          const a = ((i - (PC.shards - 1) / 2) / PC.shards) * 1.6;
-          const v = fwd.clone().multiplyScalar(Math.cos(a)).addScaledVector(side, Math.sin(a)).setY(0.15).normalize().multiplyScalar(PC.speed * 0.9);
-          const col = RAINBOW[i];
-          const w = WHEEL[i % WHEEL.length];
-          mt.projectiles.spawn({
-            owner: f,
-            element: i < WHEEL.length ? w.el : 'prism',
-            pos: p.pos.clone(),
-            vel: v,
-            radius: 0.35,
-            life: 1.6,
-            homing: PC.homing,
-            mesh: spark(col, 0.18),
-            spec: () => spec(f, { name: PC.name, type: 'PROJECTILE', damage: PC.damage * (f.awakened ? 1.25 : 1), knockback: 4, lift: 2, hitstun: 0.3, silent: true }),
-            onUpdate: (q) => {
-              if (Math.random() < 0.5) mt.vfx.burst(q.pos, { count: 1, color: col, speed: [0.2, 0.6], life: [0.15, 0.3], size: [0.06, 0.1], shape: 'spark' });
-            },
-            onHit: (_q, tgt) => {
-              if (i < WHEEL.length) applyElement(f, tgt, w);
-            },
-          });
-        }
-      },
-    });
-  },
+const prism: Flavor = { element: 'prism', fx: (f, at, power) => prismBurst(f, at, 0.4 + power * 0.5) };
+
+/** Rainbow streaks off the feet during the spin. */
+function rainbowFeet(f: Fighter): void {
+  const i = Math.floor(f.match.time * 30) % RAINBOW.length;
+  for (const j of ['footL', 'footR'] as const) f.match.vfx.burst(f.rig.worldPos(j, _v), { count: 2, color: RAINBOW[i], color2: RAINBOW[(i + 3) % RAINBOW.length], speed: [0.3, 1.2], life: [0.25, 0.45], size: [0.12, 0.22], sizeEnd: 0.05, shape: 'puff' });
+}
+
+/** Spinning rainbow kick storm; the finisher hits with the current element. */
+const RR = S.rainbowRave;
+const rainbowRave: MoveDef = {
+  ...acrobat('rainbowRave', RR, prism, {
+    anim: 'raveL',
+    anims: ['raveL', 'raveR'],
+    every: 0.06,
+    ai: { min: 0, max: 3, kind: 'melee', weight: 1.3 },
+    trail: (f) => rainbowFeet(f),
+    onHit: (f, t) => applyElement(f, t),
+  }),
 };
 
 /** Stance: rotate the wheel with a nova of the new element. */
@@ -260,6 +213,59 @@ const spudMeteor: MoveDef = {
 };
 
 // ---------------------------------------------------------------------------
+// Skill combinations
+// ---------------------------------------------------------------------------
+/** Rainbow Dash -> Rainbow Rave: a harder rave that leaves two elements. */
+const doubleRainbow = variant(rainbowRave, {
+  id: 'doubleRainbow',
+  name: X.doubleRainbow.name,
+  desc: X.doubleRainbow.desc,
+  power: 1.4,
+  startup: X.doubleRainbow.startup,
+  onHitTarget: (f, t, s) => {
+    if (!s.silent) applyElement(f, t, WHEEL[(elemIndex(f) + 1) % WHEEL.length]);
+  },
+});
+
+/** Element Shift -> Rainbow Dash: a harder dash whose status lasts twice as long. */
+const prismShiftDash = variant(rainbowDash, {
+  id: 'prismShiftDash',
+  name: X.prismShiftDash.name,
+  desc: X.prismShiftDash.desc,
+  power: 1.25,
+  startup: X.prismShiftDash.startup,
+  onHitTarget: (f, t) => {
+    const w = elem(f);
+    if (t.alive && !(w.status === 'rooted' && t.state === 'ragdoll')) t.addStatus(w.status, w.time * 2, f);
+  },
+});
+
+/** Rainbow Rave -> Spud Meteor: spike them down, and the potato follows. */
+const spudSpike = acrobat('spudSpike', X.spudSpike, prism, {
+  anim: 'axeFlip',
+  leap: [2, 6],
+  dive: [28, 0],
+  home: true,
+  spike: true,
+  single: true,
+  landStop: true,
+  ai: { min: 0, max: 12, kind: 'melee', weight: 1.4 },
+  trail: (f) => rainbowFeet(f),
+  onHit: (f, t, m) => {
+    applyElement(f, t);
+    f.match.after(0.12, () => {
+      if (f.alive) spudMeteor.onActiveStart!(f, m);
+    });
+  },
+});
+
+const COMBOS = linkCombos('mateo', [
+  [rainbowDash, rainbowRave, doubleRainbow],
+  [elementShift, rainbowDash, prismShiftDash],
+  [rainbowRave, spudMeteor, spudSpike],
+]);
+
+// ---------------------------------------------------------------------------
 // Infinite Spectrum: every element in turn, then a prism beam.
 const U = C.ultimate;
 const infiniteSpectrum: MoveDef = {
@@ -360,7 +366,8 @@ export const MATEO: CharacterDef = {
   numbers: C,
   buildRig: buildMateoRig,
   m1: makeM1Moves(C, 'prism'),
-  skills: [rainbowDash, prismCannon, elementShift, spudMeteor],
+  skills: [rainbowDash, rainbowRave, elementShift, spudMeteor],
+  combos: COMBOS,
   ultimate: infiniteSpectrum,
   resource: PRISM,
   awakening: {
