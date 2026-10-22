@@ -4,6 +4,7 @@ import { GLOBAL as G } from '../config/characters';
 import { BODY_HALF_HEIGHT, type Rig } from '../render/rig';
 import { AnimController, CLIP_DUR, type AnimInput, type AnimName, type ClipName } from '../render/anims';
 import { Trail, ELEMENT_COLORS, elementTrailFx } from '../render/vfx';
+import { ContactShadow } from '../render/contact';
 import { clamp, forwardFromYaw, rand, turnToward, wrapAngle, yawOf, dampAngle } from '../core/math';
 import type { CharacterDef } from '../characters/types';
 import type { ActiveMove, MoveDef, StatusId } from './types';
@@ -90,6 +91,8 @@ export class Fighter {
   readonly body: RAPIER.RigidBody;
   readonly collider: RAPIER.Collider;
   readonly visual = new THREE.Group();
+  /** Soft blot under the feet that grounds the fighter. */
+  private contact = new ContactShadow(0.72, 0.5);
   readonly rig: Rig;
   readonly anim: AnimController;
   readonly trails: { handL: Trail; handR: Trail; footR: Trail; body: Trail };
@@ -223,6 +226,7 @@ export class Fighter {
     this.rig.root.position.y = -BODY_HALF_HEIGHT;
     this.visual.add(this.rig.root);
     match.scene.add(this.visual);
+    match.scene.add(this.contact.mesh);
     this.anim = new AnimController(this.rig);
     const ec = ELEMENT_COLORS[def.element];
     // Elemental trails: bright head fading to the element's deep color.
@@ -1633,6 +1637,7 @@ export class Fighter {
       if (!this.tiltFrom) this.visual.quaternion.copy(_qy);
       this.flightTilt(dt);
     }
+    this.contact.place(this.pos.x, this.groundY, this.pos.z, Math.max(0, this.pos.y - BODY_HALF_HEIGHT - this.groundY), this.alive && !this.hidden && this.visual.visible);
     // Invulnerability blink after respawn
     if (this.hidden) {
       this.rig.root.visible = false;
@@ -1745,6 +1750,8 @@ export class Fighter {
 
   dispose(): void {
     this.match.scene.remove(this.visual);
+    this.match.scene.remove(this.contact.mesh);
+    this.contact.dispose();
     this.rig.dispose();
     for (const t of Object.values(this.trails)) this.match.vfx.removeTrail(t);
   }

@@ -30,6 +30,14 @@ export function buildMateoRig(alt: boolean): Rig {
     (rig) => {
       const p = rig.palette;
       const b = rig.build;
+      {
+        // Detail pass: a wristwatch, shoelaces, jean pockets and a rolled cuff.
+        rig.box('elbowL', b.armW * 1.08, 0.06, b.armW * 1.08, 0x2a2a34, { y: -b.foreArm + 0.06 });
+        rig.flat('elbowL', 0.06, 0.06, 0.02, 0xd8e4f0, { y: -b.foreArm + 0.06, z: b.armW * 0.56 });
+        for (const ft of ['footL', 'footR'] as const) for (const lz of [0.06, 0.14, 0.22]) rig.flat(ft, b.bootW * 0.6, 0.02, 0.03, 0xf6f6f8, { y: -b.bootH * 0.55 + b.bootH + 0.004, z: lz });
+        for (const h of ['hipL', 'hipR'] as const) rig.flat(h, b.legW * 0.6, 0.12, 0.02, 0x2a4a7c, { y: -0.08, z: -b.legW * 0.53 });
+        for (const k of ['kneeL', 'kneeR'] as const) rig.box(k, b.legW * 1.08, 0.07, b.legW * 1.1, 0x5a7aac, { y: -b.shin + 0.08 });
+      }
       const hy = b.headH / 2 + 0.08;
       const top = hy + b.headH / 2;
       const ez = b.headW * 0.475 + 0.005;

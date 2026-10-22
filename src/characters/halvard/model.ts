@@ -24,6 +24,16 @@ export function buildHalvardRig(alt: boolean): Rig {
     (rig) => {
       const p = rig.palette;
       const b = rig.build;
+      {
+        // Detail pass: rivets on the plates, a frost pendant, fur boot cuffs and a braided beard.
+        const hy = b.headH / 2 + 0.08;
+        for (const s of ['shoulderL', 'shoulderR'] as const) for (const dx of [-0.08, 0.08]) rig.flat(s, 0.03, 0.03, 0.03, 0x8a9aac, { x: dx, y: 0.115, z: b.armW * 0.5 });
+        rig.box('spine', 0.02, 0.18, 0.02, 0xc8d0dc, { y: b.torsoH * 0.82, z: b.torsoD / 2 + 0.01 });
+        rig.add('spine', octa(0.06, 0x9fe0ff, { y: b.torsoH * 0.7, z: b.torsoD / 2 + 0.03, sy: 1.6 }));
+        for (const ft of ['footL', 'footR'] as const) rig.box(ft, b.bootW * 1.16, 0.09, b.bootW * 1.12, 0xf4f8fc, { y: b.bootH * 0.5 });
+        rig.box('neck', 0.06, 0.16, 0.06, p.hair, { y: hy - 0.32, z: b.headW * 0.45 });
+        rig.flat('neck', 0.07, 0.03, 0.07, 0x9fe0ff, { y: hy - 0.38, z: b.headW * 0.45 });
+      }
       const hy = b.headH / 2 + 0.08;
       // Short silver beard
       rig.box('neck', b.headW * 0.8, 0.16, 0.1, p.hair, { y: hy - 0.18, z: b.headW * 0.45 });

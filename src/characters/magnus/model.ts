@@ -14,6 +14,14 @@ export function buildMagnusRig(alt: boolean): Rig {
     (rig) => {
       const p = rig.palette;
       const b = rig.build;
+      {
+        // Detail pass: crystal seams across the chest, crystal growths on forearms and knees, and rivets.
+        rig.addGlow('spine', box(0.03, b.torsoH * 0.4, 0.02, p.glow, { x: -0.2, y: b.torsoH * 0.62, z: b.torsoD / 2 + 0.01, rz: 0.4 }));
+        rig.addGlow('spine', box(0.03, b.torsoH * 0.3, 0.02, p.glow, { x: 0.22, y: b.torsoH * 0.7, z: b.torsoD / 2 + 0.01, rz: -0.5 }));
+        for (const e of ['elbowL', 'elbowR'] as const) rig.add(e, octa(0.1, p.accent, { x: 0.12, y: -b.foreArm * 0.55, z: 0.06, sy: 1.6 }));
+        for (const k of ['kneeL', 'kneeR'] as const) rig.add(k, octa(0.11, p.accent, { y: -0.02, z: b.legW * 0.5, sy: 1.4 }));
+        for (const sx of [-1, 1]) for (const yy of [0.25, 0.5]) rig.flat('spine', 0.04, 0.04, 0.02, 0xd8e4f0, { x: sx * (b.torsoW / 2 - 0.08), y: b.torsoH * yy, z: b.torsoD / 2 + 0.01 });
+      }
       rig.add('shoulderL', octa(0.34, p.accent, { x: -0.1, y: 0.14, z: -0.03 }));
       rig.add('shoulderR', octa(0.34, p.accent, { x: 0.1, y: 0.14, z: -0.03 }));
       rig.add('elbowL', octa(0.24, p.glow, { y: -0.2 }));

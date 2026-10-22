@@ -269,7 +269,7 @@ export class Menus {
     s.appendChild(this.gridEl);
     this.hintsEl = h('div', 'hub-hints');
     s.appendChild(this.hintsEl);
-    s.appendChild(h('div', 'hub-version', 'v1.3'));
+    s.appendChild(h('div', 'hub-version', `v${__APP_VERSION__}`));
   }
 
   private setTab(t: HubTab): void {
@@ -695,7 +695,7 @@ export class Menus {
     slider('Master Volume', 'masterVolume', 0, 1, 0.01, pct);
     slider('Music Volume', 'musicVolume', 0, 1, 0.01, pct);
     slider('Effects Volume', 'sfxVolume', 0, 1, 0.01, pct);
-    seg<Quality>('Quality (particles / shadows)', [['low', 'LOW'], ['medium', 'MEDIUM'], ['high', 'HIGH']], () => settings.get('quality'), (v) => settings.set('quality', v));
+    seg<Quality>('Quality (resolution / shadows / particles)', [['low', 'LOW'], ['medium', 'MEDIUM'], ['high', 'HIGH'], ['ultra', 'ULTRA']], () => settings.get('quality'), (v) => settings.set('quality', v));
     slider('Mouse Sensitivity', 'sensitivity', 0.2, 3, 0.05, (v) => v.toFixed(2));
     seg<'on' | 'off'>('Invert Mouse Y', [['off', 'OFF'], ['on', 'ON']], () => (settings.get('invertY') ? 'on' : 'off'), (v) => settings.set('invertY', v === 'on'));
     seg<CameraMode>('Camera', [['free', 'FREE (MOUSE)'], ['lockon', 'LOCK-ON (TRACKPAD)']], () => settings.get('cameraMode'), (v) => settings.set('cameraMode', v));

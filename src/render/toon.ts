@@ -1,14 +1,16 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { ConvexGeometry } from 'three/examples/jsm/geometries/ConvexGeometry.js';
 
 // ---------------------------------------------------------------------------
-// Toon shading: a shared 3-step gradient map for MeshToonMaterial.
+// Toon shading: a shared 4-step gradient map for MeshToonMaterial (a lifted
+// darkest band keeps shaded sides readable instead of near-black).
 // ---------------------------------------------------------------------------
 let gradient: THREE.DataTexture | null = null;
 export function toonGradient(): THREE.DataTexture {
   if (gradient) return gradient;
-  const data = new Uint8Array([90, 90, 90, 255, 175, 175, 175, 255, 255, 255, 255, 255]);
-  gradient = new THREE.DataTexture(data, 3, 1, THREE.RGBAFormat);
+  const data = new Uint8Array([112, 112, 116, 255, 158, 158, 160, 255, 212, 212, 212, 255, 255, 255, 255, 255]);
+  gradient = new THREE.DataTexture(data, 4, 1, THREE.RGBAFormat);
   gradient.minFilter = THREE.NearestFilter;
   gradient.magFilter = THREE.NearestFilter;
   gradient.generateMipmaps = false;
@@ -23,6 +25,28 @@ export function toonMaterial(color: THREE.ColorRepresentation = 0xffffff, vertex
     vertexColors,
   });
 }
+
+/**
+ * Cel rim light for characters: a crisp band of light on faces turned away
+ * from the camera, tinted by uRimColor (warm sky light, or the element's
+ * colour while Awakened). Injected before the final colour write.
+ */
+export const RIM_UNIFORMS_GLSL = /* glsl */ `
+  uniform vec3 uRimColor;
+  uniform float uRim;
+`;
+export const RIM_GLSL = /* glsl */ `
+  {
+    vec3 rimN = normalize(normal);
+    vec3 rimView = normalize(vViewPosition);
+    float fres = 1.0 - clamp(dot(rimN, rimView), 0.0, 1.0);
+    // Only silhouettes facing sideways: tops of heads and shoulders stay unlit.
+    vec3 upView = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
+    float side = 1.0 - abs(dot(rimN, upView));
+    float rimBand = smoothstep(0.6, 0.74, fres) * smoothstep(0.35, 0.7, side);
+    outgoingLight += uRimColor * rimBand * uRim * (0.4 + 0.6 * diffuseColor.rgb);
+  }
+`;
 
 /** Unlit glowing material for emissive details (eyes, embers, crystals). */
 export function glowMaterial(vertexColors = true, color: THREE.ColorRepresentation = 0xffffff): THREE.MeshBasicMaterial {
@@ -160,6 +184,63 @@ export function part(geo: THREE.BufferGeometry, color: THREE.ColorRepresentation
 
 export const box = (w: number, h: number, d: number, color: THREE.ColorRepresentation, t?: Xform) =>
   part(new THREE.BoxGeometry(w, h, d), color, t);
+
+// ---------------------------------------------------------------------------
+// Character parts: chamfered boxes with a soft top-to-bottom shade baked into
+// the vertex colours, so limbs read as rounded, painted toy pieces.
+// ---------------------------------------------------------------------------
+const bevelCache = new Map<string, THREE.BufferGeometry>();
+const _corner = new THREE.Vector3();
+
+/** A box with 45° chamfered edges and corners (26 flat faces). */
+export function chamferBox(w: number, h: number, d: number, c: number): THREE.BufferGeometry {
+  const key = `${w.toFixed(3)},${h.toFixed(3)},${d.toFixed(3)},${c.toFixed(3)}`;
+  let g = bevelCache.get(key);
+  if (!g) {
+    const pts: THREE.Vector3[] = [];
+    const x = w / 2;
+    const y = h / 2;
+    const z = d / 2;
+    for (const sx of [-1, 1]) {
+      for (const sy of [-1, 1]) {
+        for (const sz of [-1, 1]) {
+          pts.push(_corner.set(sx * x, sy * (y - c), sz * (z - c)).clone());
+          pts.push(_corner.set(sx * (x - c), sy * y, sz * (z - c)).clone());
+          pts.push(_corner.set(sx * (x - c), sy * (y - c), sz * z).clone());
+        }
+      }
+    }
+    g = new ConvexGeometry(pts);
+    bevelCache.set(key, g);
+  }
+  return g.clone();
+}
+
+/** Vertex-colour shade: darker toward the part's bottom, lighter on top. */
+function shadeByHeight(g: THREE.BufferGeometry, amount: number): void {
+  const pos = g.getAttribute('position') as THREE.BufferAttribute;
+  const col = g.getAttribute('color') as THREE.BufferAttribute;
+  g.computeBoundingBox();
+  const bb = g.boundingBox!;
+  const span = Math.max(1e-4, bb.max.y - bb.min.y);
+  for (let i = 0; i < pos.count; i++) {
+    const k = 1 - amount * (1 - (pos.getY(i) - bb.min.y) / span);
+    col.setXYZ(i, col.getX(i) * k, col.getY(i) * k, col.getZ(i) * k);
+  }
+}
+
+/** Rounded, softly shaded box for character models (falls back to a plain box when tiny). */
+export function softBox(w: number, h: number, d: number, color: THREE.ColorRepresentation, t?: Xform): THREE.BufferGeometry {
+  const m = Math.min(w, h, d);
+  const c = Math.min(0.035, m * 0.2);
+  const geo = c < 0.006 ? new THREE.BoxGeometry(w, h, d) : chamferBox(w, h, d, c);
+  // Shade in local space (before the transform), then place.
+  const g = part(geo, color);
+  if (m > 0.03 && h > 0.05) shadeByHeight(g, 0.16);
+  g.applyMatrix4(xformMatrix(t));
+  g.computeVertexNormals();
+  return g;
+}
 export const cyl = (rt: number, rb: number, h: number, seg: number, color: THREE.ColorRepresentation, t?: Xform) =>
   part(new THREE.CylinderGeometry(rt, rb, h, seg), color, t);
 export const cone = (r: number, h: number, seg: number, color: THREE.ColorRepresentation, t?: Xform) =>

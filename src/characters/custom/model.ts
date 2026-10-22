@@ -35,6 +35,8 @@ export function bodyBuild(d: CustomFighterData): Build {
 }
 
 const BASE_HAIR = new Set(['crop', 'swept', 'spiky', 'long', 'bald']);
+/** Hats that cover the top of the head. */
+const HAT_COVERS = new Set(['cap', 'beanie', 'bandana', 'hood', 'helmet', 'wizard', 'tophat', 'straw']);
 
 /** Builds a player-designed fighter from the creator's choices. */
 export function buildCustomRig(d: CustomFighterData, alt: boolean): Rig {
@@ -48,9 +50,12 @@ export function buildCustomRig(d: CustomFighterData, alt: boolean): Rig {
     boots: d.boots === 'combat' ? 0x3a2a20 : d.boots === 'armored' ? d.accent : d.boots === 'rocket' ? 0x5a5a68 : new THREE.Color(d.secondary).multiplyScalar(0.8).getHex(),
     glow: ec.light,
     hair: d.hair,
-    eyes: d.eyes === 'glow' ? d.eyeColor : ec.light,
+    eyes: d.eyeColor,
   };
-  const hairStyle = (BASE_HAIR.has(d.hairStyle) ? d.hairStyle : d.hairStyle === 'afro' ? 'none' : 'crop') as FigureOptions['hairStyle'];
+  // Hats that sit on the crown flatten tall hair so it never pokes through.
+  const capped = HAT_COVERS.has(d.hat);
+  let hairStyle = (BASE_HAIR.has(d.hairStyle) ? d.hairStyle : d.hairStyle === 'afro' && !capped ? 'none' : 'crop') as FigureOptions['hairStyle'];
+  if (capped && (hairStyle === 'swept' || hairStyle === 'spiky')) hairStyle = 'crop';
   const handColor = d.hands === 'wraps' ? d.skin : d.accent;
   return makeRig(
     palette,
@@ -64,6 +69,7 @@ export function buildCustomRig(d: CustomFighterData, alt: boolean): Rig {
       shinColor: palette.dark,
       collar: d.accent,
       eyeGlow: d.eyes === 'glow' || d.headgear === 'visor',
+      faceCover: d.mask !== 'none',
     },
     (rig) => {
       decorate(rig, d, ec.light);
@@ -82,11 +88,10 @@ function decorate(rig: Rig, d: CustomFighterData, glow: number): void {
   const hw = b.headW;
   const ey = hy + 0.02;
   const hidden = d.hat === 'helmet' || d.mask === 'ninja';
+  const capped = HAT_COVERS.has(d.hat);
 
   // ---- Eyes ---------------------------------------------------------------
-  if (d.eyes === 'normal') {
-    for (const sx of [-1, 1]) rig.box('neck', 0.045, 0.055, 0.012, d.eyeColor, { x: sx * 0.11 - 0.01, y: ey - 0.015, z: ez + 0.012 });
-  } else if (d.eyes === 'narrow') {
+  if (d.eyes === 'narrow') {
     for (const sx of [-1, 1]) rig.box('neck', 0.1, 0.055, 0.02, d.skin, { x: sx * 0.11, y: ey + 0.035, z: ez + 0.012 });
   } else if (d.eyes === 'big') {
     for (const sx of [-1, 1]) {
@@ -96,13 +101,15 @@ function decorate(rig: Rig, d: CustomFighterData, glow: number): void {
     }
   } else if (d.eyes === 'angry') {
     for (const sx of [-1, 1]) {
-      rig.box('neck', 0.045, 0.05, 0.012, d.eyeColor, { x: sx * 0.11 - 0.01, y: ey - 0.02, z: ez + 0.012 });
-      rig.box('neck', 0.15, 0.04, 0.03, new THREE.Color(d.hair).multiplyScalar(0.8).getHex(), { x: sx * 0.11, y: ey + 0.07, z: ez + 0.02, rz: sx * 0.38 });
+      rig.flat('neck', 0.11, 0.035, 0.016, d.skin, { x: sx * 0.11, y: ey + 0.045, z: ez + 0.02, rz: sx * 0.38 });
+      rig.box('neck', 0.15, 0.04, 0.03, new THREE.Color(d.hair).multiplyScalar(0.8).getHex(), { x: sx * 0.11, y: ey + 0.07, z: ez + 0.022, rz: sx * 0.38 });
     }
   }
 
   // ---- Hair (styles the base figure does not draw) --------------------------
-  if (!hidden) {
+  // Styles built on top of the head only show without a covering hat
+  // (a ponytail still hangs out the back).
+  if (!hidden && (!capped || d.hairStyle === 'ponytail')) {
     const hc = d.hair;
     switch (d.hairStyle) {
       case 'mohawk':
@@ -418,7 +425,8 @@ function decorate(rig: Rig, d: CustomFighterData, glow: number): void {
         rig.addGlow(hnd, box(b.handS * 1.1, 0.04, b.handS * 1.1, glow, { y: -b.handS + 0.02 }));
         break;
       case 'claws':
-        for (const dx of [-0.07, 0, 0.07]) rig.add(hnd, cone(0.025, 0.2, 4, 0xe8e8f0, { x: dx, y: -b.handS - 0.08, z: 0.04 }));
+        // Blades come out of the knuckles and point away from the fist.
+        for (const dx of [-0.075, 0, 0.075]) rig.add(hnd, cone(0.028, 0.26, 4, 0xe8e8f0, { x: dx, y: -b.handS - 0.1, z: b.handS * 0.25, rx: Math.PI - 0.25 }));
         break;
       case 'spiked':
         for (const dx of [-0.07, 0, 0.07]) rig.add(hnd, cone(0.03, 0.09, 4, 0xc8c8d0, { x: dx, y: -b.handS + 0.02, z: b.handS * 0.5 + 0.03, rx: Math.PI / 2 }));
@@ -604,12 +612,16 @@ function extras(rig: Rig, d: CustomFighterData, glow: number): void {
       rig.box('hips', b.pelvisW + 0.07, 0.09, b.torsoD + 0.03, 0x5a3a24, { y: 0.14 });
       rig.box('hips', 0.14, 0.11, 0.03, GOLD, { y: 0.14, z: bz + 0.02 });
       break;
-    case 'sash':
+    case 'sash': {
+      // Wide cloth wrap knotted on the left hip, ends hanging down the side.
+      const kx = b.pelvisW / 2 - 0.02;
+      const ac = new THREE.Color(d.accent).multiplyScalar(0.8).getHex();
       rig.box('hips', b.pelvisW + 0.08, 0.13, b.torsoD + 0.04, d.accent, { y: 0.15 });
-      rig.box('hips', 0.12, 0.1, 0.06, d.accent, { x: 0.12, y: 0.15, z: bz + 0.03 });
-      rig.box('hips', 0.08, 0.34, 0.03, d.accent, { x: 0.08, y: -0.06, z: bz + 0.04, rz: 0.12 });
-      rig.box('hips', 0.08, 0.28, 0.03, d.accent, { x: 0.18, y: -0.03, z: bz + 0.04, rz: -0.18 });
+      rig.box('hips', 0.12, 0.11, 0.1, ac, { x: kx, y: 0.15, z: bz * 0.55 });
+      rig.box('hips', 0.08, 0.34, 0.035, d.accent, { x: kx + 0.03, y: -0.07, z: bz * 0.62, rz: 0.1 });
+      rig.box('hips', 0.07, 0.26, 0.035, ac, { x: kx - 0.04, y: -0.03, z: bz * 0.7, rz: -0.12 });
       break;
+    }
     case 'champion':
       rig.box('hips', b.pelvisW + 0.09, 0.15, b.torsoD + 0.05, 0x2a2a34, { y: 0.15 });
       rig.box('hips', 0.34, 0.24, 0.04, GOLD, { y: 0.15, z: bz + 0.03 });

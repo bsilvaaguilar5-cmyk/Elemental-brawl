@@ -203,6 +203,17 @@ knocked through them.
 
 Bots come in Easy, Medium and Hard. Ability glow uses an HDR bloom pass, which you can switch off in Settings.
 
+## Graphics
+
+Characters are chunky toy figures built from chamfered, softly shaded parts with faces (eyes with irises and
+a glint, nose, mouth, ears), fists with knuckles and thumbs, elbow and knee joints, clothing seams, hems,
+toe caps and laces, plus each fighter's own signature details. They are cel shaded with a 4-step ramp, ink
+outlines and a rim light that takes on the fighter's element colour while Awakened, and soft contact
+shadows ground them on the arena and on the menu pedestals. The frame renders in HDR with bloom, a colour
+grade (richer colour, cool shadows, warm highlights) and a soft vignette (the grade and vignette ride on the
+bloom pipeline, so switching bloom off turns them off too). Settings → Quality offers Low,
+Medium, High and **Ultra** (full Retina resolution and 4096 px shadow maps for strong GPUs).
+
 ## Tuning and adding characters
 
 Every gameplay number lives in **`src/config/characters.ts`**: health, speeds, frame data, cooldowns,

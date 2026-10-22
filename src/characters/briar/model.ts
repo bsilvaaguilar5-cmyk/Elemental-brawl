@@ -23,6 +23,14 @@ export function buildBriarRig(alt: boolean): Rig {
     (rig) => {
       const p = rig.palette;
       const b = rig.build;
+      {
+        // Detail pass: bark ridges on the legs, a mushroom on the shoulder and a vine across the chest.
+        for (const h of ['hipL', 'hipR'] as const) for (let i = 0; i < 3; i++) rig.flat(h, 0.03, b.thigh * 0.3, 0.03, 0x3a2a18, { x: (i - 1) * 0.07, y: -b.thigh * (0.3 + (i % 2) * 0.25), z: b.legW * 0.53 });
+        rig.add('shoulderR', dodeca(0.07, 0xc8322a, { x: 0.08, y: 0.22, z: -0.05, sy: 0.5 }));
+        rig.box('shoulderR', 0.04, 0.08, 0.04, 0xf4ead0, { x: 0.08, y: 0.17, z: -0.05 });
+        for (let i = 0; i < 5; i++) rig.add('spine', dodeca(0.035, 0x4a9a36, { x: -0.2 + i * 0.1, y: b.torsoH * (0.9 - i * 0.12), z: b.torsoD / 2 + 0.05 }));
+        for (const ft of ['footL', 'footR'] as const) rig.add(ft, dodeca(0.06, 0x4a9a36, { x: 0.08, y: b.bootH * 0.2, z: b.bootL * 0.4 }));
+      }
       const hy = b.headH / 2 + 0.08;
       const top = hy + b.headH / 2;
       // Layered bark plates over the chest and a mossy sash

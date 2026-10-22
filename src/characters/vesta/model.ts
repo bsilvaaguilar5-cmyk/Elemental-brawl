@@ -23,6 +23,17 @@ export function buildVestaRig(alt: boolean): Rig {
     (rig) => {
       const p = rig.palette;
       const b = rig.build;
+      {
+        // Detail pass: zipper and lapels, flame-trimmed hems, knee pads, boot straps, ember earring.
+        const hy = b.headH / 2 + 0.08;
+        const fz = b.torsoD / 2 + 0.008;
+        for (let i = 0; i < 6; i++) rig.flat('spine', 0.035, 0.018, 0.012, 0xc8c8d0, { x: -0.06, y: b.torsoH * (0.3 + i * 0.1), z: fz + 0.006 });
+        for (const sx of [-1, 1]) rig.box('spine', 0.09, b.torsoH * 0.32, 0.03, 0x2e2a2e, { x: sx * b.torsoW * 0.28, y: b.torsoH * 0.82, z: fz, rz: sx * 0.35 });
+        for (let i = 0; i < 4; i++) rig.flat('spine', 0.07, 0.05, 0.02, i % 2 ? 0xffd04a : p.accent, { x: -b.torsoW * 0.36 + i * b.torsoW * 0.24, y: 0.06, z: fz, rz: Math.PI / 4 });
+        for (const k of ['kneeL', 'kneeR'] as const) rig.box(k, b.legW * 0.8, 0.15, 0.07, p.accent, { y: -0.05, z: b.legW * 0.5 });
+        for (const ft of ['footL', 'footR'] as const) for (const yy of [0.62, 0.92]) rig.flat(ft, b.bootW * 1.1, 0.03, b.bootW * 1.08, 0x5a3a2a, { y: -b.bootH * 0.55 + b.bootH * yy });
+        rig.addGlow('neck', box(0.035, 0.07, 0.035, 0xffb040, { x: b.headW / 2 + 0.03, y: hy - 0.1 }));
+      }
       // Jacket details
       rig.box('spine', 0.12, b.torsoH * 0.55, 0.02, 0x2e2a2e, { y: b.torsoH * 0.68, z: b.torsoD / 2 + 0.006 });
       rig.box('spine', b.torsoW + 0.02, 0.08, b.torsoD + 0.02, p.accent, { y: b.torsoH * 0.42 });

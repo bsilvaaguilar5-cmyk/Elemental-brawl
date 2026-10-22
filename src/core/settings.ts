@@ -1,7 +1,7 @@
 import { native } from './native';
 import { SLOT_COUNT, sanitizeFighter, type CustomFighterData } from '../characters/custom/data';
 
-export type Quality = 'low' | 'medium' | 'high';
+export type Quality = 'low' | 'medium' | 'high' | 'ultra';
 export type CameraMode = 'free' | 'lockon';
 
 export interface Settings {
@@ -61,6 +61,8 @@ export const QUALITY: Record<Quality, QualityProfile> = {
   low: { shadows: false, shadowMapSize: 512, pixelRatioCap: 1, maxParticles: 900, particleScale: 0.45, chunksPerProp: 5, clouds: 90, msaa: 0, bloomStrength: 0.5 },
   medium: { shadows: true, shadowMapSize: 1024, pixelRatioCap: 1.25, maxParticles: 1800, particleScale: 0.75, chunksPerProp: 8, clouds: 160, msaa: 2, bloomStrength: 0.58 },
   high: { shadows: true, shadowMapSize: 2048, pixelRatioCap: 1.5, maxParticles: 3200, particleScale: 1, chunksPerProp: 12, clouds: 240, msaa: 4, bloomStrength: 0.65 },
+  /** Full Retina resolution and crisp 4K shadows for strong GPUs. */
+  ultra: { shadows: true, shadowMapSize: 4096, pixelRatioCap: 2, maxParticles: 4200, particleScale: 1.15, chunksPerProp: 14, clouds: 300, msaa: 4, bloomStrength: 0.7 },
 };
 
 type Listener = (s: Settings) => void;
@@ -79,7 +81,7 @@ class SettingsStore {
     merged.sfxVolume = num(merged.sfxVolume, DEFAULT_SETTINGS.sfxVolume, 0, 1);
     merged.sensitivity = num(merged.sensitivity, 1, 0.2, 3);
     merged.screenShake = num(merged.screenShake, 1, 0, 1);
-    if (!['low', 'medium', 'high'].includes(merged.quality)) merged.quality = 'high';
+    if (!['low', 'medium', 'high', 'ultra'].includes(merged.quality)) merged.quality = 'high';
     if (!['free', 'lockon'].includes(merged.cameraMode)) merged.cameraMode = 'free';
     merged.invertY = !!merged.invertY;
     merged.fullscreen = !!merged.fullscreen;

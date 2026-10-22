@@ -4,6 +4,24 @@ import { ELEMENT_COLORS } from '../render/vfx';
 import { toonMaterial, outlineMaterial, addOutlineNormals } from '../render/toon';
 import type { Rig } from '../render/rig';
 import type { CharacterDef } from '../characters/types';
+import { ContactShadow } from '../render/contact';
+
+/** Length of a showcased move in the preview (seconds). */
+const SHOW_DUR = 0.95;
+
+/**
+ * A showcased move at overall progress k (0..1), with real phase timings so
+ * flips and cartwheels finish their full turn instead of stalling upside down.
+ */
+function showMove(anim: AnimName, k: number): NonNullable<AnimInput['move']> {
+  const su = SHOW_DUR * 0.3;
+  const ac = SHOW_DUR * 0.18;
+  const el = SHOW_DUR - su - ac;
+  const t = k * SHOW_DUR;
+  const phase = t < su ? 'startup' : t < su + ac ? 'active' : 'endlag';
+  const progress = phase === 'startup' ? t / su : phase === 'active' ? (t - su) / ac : (t - su - ac) / el;
+  return { anim, phase, progress: Math.min(1, progress), t, startup: su, active: ac, endlag: el };
+}
 
 /** Small standalone renderer showing a rotating character on a pedestal. */
 export class CharacterPreview {
@@ -67,6 +85,9 @@ export class CharacterPreview {
     this.ring.rotation.x = -Math.PI / 2;
     this.ring.position.y = 0.01;
     this.scene.add(this.ring);
+    const contact = new ContactShadow(0.7, 0.6);
+    contact.place(0, 0, 0, 0);
+    this.scene.add(contact.mesh);
     // Floating motes
     const n = 60;
     const pos = new Float32Array(n * 3);
@@ -200,18 +221,16 @@ export class CharacterPreview {
       this.showT -= dt;
       let move: AnimInput['move'] = null;
       // Every few seconds, play a showcase attack.
-      const cycle = this.pose === 'showcase' ? this.showT : 1;
+      const cycle = this.pose === 'showcase' ? this.showT : SHOW_DUR + 1;
       if (this.oneShot) {
         this.oneShot.t += dt;
-        const k = this.oneShot.t / 0.8;
+        const k = this.oneShot.t / SHOW_DUR;
         if (k >= 1) this.oneShot = null;
-        else move = { anim: this.oneShot.anim, phase: k < 0.35 ? 'startup' : k < 0.55 ? 'active' : 'endlag', progress: k };
-      } else if (cycle < 0.7 && cycle > 0) {
-        const anim = this.showcase[this.showIdx % this.showcase.length];
-        const k = 1 - cycle / 0.7;
-        move = { anim, phase: k < 0.35 ? 'startup' : k < 0.55 ? 'active' : 'endlag', progress: k };
+        else move = showMove(this.oneShot.anim, k);
+      } else if (cycle < SHOW_DUR && cycle > 0) {
+        move = showMove(this.showcase[this.showIdx % this.showcase.length], 1 - cycle / SHOW_DUR);
       } else if (cycle <= 0) {
-        this.showT = 2.4;
+        this.showT = 2.6;
         this.showIdx++;
       }
       this.anim.update(dt, {

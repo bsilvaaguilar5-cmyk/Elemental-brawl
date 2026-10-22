@@ -108,6 +108,18 @@ export function buildTamsinRig(alt: boolean): Rig {
     (rig) => {
       const p = rig.palette;
       const b = rig.build;
+      {
+        // Detail pass: feather in the hair, leg wraps, a satchel strap and stitched tunic seams.
+        const hy = b.headH / 2 + 0.08;
+        const top = hy + b.headH / 2;
+        rig.add('neck', cone(0.05, 0.3, 4, 0xf4ead0, { x: -0.22, y: top + 0.02, z: -0.08, rz: 0.6, sz: 0.3 }));
+        rig.add('neck', cone(0.03, 0.12, 4, p.accent, { x: -0.3, y: top + 0.11, z: -0.08, rz: 0.6, sz: 0.3 }));
+        for (const k of ['kneeL', 'kneeR'] as const) for (let i = 0; i < 3; i++) rig.flat(k, b.legW * 1.04, 0.035, b.legW * 1.08, 0xf4ead0, { y: -b.shin * (0.25 + i * 0.22), rz: i % 2 ? 0.12 : -0.12 });
+        rig.box('spine', 0.06, b.torsoH * 1.1, b.torsoD + 0.03, 0x6a5240, { y: b.torsoH * 0.5, rz: 0.55 });
+        rig.box('hips', 0.2, 0.18, 0.1, 0x6a5240, { x: -b.pelvisW / 2 - 0.04, y: -0.04, z: 0.02 });
+        rig.flat('hips', 0.12, 0.04, 0.02, p.accent, { x: -b.pelvisW / 2 - 0.04, y: 0.02, z: 0.075 });
+        for (let i = 0; i < 4; i++) rig.flat('spine', 0.015, 0.04, 0.012, p.accent, { x: 0.1 - b.torsoW * 0.25 - 0.004, y: b.torsoH * (0.3 + i * 0.15), z: b.torsoD / 2 + 0.012 });
+      }
       // Cream tunic overlay and a wrapped scarf collar
       rig.box('spine', b.torsoW * 0.5, b.torsoH * 0.95, b.torsoD + 0.01, p.secondary, { x: 0.1, y: b.torsoH * 0.5 });
       rig.box('spine', b.torsoW * 0.62, 0.16, b.torsoD * 0.95, p.secondary, { y: b.torsoH + 0.03 });

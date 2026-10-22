@@ -14,6 +14,16 @@ export function buildKaelenRig(alt: boolean): Rig {
     (rig) => {
       const p = rig.palette;
       const b = rig.build;
+      {
+        // Detail pass: plasma-striped sleeves, jacket collar and zip, utility pouches and an earpiece.
+        const hy = b.headH / 2 + 0.08;
+        for (const s of ['shoulderL', 'shoulderR'] as const) rig.addGlow(s, box(0.02, b.upperArm * 0.7, 0.02, p.glow, { x: b.armW * 0.52, y: -b.upperArm * 0.5 }));
+        rig.box('spine', b.torsoW * 0.75, 0.12, 0.05, 0x25243e, { y: b.torsoH + 0.04, z: -b.torsoD * 0.3, rx: -0.25 });
+        for (let i = 0; i < 5; i++) rig.flat('spine', 0.03, 0.016, 0.012, 0xc8c8d0, { x: 0.05, y: b.torsoH * (0.3 + i * 0.12), z: b.torsoD / 2 + 0.012 });
+        for (const sx of [-1, 1]) rig.box('hips', 0.12, 0.12, 0.08, 0x25243e, { x: sx * (b.pelvisW / 2 - 0.02), y: 0.06, z: b.torsoD * 0.42 });
+        rig.box('neck', 0.05, 0.1, 0.06, 0x343453, { x: b.headW / 2 + 0.05, y: hy - 0.01 });
+        rig.addGlow('neck', box(0.02, 0.04, 0.02, p.glow, { x: b.headW / 2 + 0.08, y: hy + 0.02 }));
+      }
       rig.add('shoulderR', cone(0.13, 0.66, 5, p.glow, { y: 0.16, z: -0.16, rx: -0.75 }));
       rig.add('shoulderL', cone(0.1, 0.44, 5, p.accent, { y: 0.12, z: -0.12, rx: -0.65 }));
       rig.addGlow('hips', box(0.1, 0.5, 0.1, p.glow, { x: -0.2, y: -0.22, rz: -0.3 }));

@@ -23,6 +23,19 @@ export function buildGorranRig(alt: boolean): Rig {
     (rig) => {
       const p = rig.palette;
       const b = rig.build;
+      {
+        // Detail pass: rock chunks on the forearms, rope belt knots, toe plates and boulders on the back.
+        for (const e of ['elbowL', 'elbowR'] as const) {
+          rig.add(e, dodeca(0.07, 0x8a8478, { x: 0.1, y: -b.foreArm * 0.3, z: 0.08 }));
+          rig.add(e, dodeca(0.05, 0x7a746a, { x: -0.08, y: -b.foreArm * 0.6, z: 0.1 }));
+        }
+        for (const sx of [-1, 1]) rig.add('hips', dodeca(0.06, 0x6a5a40, { x: sx * 0.12, y: 0.12, z: b.torsoD * 0.5 + 0.03 }));
+        rig.box('hips', 0.06, 0.24, 0.04, 0x6a5a40, { x: 0.12, y: -0.02, z: b.torsoD * 0.5 + 0.03, rz: 0.2 });
+        for (const ft of ['footL', 'footR'] as const) rig.box(ft, b.bootW * 1.04, b.bootH * 0.45, 0.12, 0x7a746a, { y: -b.bootH * 0.28, z: b.bootL * 0.62 });
+        rig.add('spine', ico(0.17, 0x8a8478, { x: 0.16, y: b.torsoH * 0.78, z: -b.torsoD / 2 - 0.06 }, 0));
+        rig.add('spine', ico(0.12, 0x7a746a, { x: -0.14, y: b.torsoH * 0.55, z: -b.torsoD / 2 - 0.04 }, 0));
+        rig.add('spine', ico(0.08, 0x6a9a48, { x: 0.18, y: b.torsoH * 0.95, z: -b.torsoD / 2 - 0.05 }, 0));
+      }
       const hy = b.headH / 2 + 0.08;
       // Beard and heavy brow
       rig.box('neck', b.headW * 0.9, 0.2, 0.12, p.hair, { y: hy - 0.18, z: b.headW * 0.44 });

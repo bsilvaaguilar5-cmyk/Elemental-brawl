@@ -14,6 +14,14 @@ export function buildSoraRig(alt: boolean): Rig {
     (rig) => {
       const p = rig.palette;
       const b = rig.build;
+      {
+        // Detail pass: coat buttons, sound-wave sleeve stripes, a belt speaker and toe caps.
+        for (let i = 0; i < 4; i++) rig.flat('spine', 0.04, 0.04, 0.015, p.glow, { x: -0.12, y: b.torsoH * (0.25 + i * 0.15), z: b.torsoD / 2 + 0.012 });
+        for (const s of ['shoulderL', 'shoulderR'] as const) for (let i = 0; i < 3; i++) rig.flat(s, b.armW * 1.02, 0.025, b.armW * 1.02, p.glow, { y: -b.upperArm * (0.3 + i * 0.12), sx: 1 - i * 0.12 });
+        rig.box('hips', 0.16, 0.12, 0.08, p.dark, { x: 0.14, y: 0.04, z: b.torsoD * 0.45 });
+        rig.addGlow('hips', torus(0.04, 0.012, 4, 10, p.glow, { x: 0.14, y: 0.04, z: b.torsoD * 0.45 + 0.045 }));
+        for (const ft of ['footL', 'footR'] as const) rig.box(ft, b.bootW * 1.03, b.bootH * 0.5, 0.1, p.accent, { y: -b.bootH * 0.3, z: b.bootL * 0.6 });
+      }
       rig.add('neck', torus(0.34, 0.055, 6, 24, p.glow, { y: 0.04, rx: Math.PI / 2 }));
       // Headphones
       for (const sx of [-1, 1]) {

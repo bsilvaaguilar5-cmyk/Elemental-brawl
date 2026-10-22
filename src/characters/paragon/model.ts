@@ -25,6 +25,14 @@ export function buildParagonRig(alt: boolean): Rig {
     (rig) => {
       const p = rig.palette;
       const b = rig.build;
+      {
+        // Detail pass: star belt buckle, chest trim, arm bands and winged boot fins.
+        rig.box('hips', 0.18, 0.14, 0.04, p.accent, { y: 0.14, z: b.torsoD * 0.5 + 0.02 });
+        rig.addGlow('hips', box(0.06, 0.06, 0.02, 0xfff0b0, { y: 0.14, z: b.torsoD * 0.5 + 0.045, rz: Math.PI / 4 }));
+        for (const sx of [-1, 1]) rig.flat('spine', 0.03, b.torsoH * 0.6, 0.02, p.accent, { x: sx * (b.torsoW / 2 - 0.14), y: b.torsoH * 0.48, z: b.torsoD / 2 + 0.01 });
+        for (const s of ['shoulderL', 'shoulderR'] as const) rig.box(s, b.armW * 1.12, 0.07, b.armW * 1.12, p.secondary, { y: -b.upperArm * 0.55 });
+        for (const ft of ['footL', 'footR'] as const) for (const sx of [-1, 1]) rig.add(ft, cone(0.05, 0.22, 3, p.accent, { x: sx * (b.bootW / 2 + 0.02), y: b.bootH * 0.4, z: -0.08, rx: -0.9, sz: 0.4 }));
+      }
       // Heroic chest: navy side panels and a glowing 8-point star emblem.
       for (const sx of [-1, 1]) rig.box('spine', 0.14, b.torsoH * 0.62, b.torsoD + 0.01, p.secondary, { x: sx * (b.torsoW / 2 - 0.07), y: b.torsoH * 0.48 });
       const cy = b.torsoH * 0.66;

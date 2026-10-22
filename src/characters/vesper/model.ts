@@ -21,10 +21,19 @@ export function buildVesperRig(alt: boolean): Rig {
     VESPER_PALETTE,
     alt,
     { scale: 0.97, torsoW: 0.58, torsoH: 0.6, torsoD: 0.36, pelvisW: 0.5, armW: 0.18, handS: 0.24, legW: 0.23, bootW: 0.27, bootL: 0.44 },
-    { hairStyle: 'none', eyeGlow: true, gloves: 0x151022, upperArmColor: 0x2e2244, foreArmColor: 0x151022, thighColor: 0x2e2244, shinColor: 0x151022, beltColor: 0x9a5cff },
+    { hairStyle: 'none', eyeGlow: true, faceCover: true, gloves: 0x151022, upperArmColor: 0x2e2244, foreArmColor: 0x151022, thighColor: 0x2e2244, shinColor: 0x151022, beltColor: 0x9a5cff },
     (rig) => {
       const p = rig.palette;
       const b = rig.build;
+      {
+        // Detail pass: sash buckles, thigh straps with a throwing knife, and a trimmed hood edge.
+        const hy = b.headH / 2 + 0.08;
+        rig.box('spine', 0.1, 0.1, 0.04, 0xc8c8d0, { x: 0.02, y: b.torsoH * 0.5, z: b.torsoD / 2 + 0.03, rz: 0.62 });
+        for (const h of ['hipL', 'hipR'] as const) rig.flat(h, b.legW * 1.08, 0.04, b.legW * 1.12, 0x5a3a9a, { y: -b.thigh * 0.45 });
+        rig.box('hipR', 0.04, 0.2, 0.06, 0xc8c8d0, { x: -b.legW * 0.55, y: -b.thigh * 0.45, z: 0.02 });
+        rig.box('neck', b.headW * 1.18, 0.03, 0.03, p.accent, { y: hy + b.headH / 2 - 0.06, z: b.headW * 0.57 });
+        for (const ft of ['footL', 'footR'] as const) rig.flat(ft, b.bootW * 1.08, 0.03, b.bootW * 1.06, p.accent, { y: b.bootH * 0.45 });
+      }
       const hy = b.headH / 2 + 0.08;
       const top = hy + b.headH / 2;
       // Deep hood with a forward brim, a face mask and a silver fringe.

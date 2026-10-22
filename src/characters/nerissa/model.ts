@@ -42,6 +42,19 @@ export function buildNerissaRig(alt: boolean): Rig {
     (rig) => {
       const p = rig.palette;
       const b = rig.build;
+      {
+        // Detail pass: scale-pattern tunic, pearl necklace, wave-trimmed boots and a shell earring.
+        const hy = b.headH / 2 + 0.08;
+        const fz = b.torsoD / 2 + 0.008;
+        for (let r = 0; r < 3; r++) for (let i = 0; i < 4; i++) rig.flat('spine', 0.07, 0.04, 0.012, r % 2 ? p.accent : 0x0a5060, { x: -0.16 + i * 0.1 + (r % 2) * 0.05, y: b.torsoH * (0.5 - r * 0.12), z: fz, rz: Math.PI / 4 });
+        for (let i = 0; i < 7; i++) {
+          const a = -0.9 + i * 0.3;
+          rig.add('spine', octa(0.025, 0xf6f6f8, { x: Math.sin(a) * 0.16, y: b.torsoH + 0.02 - Math.cos(a) * 0.05, z: Math.cos(a) * 0.17 }));
+        }
+        for (const ft of ['footL', 'footR'] as const) rig.box(ft, b.bootW * 1.08, 0.06, b.bootL * 0.7, p.accent, { y: -b.bootH * 0.1, z: b.bootL * 0.14 });
+        for (const el of ['elbowL', 'elbowR'] as const) rig.box(el, b.armW * 1.12, 0.07, b.armW * 1.12, p.secondary, { y: -b.foreArm + 0.05 });
+        rig.add('neck', cone(0.04, 0.08, 6, 0xffd6e0, { x: -(b.headW / 2 + 0.035), y: hy - 0.1, rx: Math.PI }));
+      }
       // Wave-crest sash and tunic panels
       rig.box('spine', 0.1, b.torsoH * 0.9, 0.02, p.secondary, { x: 0.12, y: b.torsoH * 0.5, z: b.torsoD / 2 + 0.006, rz: -0.5 });
       rig.box('spine', b.torsoW + 0.03, 0.07, b.torsoD + 0.03, p.accent, { y: b.torsoH * 0.36 });

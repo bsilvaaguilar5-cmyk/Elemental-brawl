@@ -25,6 +25,15 @@ export function buildJunoRig(alt: boolean): Rig {
     (rig) => {
       const p = rig.palette;
       const b = rig.build;
+      {
+        // Detail pass: zigzag sleeve stripes, popped collar, knee pads, wrist bands and a bolt earring.
+        const hy = b.headH / 2 + 0.08;
+        for (const s of ['shoulderL', 'shoulderR'] as const) for (let i = 0; i < 3; i++) rig.flat(s, b.armW * 1.02, 0.03, b.armW * 1.02, p.primary, { y: -b.upperArm * (0.35 + i * 0.18), rz: i % 2 ? 0.3 : -0.3 });
+        rig.box('spine', b.torsoW * 0.8, 0.14, 0.05, p.secondary, { y: b.torsoH + 0.05, z: -b.torsoD * 0.3, rx: -0.3 });
+        for (const k of ['kneeL', 'kneeR'] as const) rig.box(k, b.legW * 0.82, 0.14, 0.07, p.secondary, { y: -0.05, z: b.legW * 0.5 });
+        for (const el of ['elbowL', 'elbowR'] as const) rig.box(el, b.armW * 1.15, 0.08, b.armW * 1.15, p.secondary, { y: -b.foreArm + 0.05 });
+        rig.addGlow('neck', box(0.03, 0.1, 0.03, 0xfff27a, { x: b.headW / 2 + 0.03, y: hy - 0.11, rz: 0.4 }));
+      }
       const hy = b.headH / 2 + 0.08;
       // Black jacket panels with a lightning bolt emblem
       rig.box('spine', b.torsoW * 0.36, b.torsoH * 0.9, b.torsoD + 0.01, p.secondary, { x: -b.torsoW * 0.32, y: b.torsoH * 0.5 });

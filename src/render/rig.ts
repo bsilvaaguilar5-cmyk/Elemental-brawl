@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { box, merge, outlineMaterial, toonMaterial, glowMaterial, addOutlineNormals, WOBBLE_GLSL, type Xform } from './toon';
+import { box, softBox, merge, outlineMaterial, toonMaterial, glowMaterial, addOutlineNormals, WOBBLE_GLSL, RIM_GLSL, RIM_UNIFORMS_GLSL, type Xform } from './toon';
 import { shade } from '../core/math';
 
 export type JointName =
@@ -138,6 +138,9 @@ export class Rig {
   private prevMotion = { vx: 0, vz: 0, init: false };
   /** Extra uniform size multiplier (growth, transformations). */
   sizeMult = 1;
+  /** Cel rim light: warm sky light normally, the element's colour while Awakened. */
+  readonly rimColor = { value: new THREE.Color(0xfff0dc) };
+  readonly rimStrength = { value: 0.34 };
 
   constructor(palette: Palette, build: Partial<Build> = {}) {
     this.palette = palette;
@@ -152,12 +155,15 @@ export class Rig {
     this.toonMat.onBeforeCompile = (sh) => {
       sh.uniforms.uWobble = this.wobbleU;
       sh.uniforms.uWobbleT = this.wobbleTU;
+      sh.uniforms.uRimColor = this.rimColor;
+      sh.uniforms.uRim = this.rimStrength;
       sh.vertexShader = `attribute vec3 outlineNormal;\n${WOBBLE_GLSL}\n${sh.vertexShader}`.replace(
         '#include <begin_vertex>',
         '#include <begin_vertex>\n  transformed += wobbleOffset(position, outlineNormal);',
       );
+      sh.fragmentShader = `${RIM_UNIFORMS_GLSL}\n${sh.fragmentShader}`.replace('#include <opaque_fragment>', `${RIM_GLSL}\n#include <opaque_fragment>`);
     };
-    this.toonMat.customProgramCacheKey = () => 'toon-wobble';
+    this.toonMat.customProgramCacheKey = () => 'toon-wobble-rim';
     const b = this.build;
     for (const j of JOINTS) {
       const g = new THREE.Group();
@@ -215,7 +221,13 @@ export class Rig {
     this.glowParts.set(joint, arr);
   }
 
+  /** A rounded, softly shaded box part (characters). */
   box(joint: JointName, w: number, h: number, d: number, color: number, t?: Xform): void {
+    this.add(joint, softBox(w, h, d, color, t));
+  }
+
+  /** A crisp-edged box part (tiny details, flat decals). */
+  flat(joint: JointName, w: number, h: number, d: number, color: number, t?: Xform): void {
     this.add(joint, box(w, h, d, color, t));
   }
 
@@ -271,6 +283,8 @@ export class Rig {
   setAwakened(on: boolean, glowColor: number): void {
     this.awake = on;
     for (const p of this.awakenParts) p.visible = on;
+    this.rimColor.value.setHex(on ? glowColor : 0xfff0dc);
+    this.rimStrength.value = on ? 0.9 : 0.34;
     if (on) {
       this.emissiveBase.setHex(glowColor);
       this.emissiveBaseI = 0.28;
@@ -407,6 +421,8 @@ export interface FigureOptions {
   hairStyle?: 'crop' | 'swept' | 'spiky' | 'long' | 'none' | 'bald';
   collar?: number;
   eyeGlow?: boolean;
+  /** A mask covers the lower face: skip the nose and mouth. */
+  faceCover?: boolean;
 }
 
 /** Builds the shared chunky "toy figure" body onto a rig. */
@@ -414,14 +430,27 @@ export function buildFigure(rig: Rig, o: FigureOptions = {}): void {
   const p = rig.palette;
   const b = rig.build;
   const torso = o.torsoColor ?? p.primary;
-  // Pelvis + belt
+  const dk = (c: number, k: number) => shade(c, -k).getHex();
+  // Pelvis + belt with buckle and belt loops
   rig.box('hips', b.pelvisW, 0.3, b.torsoD * 0.92, p.secondary, { y: 0.02 });
-  rig.box('hips', b.pelvisW + 0.04, 0.1, b.torsoD * 0.98, o.beltColor ?? p.dark, { y: 0.14 });
+  const belt = o.beltColor ?? p.dark;
+  rig.box('hips', b.pelvisW + 0.04, 0.1, b.torsoD * 0.98, belt, { y: 0.14 });
   rig.box('hips', 0.16, 0.1, 0.05, p.accent, { y: 0.14, z: b.torsoD * 0.5 });
-  // Torso: slightly tapered chest block + abdomen
+  rig.flat('hips', 0.08, 0.05, 0.02, dk(p.accent, 0.35), { y: 0.14, z: b.torsoD * 0.5 + 0.025 });
+  for (const sx of [-1, 1]) rig.flat('hips', 0.035, 0.12, 0.02, dk(belt, 0.25), { x: sx * b.pelvisW * 0.3, y: 0.14, z: b.torsoD * 0.49 + 0.005 });
+  // Seat seam
+  rig.flat('hips', 0.02, 0.2, 0.02, dk(p.secondary, 0.22), { y: -0.04, z: -b.torsoD * 0.46 - 0.002 });
+  // Torso: slightly tapered chest block + abdomen, with a hem and shoulder seams
   rig.box('spine', b.torsoW * 0.86, b.torsoH * 0.45, b.torsoD * 0.9, torso, { y: b.torsoH * 0.22 });
   rig.box('spine', b.torsoW, b.torsoH * 0.58, b.torsoD, torso, { y: b.torsoH * 0.7 });
-  if (o.collar !== undefined) rig.box('spine', b.torsoW * 0.7, 0.1, b.torsoD * 0.9, o.collar, { y: b.torsoH + 0.02 });
+  rig.box('spine', b.torsoW * 0.9, 0.06, b.torsoD * 0.94, dk(torso, 0.18), { y: 0.03 });
+  rig.flat('spine', b.torsoW * 0.5, 0.02, 0.02, dk(torso, 0.2), { y: b.torsoH * 0.55, z: b.torsoD / 2 + 0.004 });
+  rig.flat('spine', 0.02, b.torsoH * 0.36, 0.02, dk(torso, 0.2), { y: b.torsoH * 0.2, z: b.torsoD * 0.45 + 0.004 });
+  for (const sx of [-1, 1]) rig.flat('spine', 0.02, b.torsoH * 0.5, b.torsoD * 0.9, dk(torso, 0.15), { x: sx * (b.torsoW / 2 + 0.002), y: b.torsoH * 0.62 });
+  if (o.collar !== undefined) {
+    rig.box('spine', b.torsoW * 0.7, 0.1, b.torsoD * 0.9, o.collar, { y: b.torsoH + 0.02 });
+    rig.box('spine', b.torsoW * 0.74, 0.03, b.torsoD * 0.94, dk(o.collar, 0.2), { y: b.torsoH - 0.02 });
+  }
   // Neck
   rig.box('neck', 0.2, 0.12, 0.2, p.skin, { y: 0.04 });
   if (!o.customHead) buildHead(rig, o);
@@ -430,27 +459,47 @@ export function buildFigure(rig: Rig, o: FigureOptions = {}): void {
     const sh = `shoulder${side}` as JointName;
     const el = `elbow${side}` as JointName;
     const ha = `hand${side}` as JointName;
+    const inner = side === 'L' ? -1 : 1;
+    const upper = o.upperArmColor ?? p.skin;
+    const fore = o.foreArmColor ?? p.skin;
+    const glove = o.gloves ?? p.dark;
     rig.box(sh, b.armW * 1.25, 0.2, b.armW * 1.25, torso, { y: -0.04 });
-    rig.box(sh, b.armW, b.upperArm, b.armW, o.upperArmColor ?? p.skin, { y: -b.upperArm / 2 });
-    rig.box(el, b.armW * 0.95, b.foreArm, b.armW * 0.95, o.foreArmColor ?? p.skin, { y: -b.foreArm / 2 });
-    rig.box(ha, b.handS, b.handS, b.handS, o.gloves ?? p.dark, { y: -b.handS / 2 + 0.04 });
-    rig.box(ha, b.handS * 0.35, b.handS * 0.5, b.handS * 0.6, o.gloves ?? p.dark, {
-      x: side === 'L' ? -b.handS * 0.45 : b.handS * 0.45,
-      y: -b.handS * 0.2,
-      z: b.handS * 0.1,
-    });
+    rig.box(sh, b.armW * 1.28, 0.035, b.armW * 1.28, dk(torso, 0.2), { y: -0.135 });
+    rig.box(sh, b.armW, b.upperArm, b.armW, upper, { y: -b.upperArm / 2 });
+    // Elbow joint fills the gap when the arm bends.
+    rig.box(el, b.armW * 0.96, b.armW * 0.9, b.armW * 0.96, fore, { y: 0 });
+    rig.box(el, b.armW * 0.95, b.foreArm, b.armW * 0.95, fore, { y: -b.foreArm / 2 });
+    // Fist: cuff, palm, curled fingers, knuckles and thumb.
+    const hs = b.handS;
+    rig.box(ha, hs * 1.04, 0.06, hs * 1.04, dk(glove, 0.12), { y: 0.04 });
+    rig.box(ha, hs, hs * 0.92, hs, glove, { y: -hs / 2 + 0.02 });
+    for (let i = 0; i < 4; i++) {
+      const fx = (i - 1.5) * hs * 0.235;
+      rig.box(ha, hs * 0.22, hs * 0.36, hs * 0.2, glove, { x: fx, y: -hs * 0.62, z: hs * 0.46 });
+      rig.flat(ha, hs * 0.2, 0.012, hs * 0.18, dk(glove, 0.25), { x: fx, y: -hs * 0.45, z: hs * 0.47 });
+    }
+    rig.flat(ha, hs * 0.92, 0.018, 0.02, dk(glove, 0.3), { y: -hs * 0.83, z: hs * 0.5 + 0.004 });
+    rig.box(ha, hs * 0.32, hs * 0.5, hs * 0.55, glove, { x: inner * hs * 0.46, y: -hs * 0.24, z: hs * 0.14 });
   }
   // Legs
   for (const side of ['L', 'R'] as const) {
     const hp = `hip${side}` as JointName;
     const kn = `knee${side}` as JointName;
     const ft = `foot${side}` as JointName;
-    rig.box(hp, b.legW, b.thigh + 0.06, b.legW * 1.05, o.thighColor ?? p.secondary, { y: -b.thigh / 2 });
-    rig.box(kn, b.legW * 0.95, b.shin, b.legW, o.shinColor ?? p.dark, { y: -b.shin / 2 });
+    const thighC = o.thighColor ?? p.secondary;
+    const shinC = o.shinColor ?? p.dark;
+    rig.box(hp, b.legW, b.thigh + 0.06, b.legW * 1.05, thighC, { y: -b.thigh / 2 });
+    rig.flat(hp, 0.018, b.thigh * 0.8, 0.018, dk(thighC, 0.2), { x: (side === 'L' ? 1 : -1) * (b.legW / 2 + 0.002), y: -b.thigh / 2 });
+    rig.box(kn, b.legW * 0.98, b.legW * 0.9, b.legW * 1.02, shinC, { y: 0 });
+    rig.box(kn, b.legW * 0.95, b.shin, b.legW, shinC, { y: -b.shin / 2 });
+    rig.box(kn, b.legW * 1.04, 0.05, b.legW * 1.08, dk(shinC, 0.18), { y: -b.shin + 0.04 });
     const ankle = b.bootH * 0.55;
     rig.box(ft, b.bootW, b.bootH, b.bootL, p.boots, { y: -ankle + b.bootH / 2, z: b.bootL * 0.16 });
     rig.box(ft, b.bootW * 1.06, b.bootH * 0.4, b.bootW * 1.02, p.boots, { y: -ankle + b.bootH + 0.02, z: 0 });
-    rig.box(ft, b.bootW * 1.04, 0.06, b.bootL * 1.02, shade(p.boots, -0.12).getHex(), { y: -ankle + 0.03, z: b.bootL * 0.16 });
+    rig.flat(ft, b.bootW * 1.04, 0.06, b.bootL * 1.02, shade(p.boots, -0.12).getHex(), { y: -ankle + 0.03, z: b.bootL * 0.16 });
+    // Toe cap and laces
+    rig.box(ft, b.bootW * 1.02, b.bootH * 0.5, b.bootL * 0.26, shade(p.boots, 0.1).getHex(), { y: -ankle + b.bootH * 0.3, z: b.bootL * 0.16 + b.bootL * 0.38 });
+    for (const lz of [0.04, 0.12]) rig.flat(ft, b.bootW * 0.55, 0.02, 0.035, shade(p.boots, 0.35).getHex(), { y: -ankle + b.bootH + 0.002, z: b.bootL * 0.16 + lz });
   }
 }
 
@@ -459,37 +508,56 @@ export function buildHead(rig: Rig, o: FigureOptions = {}): void {
   const b = rig.build;
   const hy = b.headH / 2 + 0.08;
   rig.box('neck', b.headW, b.headH, b.headW * 0.95, p.skin, { y: hy });
-  // Eyes (toy-like dark blocks with a highlight)
   const ey = hy + 0.02;
   const ez = b.headW * 0.475 + 0.005;
+  const skinDk = shade(p.skin, -0.12).getHex();
+  // Ears, nose and mouth
+  for (const sx of [-1, 1]) {
+    rig.box('neck', 0.06, 0.12, 0.09, p.skin, { x: sx * (b.headW / 2 + 0.02), y: hy - 0.01, z: -0.02 });
+    rig.flat('neck', 0.012, 0.07, 0.05, skinDk, { x: sx * (b.headW / 2 + 0.052), y: hy - 0.01, z: -0.02 });
+  }
+  if (!o.faceCover) {
+    rig.box('neck', 0.07, 0.07, 0.05, shade(p.skin, -0.04).getHex(), { y: ey - 0.085, z: ez + 0.018 });
+    rig.flat('neck', 0.11, 0.022, 0.012, shade(p.skin, -0.42).getHex(), { y: ey - 0.16, z: ez + 0.002 });
+  }
+  // Eyes: whites, coloured iris, pupil and a glint (or glowing slits)
+  const iris = new THREE.Color(p.eyes).lerp(new THREE.Color(0x140c10), 0.45).getHex();
   for (const sx of [-1, 1]) {
     if (o.eyeGlow) {
       rig.addGlow('neck', box(0.09, 0.07, 0.02, p.eyes, { x: sx * 0.11, y: ey, z: ez }));
     } else {
-      rig.box('neck', 0.085, 0.1, 0.02, 0x14101a, { x: sx * 0.11, y: ey, z: ez });
-      rig.addGlow('neck', box(0.03, 0.03, 0.01, 0xffffff, { x: sx * 0.11 + 0.02, y: ey + 0.025, z: ez + 0.012 }));
+      rig.flat('neck', 0.1, 0.11, 0.014, 0xf6f2ea, { x: sx * 0.11, y: ey, z: ez });
+      rig.flat('neck', 0.065, 0.085, 0.014, iris, { x: sx * 0.11 - sx * 0.004, y: ey - 0.008, z: ez + 0.006 });
+      rig.flat('neck', 0.035, 0.05, 0.012, 0x0c0608, { x: sx * 0.11 - sx * 0.004, y: ey - 0.008, z: ez + 0.012 });
+      rig.addGlow('neck', box(0.026, 0.026, 0.01, 0xffffff, { x: sx * 0.11 + 0.016, y: ey + 0.022, z: ez + 0.016 }));
     }
-    rig.box('neck', 0.12, 0.03, 0.02, shade(p.hair, -0.1).getHex(), { x: sx * 0.11, y: ey + 0.09, z: ez, rz: sx * -0.12 });
+    rig.flat('neck', 0.12, 0.03, 0.02, shade(p.hair, -0.1).getHex(), { x: sx * 0.11, y: ey + 0.09, z: ez, rz: sx * -0.12 });
   }
   const style = o.hairStyle ?? 'crop';
   const hc = p.hair;
   const top = hy + b.headH / 2;
+  // Sideburns frame the face for every style with hair.
+  if (style !== 'none' && style !== 'bald') for (const sx of [-1, 1]) rig.box('neck', 0.05, b.headH * 0.35, 0.1, hc, { x: sx * (b.headW / 2 + 0.01), y: top - b.headH * 0.24, z: -0.06 });
   if (style === 'crop') {
     rig.box('neck', b.headW + 0.04, 0.12, b.headW + 0.02, hc, { y: top + 0.03 });
     rig.box('neck', b.headW + 0.04, b.headH * 0.5, 0.1, hc, { y: top - b.headH * 0.22, z: -b.headW * 0.46 });
+    rig.box('neck', b.headW * 0.9, 0.06, 0.08, hc, { y: top - 0.02, z: b.headW * 0.44 });
   } else if (style === 'swept') {
     rig.box('neck', b.headW + 0.06, 0.14, b.headW + 0.04, hc, { y: top + 0.04 });
     rig.box('neck', b.headW + 0.06, b.headH * 0.7, 0.12, hc, { y: top - b.headH * 0.3, z: -b.headW * 0.46 });
     rig.box('neck', b.headW * 0.6, 0.12, 0.3, hc, { x: 0.08, y: top + 0.1, z: 0.1, rz: -0.25 });
+    rig.box('neck', b.headW * 0.4, 0.08, 0.2, shade(hc, 0.12).getHex(), { x: 0.1, y: top + 0.15, z: 0.12, rz: -0.3 });
   } else if (style === 'spiky') {
     rig.box('neck', b.headW + 0.04, 0.1, b.headW + 0.02, hc, { y: top + 0.02 });
     for (let i = 0; i < 5; i++) {
       rig.box('neck', 0.12, 0.26, 0.12, hc, { x: -0.18 + i * 0.09, y: top + 0.14, z: -0.05 - (i % 2) * 0.08, rx: -0.5, rz: (i - 2) * 0.25 });
     }
+    for (let i = 0; i < 3; i++) rig.box('neck', 0.1, 0.16, 0.1, hc, { x: -0.1 + i * 0.1, y: top + 0.04, z: b.headW * 0.4, rx: 0.5, rz: (i - 1) * 0.3 });
   } else if (style === 'long') {
     rig.box('neck', b.headW + 0.06, 0.14, b.headW + 0.04, hc, { y: top + 0.04 });
     rig.box('neck', b.headW + 0.08, b.headH + 0.2, 0.14, hc, { y: top - b.headH * 0.55, z: -b.headW * 0.46 });
     for (const sx of [-1, 1]) rig.box('neck', 0.08, b.headH * 0.85, b.headW * 0.7, hc, { x: sx * (b.headW / 2 + 0.03), y: top - b.headH * 0.42, z: -0.06 });
+    rig.box('neck', b.headW * 0.8, 0.07, 0.08, hc, { y: top - 0.03, z: b.headW * 0.45 });
   }
 }
 

@@ -61,6 +61,50 @@ const DistortionShader = {
   `,
 };
 
+/**
+ * Colour grade in linear HDR before output: a touch more saturation, cool
+ * lifted shadows, warm highlights, gentle contrast and a soft vignette.
+ */
+const GradeShader = {
+  uniforms: {
+    tDiffuse: { value: null as THREE.Texture | null },
+    uSat: { value: 1.1 },
+    uContrast: { value: 1.06 },
+    uLift: { value: new THREE.Vector3(0.006, 0.004, 0.016) },
+    uGain: { value: new THREE.Vector3(1.04, 1.0, 0.95) },
+    uVignette: { value: 0.42 },
+  },
+  vertexShader: /* glsl */ `
+    varying vec2 vUv;
+    void main() {
+      vUv = uv;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    }
+  `,
+  fragmentShader: /* glsl */ `
+    uniform sampler2D tDiffuse;
+    uniform float uSat;
+    uniform float uContrast;
+    uniform vec3 uLift;
+    uniform vec3 uGain;
+    uniform float uVignette;
+    varying vec2 vUv;
+    void main() {
+      vec4 c = texture2D(tDiffuse, vUv);
+      vec3 col = c.rgb;
+      float l = dot(col, vec3(0.2126, 0.7152, 0.0722));
+      col = mix(vec3(l), col, uSat);
+      // Contrast around linear mid-grey, applied gently in log-ish space.
+      col = pow(max(col, 0.0) / 0.18, vec3(uContrast)) * 0.18;
+      col += uLift * (1.0 - smoothstep(0.0, 0.35, l));
+      col *= mix(vec3(1.0), uGain, smoothstep(0.25, 1.1, l));
+      vec2 d = vUv - 0.5;
+      col *= 1.0 - dot(d, d) * uVignette;
+      gl_FragColor = vec4(col, c.a);
+    }
+  `,
+};
+
 const _p = new THREE.Vector3();
 
 /**
@@ -73,6 +117,7 @@ export class PostFX {
   private renderPass: RenderPass;
   readonly bloom: UnrealBloomPass;
   private distortion: ShaderPass;
+  readonly grade: ShaderPass;
 
   constructor(
     private renderer: THREE.WebGLRenderer,
@@ -91,6 +136,8 @@ export class PostFX {
     this.composer.addPass(this.renderPass);
     this.composer.addPass(this.bloom);
     this.composer.addPass(this.distortion);
+    this.grade = new ShaderPass(GradeShader);
+    this.composer.addPass(this.grade);
     this.composer.addPass(new OutputPass());
   }
 
