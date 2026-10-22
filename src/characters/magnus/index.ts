@@ -228,7 +228,6 @@ const vaultingLance = acrobat('vaultingLance', X.vaultingLance, crystal('crystal
   home: true,
   single: true,
   landStop: true,
-  armor: true,
   ai: { min: 0, max: 12, kind: 'melee', weight: 1.3 },
   trail: (f) => {
     const fwd = f.forward(_v);

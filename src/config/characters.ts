@@ -282,8 +282,8 @@ export const CHARACTERS = {
     },
     skills: {
       arcDash: { name: 'Arc Dash', type: 'RUSH', desc: 'Pinball through up to three nearby enemies in a chain of lightning hops, Shocking each one and ending behind the last.', damage: 5, cooldown: 9, startup: 4, active: 18, endlag: 12, range: 9, chainRange: 7, hops: 3, distance: 9, knockback: 4, lift: 3, shockTime: 4 },
-      stormScissors: { name: 'Storm Scissors', type: 'STRIKE', desc: 'A front-flip scissor kick crackling with lightning that Overloads the target: the next hit they take from anyone stuns them for over a second.', damage: 6.5, cooldown: 8, startup: 8, active: 7, endlag: 14, range: 2.5, knockback: 6, lift: 3, hitstun: 0.45, overloadTime: 6 },
-      thunderKnee: { name: 'Thunder Knee', type: 'LAUNCHER', desc: 'A flying knee that crosses 6 m in a flash and launches the target, carrying Juno up after them. Applies Shocked.', damage: 8, cooldown: 11, startup: 6, active: 16, endlag: 17, distance: 6, range: 1.9, knockback: 4, lift: 17, selfLift: 12, shockTime: 4 },
+      stormScissors: { name: 'Storm Scissors', type: 'STRIKE', desc: 'A front-flip scissor kick crackling with lightning that Overloads the target: the next hit they take from anyone stuns them for over a second.', damage: 6.5, cooldown: 7, startup: 8, active: 7, endlag: 14, range: 2.5, knockback: 6, lift: 3, hitstun: 0.45, overloadTime: 6 },
+      thunderKnee: { name: 'Thunder Knee', type: 'LAUNCHER', desc: 'A flying knee that crosses 6 m in a flash and launches the target, carrying Juno up after them. Applies Shocked.', damage: 8.5, cooldown: 11, startup: 6, active: 16, endlag: 17, distance: 6, range: 1.9, knockback: 4, lift: 17, selfLift: 12, shockTime: 4 },
       voltFlurry: { name: 'Volt Flurry', type: 'FLURRY', desc: 'Dump every Static pip into a blur of spinning kicks: each pip makes it faster and the finisher heavier. At three pips the finisher calls down a thunderbolt.', damage: 1, cooldown: 12, startup: 5, active: 30, endlag: 15, range: 2.6, hitInterval: 0.06, finisherDamage: 6, pipDamage: 4, knockback: 15, lift: 9 },
     },
     combos: {
@@ -298,7 +298,7 @@ export const CHARACTERS = {
   tamsin: {
     stats: { walkSpeed: 8.7, jump: 13.5, weight: 0.92, airControl: 1.4, dashCooldown: 1.25 },
     m1: {
-      damage: [3.2, 3.2, 3.4, 5.6],
+      damage: [3.4, 3.4, 3.6, 6],
       startup: [4, 4, 5, 7],
       active: [3, 3, 3, 4],
       endlag: [7, 7, 8, 17],
@@ -307,15 +307,15 @@ export const CHARACTERS = {
       launchLift: 12,
     },
     skills: {
-      tailwind: { name: 'Tailwind', type: 'RUSH', desc: 'An air dash with two charges per jump (three with half a Gale meter) that clips enemies on the way.', damage: 5, cooldown: 3.35, startup: 2, active: 12, endlag: 6, speed: 24, charges: 2 },
-      updraft: { name: 'Updraft', type: 'LAUNCHER', desc: 'A burst of rising wind that launches every enemy around Tamsin and lifts her up with them.', damage: 8.5, cooldown: 9.5, startup: 8, active: 4, endlag: 14, radius: 3.5, lift: 17, selfLift: 15 },
-      cycloneKick: { name: 'Cyclone Kick', type: 'FLURRY', desc: 'Become a steerable whirlwind of kicks that sucks nearby enemies in and drags them along, ending in a gale blast. Applies Winded.', damage: 1.6, cooldown: 12, startup: 6, active: 34, endlag: 15, radius: 2.9, pullRadius: 5.5, pull: 9, hitInterval: 0.08, finisherDamage: 7, knockback: 15, lift: 10, windTime: 3 },
+      tailwind: { name: 'Tailwind', type: 'RUSH', desc: 'An air dash with two charges per jump (three with half a Gale meter) that clips enemies on the way.', damage: 6, cooldown: 3.35, startup: 2, active: 12, endlag: 6, speed: 24, charges: 2 },
+      updraft: { name: 'Updraft', type: 'LAUNCHER', desc: 'A burst of rising wind that launches every enemy around Tamsin and lifts her up with them.', damage: 8.5, cooldown: 8.5, startup: 8, active: 4, endlag: 14, radius: 3.5, lift: 17, selfLift: 15 },
+      cycloneKick: { name: 'Cyclone Kick', type: 'FLURRY', desc: 'Become a steerable whirlwind of kicks that sucks nearby enemies in and drags them along, ending in a gale blast. Applies Winded.', damage: 1.8, cooldown: 12, startup: 6, active: 34, endlag: 15, radius: 2.9, pullRadius: 5.5, pull: 9, hitInterval: 0.08, finisherDamage: 8, knockback: 15, lift: 10, windTime: 3 },
       downburst: { name: 'Downburst', type: 'SLAM', desc: 'From the air, blast a column of wind straight down that spikes everyone below into the floor, bouncing Tamsin back up with a Tailwind charge restored. Applies Winded.', damage: 13, cooldown: 9, startup: 9, active: 6, endlag: 13, radius: 2.9, depth: 16, bounce: 13, windTime: 3 },
     },
     combos: {
-      skyCyclone: { name: 'Sky Cyclone', type: 'FLURRY', desc: 'Hover among the enemies you just launched and keep them juggled in a whirlwind of kicks, then scatter them with a gale blast. Applies Winded.', damage: 1.5, cooldown: 12, startup: 4, active: 30, endlag: 14, radius: 3.2, tickLift: 4, finisherDamage: 7, knockback: 15, lift: 12, windTime: 3 },
+      skyCyclone: { name: 'Sky Cyclone', type: 'FLURRY', desc: 'Hover among the enemies you just launched and keep them juggled in a whirlwind of kicks, then scatter them with a gale blast. Applies Winded.', damage: 1.5, cooldown: 12, startup: 4, active: 30, endlag: 14, radius: 3.2, tickLift: 4, finisherDamage: 8, knockback: 15, lift: 12, windTime: 3 },
       falconDive: { name: 'Falcon Dive', type: 'SLAM', desc: 'Pull out of the air dash into a homing drill kick that spikes the target into the floor, bouncing Tamsin back up with a Tailwind charge restored.', damage: 11, cooldown: 9, startup: 5, active: 20, endlag: 12, range: 2.3, reach: 16, knockback: 3, spikeSpeed: 26, windTime: 3 },
-      twisterLaunch: { name: 'Twister Launch', type: 'LAUNCHER', desc: 'The cyclone erupts into a twister that hurls everyone caught in it sky-high, with Tamsin riding it up after them.', damage: 8.5, cooldown: 9.5, startup: 4, active: 6, endlag: 14, radius: 4.2, knockback: 3, lift: 22, selfLift: 17, windTime: 3 },
+      twisterLaunch: { name: 'Twister Launch', type: 'LAUNCHER', desc: 'The cyclone erupts into a twister that hurls everyone caught in it sky-high, with Tamsin riding it up after them.', damage: 9.5, cooldown: 9.5, startup: 4, active: 6, endlag: 14, radius: 4.2, knockback: 3, lift: 22, selfLift: 17, windTime: 3 },
     },
     awakening: { name: 'Stormborne', desc: 'Hover and fight freely in the air, Gale stays full, and abilities hit harder. Press again for Tempest Rush.', riseSpeed: 7, hoverFall: 1.5 },
     ultimate: { name: 'Tempest Rush', type: 'GRAB', desc: 'Catch the target in a cyclone, spin them high into the sky and spike them back down.', damage: 20, cooldown: 0, startup: 10, active: 12, endlag: 34, range: 3.4, speed: 20 },
@@ -451,9 +451,9 @@ export const CHARACTERS = {
       fluxRupture: { name: 'Flux Rupture', type: 'SLAM', desc: 'Detonate every Plasma Snare node at once: each blast drags nearby enemies in and launches them. With no nodes out, Kaelen ruptures around himself.', damage: 9, cooldown: 10, startup: 5, active: 4, endlag: 16, radius: 4, pull: 8, selfRadius: 3, selfDamage: 6, lift: 14 },
     },
     combos: {
-      phaseLance: { name: 'Phase Lance', type: 'RUSH', desc: 'Blink straight into a corkscrewing Ion Lance that hits 15% harder and leaves everyone it pierces Ionized again.', damage: 8, cooldown: 9, startup: 3, active: 6, endlag: 12, ionTime: 5 },
+      phaseLance: { name: 'Phase Lance', type: 'RUSH', desc: 'Blink straight into a corkscrewing Ion Lance that hits 20% harder and leaves everyone it pierces Ionized again.', damage: 8, cooldown: 9, startup: 3, active: 6, endlag: 12, ionTime: 5 },
       fluxPinwheel: { name: 'Flux Pinwheel', type: 'SLAM', desc: 'Spin out of the lance into a butterfly kick that ruptures a ring of plasma, dragging enemies in from 6 m and launching them Ionized.', damage: 9, cooldown: 10, startup: 6, active: 6, endlag: 16, radius: 3.6, pullRadius: 6, knockback: 3, lift: 15, ionTime: 5 },
-      quantumFlip: { name: 'Quantum Flip', type: 'LAUNCHER', desc: 'Blink in behind an enemy and somersault-kick them into the air, rising after them.', damage: 8, cooldown: 3, startup: 6, active: 8, endlag: 14, range: 2.4, reach: 10, knockback: 3, lift: 16, ionTime: 5 },
+      quantumFlip: { name: 'Quantum Flip', type: 'LAUNCHER', desc: 'Blink in behind an enemy and somersault-kick them into the air, rising after them.', damage: 8, cooldown: 1.5, startup: 6, active: 8, endlag: 14, range: 2.4, reach: 10, knockback: 3, lift: 16, ionTime: 5 },
     },
     awakening: { name: 'Overclock', desc: 'Flux recharges three times faster, nodes last longer, and abilities hit harder. Press again for Supercollider.' },
     ultimate: { name: 'Supercollider', type: 'PROJECTILE', desc: 'Pin the target in a plasma field and fire two orbs at them from opposite sides; they collide in a blinding detonation.', damage: 26, cooldown: 0, startup: 14, active: 36, endlag: 22, range: 18, knockback: 14, lift: 18 },
@@ -499,14 +499,14 @@ export const CHARACTERS = {
     },
     skills: {
       prismAegis: { name: 'Prism Aegis', type: 'SHIELD', desc: 'Encase yourself in a crystal shell for 1 s: projectiles and beams are reflected back at their owner, and Integrity soaks every blow.', damage: 0, cooldown: 11, startup: 3, active: 60, endlag: 14 },
-      geodeCannonball: { name: 'Geode Cannonball', type: 'SLAM', desc: 'Curl up into a crystal geode and cannonball onto the target up to 14 m away. The impact shatters into shards that launch everyone nearby.', damage: 9, cooldown: 9, startup: 18, active: 8, endlag: 18, range: 14, radius: 3, knockback: 6, lift: 13 },
+      geodeCannonball: { name: 'Geode Cannonball', type: 'SLAM', desc: 'Curl up into a crystal geode and cannonball onto the target up to 10 m away. The impact shatters into shards that launch everyone nearby.', damage: 8, cooldown: 11, startup: 18, active: 8, endlag: 18, range: 10, radius: 3, knockback: 6, lift: 13 },
       mirrorShards: { name: 'Mirror Shards', type: 'SLAM', desc: 'Blast your crystal armor outward. Damage and reach grow with the Integrity spent (needs 20).', damage: 4, cooldown: 12, startup: 8, active: 4, endlag: 18, radius: 3.4, perIntegrity: 0.14, minIntegrity: 20 },
       crystalLance: { name: 'Crystal Lance', type: 'STRIKE', desc: 'Thrust a crystal spear 4.5 m ahead. It pierces super armor and Crystallizes the target; the next hit shatters them.', damage: 8, cooldown: 10, startup: 11, active: 5, endlag: 18, length: 4.5, width: 0.7, knockback: 4 },
     },
     combos: {
       shatterLance: { name: 'Shatter Lance', type: 'SLAM', desc: 'Burst your crystal armor while the lanced target is still Crystallized. It needs no Integrity, always bursts as if 30 were spent, and hits 20% harder.', damage: 4, cooldown: 12, startup: 5, active: 4, endlag: 18, minSpent: 30 },
-      prismComet: { name: 'Prism Comet', type: 'SLAM', desc: 'Launch out of the shell as a crystal comet, super-armored all the way down, for a wider and harder impact.', damage: 10.5, cooldown: 9, startup: 14, active: 8, endlag: 18, range: 15, radius: 3.8, knockback: 8, lift: 14 },
-      vaultingLance: { name: 'Vaulting Lance', type: 'STRIKE', desc: 'Pole-vault off the crater on your lance and drive it down into the target from above. Pierces super armor and Crystallizes.', damage: 9, cooldown: 10, startup: 10, active: 16, endlag: 16, range: 2.4, reach: 14, knockback: 5, lift: 6, armorPierce: true },
+      prismComet: { name: 'Prism Comet', type: 'SLAM', desc: 'Launch out of the shell as a crystal comet, super-armored all the way down, for a wider and harder impact.', damage: 9.5, cooldown: 9, startup: 14, active: 8, endlag: 18, range: 11, radius: 3.8, knockback: 8, lift: 14 },
+      vaultingLance: { name: 'Vaulting Lance', type: 'STRIKE', desc: 'Pole-vault off the crater on your lance and drive it down into the target from above. Pierces super armor and Crystallizes.', damage: 8, cooldown: 10, startup: 10, active: 16, endlag: 16, range: 2.4, reach: 14, knockback: 5, lift: 6, armorPierce: true },
     },
     awakening: { name: 'Geode Heart', desc: 'Integrity regenerates three times faster and abilities hit harder. Press again for Titanform.' },
     ultimate: { name: 'Titanform', type: 'SHIELD', desc: 'Grow to twice your size for 8 s: unstoppable, 40% damage reduction, and every punch sends out a crystal quake.', damage: 0, cooldown: 0, startup: 30, active: 6, endlag: 12, duration: 8, quakeRadius: 3, quakeDamage: 5 },

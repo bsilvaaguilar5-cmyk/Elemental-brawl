@@ -321,7 +321,7 @@ const phaseLance = variant(ionLance, {
   id: 'phaseLance',
   name: X.phaseLance.name,
   desc: X.phaseLance.desc,
-  power: 1.15,
+  power: 1.2,
   startup: X.phaseLance.startup,
   onHitTarget: (f, t) => t.addStatus('ionized', X.phaseLance.ionTime, f),
 });

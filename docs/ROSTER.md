@@ -85,7 +85,7 @@ No two abilities share a mechanic. The role tag says what each one is for.
 | Sora | Doppler Dash | Hit-and-run | Sonic dash; a delayed boom detonates along her path |
 | Sora | **Crescendo** (ult) | Silence dome | Expanding sound dome silences and launches everyone |
 | Magnus | Prism Aegis | Reflect shield | Crystal shell reflects waves, beams and projectiles; Integrity soaks physical hits |
-| Magnus | Geode Cannonball | Armored slam | Curls into a crystal geode and cannonballs onto the target, shattering into launching shards |
+| Magnus | Geode Cannonball | Armored slam | Curls into a crystal geode and cannonballs onto a target up to 10 m away, shattering into launching shards |
 | Magnus | Mirror Shards | Resource burst | Blasts his crystal armor outward; damage scales with Integrity spent |
 | Magnus | Crystal Lance | Armor-piercing pin | Long spear thrust that pierces armor and Crystallizes |
 | Magnus | **Titanform** (ult) | Transformation | Grows to twice his size: unstoppable, huge reach |
@@ -135,7 +135,7 @@ Pause) shows them all with their keys.
 | Orion | Rocket Punch ▸ Piston Barrage | **Meteor Barrage** | Catch the target you just punched across the arena and hammer them in mid-air with piston punches, then spike them into the floor. |
 | Orion | Planet Breaker ▸ Rocket Punch | **Rebound Rocket** | Bounce out of the crater into a corkscrewing rocket uppercut that blasts the target into the sky. |
 | Orion | Piston Barrage ▸ Searing Gaze | **Point-Blank Gaze** | Lock eyes with the knocked-out target and fire one concentrated blast of heat vision that Burns and blows them away. |
-| Kaelen | Phase Blink ▸ Ion Lance | **Phase Lance** | Blink straight into a corkscrewing Ion Lance that hits 15% harder and leaves everyone it pierces Ionized again. |
+| Kaelen | Phase Blink ▸ Ion Lance | **Phase Lance** | Blink straight into a corkscrewing Ion Lance that hits 20% harder and leaves everyone it pierces Ionized again. |
 | Kaelen | Ion Lance ▸ Flux Rupture | **Flux Pinwheel** | Spin out of the lance into a butterfly kick that ruptures a ring of plasma, dragging enemies in from 6 m and launching them Ionized. |
 | Kaelen | Flux Rupture ▸ Phase Blink | **Quantum Flip** | Blink in behind an enemy and somersault-kick them into the air, rising after them. |
 | Sora | Doppler Dash ▸ Resonant Strike | **Sonic Rebound** | Handspring off the end of the dash into a double resonant kick that shatters blocks, strips super armor and launches. |
