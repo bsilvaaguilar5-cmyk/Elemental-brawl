@@ -236,7 +236,7 @@ const BH = S.breakerHandspring;
 const breakerHandspring = acrobat('breakerHandspring', BH, water(BH.soakTime), {
   anim: 'handspring',
   leap: [-9, 5],
-  dive: [19, -1],
+  dive: [24, -1],
   evade: true,
   single: true,
   ai: { min: 0, max: 4, kind: 'melee', weight: 1.1 },

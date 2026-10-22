@@ -182,7 +182,7 @@ function overload(f: Fighter, t: Fighter, time: number): void {
 const SC = S.stormScissors;
 const stormScissors = acrobat('stormScissors', SC, volt(), {
   anim: 'scissorKick',
-  leap: [5, 4],
+  leap: [7, 4],
   single: true,
   ai: { min: 0, max: 2.8, kind: 'melee', weight: 1.1 },
   trail: (f) => {
