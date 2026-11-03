@@ -15,6 +15,7 @@ interface Planned {
 
 const _v = new THREE.Vector3();
 const _w = new THREE.Vector3();
+const _u = new THREE.Vector3();
 /** Bots can still sense a vanished (Veil) enemy this close. */
 const SENSE_HIDDEN = 4.5;
 
@@ -225,6 +226,21 @@ export class BotController implements Controller {
     }
     move.normalize();
     I.move.set(move.x, move.z);
+
+    // Objectives: stand on the hill (unless brawling right now), and grab items close by.
+    const obj = f.match.mode.objective?.(f);
+    let goal: THREE.Vector3 | null = null;
+    if (obj && Math.hypot(f.pos.x - obj.pos.x, f.pos.z - obj.pos.z) > obj.radius * 0.6 && dist > 2.6) goal = obj.pos;
+    else if (f.match.items.enabled && dist > 4) goal = f.match.items.nearestFor(f, 9);
+    if (goal) {
+      const g = _u.set(goal.x - f.pos.x, 0, goal.z - f.pos.z);
+      const gd = g.length();
+      if (gd > 0.4) {
+        g.divideScalar(gd);
+        I.move.set(g.x, g.z);
+        if (gd > 6) I.sprint = true;
+      }
+    }
 
     // Step out of telegraphed stage hazards (vents, icicles, lightning).
     this.hazardT -= dt;

@@ -8,6 +8,8 @@ import { getStage, randomStage, type StageDef, type StageId } from '../world/sta
 import { Weather } from '../world/weather';
 import { StageHazards } from '../world/hazards';
 import { Announcer } from './announcer';
+import { MatchMods, type MutatorId } from './mutators';
+import { ItemSystem, type ItemFreq } from './items';
 import { VFX, ELEMENT_COLORS } from '../render/vfx';
 import { CameraRig } from '../render/cameraRig';
 import { CombatSystem } from '../combat/combat';
@@ -37,7 +39,20 @@ export interface Effect {
   dispose?(): void;
 }
 
-export type ModeId = 'ffa' | 'duel' | 'training' | 'couch' | 'attract' | 'arcade' | 'survival' | 'tutorial';
+export type ModeId = 'ffa' | 'duel' | 'training' | 'couch' | 'attract' | 'arcade' | 'survival' | 'tutorial' | 'versus';
+
+/** Versus rules (Team Battle, Stock, King of the Hill, Custom Match). */
+export interface VersusRules {
+  rule: 'kos' | 'stock' | 'koth';
+  /** 0 = free-for-all; otherwise the number of teams. */
+  teams: number;
+  /** Fighters in the match, including you. */
+  fighters: number;
+  /** KOs to win, stocks per fighter, or hill points to win. */
+  goal: number;
+  /** Seconds (0 = no limit). */
+  timeLimit: number;
+}
 
 export interface MatchConfig {
   mode: ModeId;
@@ -58,6 +73,11 @@ export interface MatchConfig {
   arcadeBase?: Difficulty;
   /** Colour scheme for the player's fighter. */
   skin?: SkinId;
+  /** Versus mode rules. */
+  rules?: VersusRules;
+  /** Item drop frequency (off when omitted). */
+  items?: ItemFreq;
+  mutators?: MutatorId[];
 }
 
 /** What the HUD needs to draw one player's slice of the screen. */
@@ -81,6 +101,8 @@ export interface FighterResult {
   counters: number;
   maxCombo: number;
   winner: boolean;
+  /** Team index in team modes. */
+  team?: number;
   taken: number;
   skillCombos: number;
   ringOuts: number;
@@ -116,6 +138,8 @@ export class Match {
   readonly effects: Effect[] = [];
   readonly fighters: Fighter[] = [];
   player: Fighter | null = null;
+  /** Camera subject once the player is out of a Stock match. */
+  spectate: Fighter | null = null;
   lockTarget: Fighter | null = null;
   readonly hud: Hud;
   readonly audio: Audio;
@@ -136,6 +160,8 @@ export class Match {
   readonly weather: Weather;
   readonly hazards: StageHazards;
   readonly announcer: Announcer;
+  readonly mods: MatchMods;
+  readonly items: ItemSystem;
   private lastFocus = new THREE.Vector3();
   readonly playerController: PlayerController | null = null;
   /** Humans on this machine (two in couch mode, each with a camera and a screen half). */
@@ -150,6 +176,7 @@ export class Match {
     this.hud = app.hud;
     this.audio = app.audio;
     this.physics = new Physics();
+    this.mods = new MatchMods(cfg.mutators);
     const stage = (this.stage = cfg.mode === 'attract' && !cfg.stage ? randomStage() : getStage(cfg.stage));
     this.scene.background = new THREE.Color(stage.fog.color);
     this.scene.fog = new THREE.Fog(stage.fog.color, stage.fog.near, stage.fog.far);
@@ -182,6 +209,7 @@ export class Match {
     this.combat = new CombatSystem(this);
     this.projectiles = new ProjectileSystem(this);
     this.announcer = new Announcer(this);
+    this.items = new ItemSystem(this, cfg.items ?? 'off');
     this.hazards = new StageHazards(this, stage, cfg.hazards !== false && cfg.mode !== 'training' && cfg.mode !== 'tutorial');
 
     if (cfg.mode !== 'attract' && cfg.mode !== 'couch' && cfg.playerChar && !app.autotest) {
@@ -241,6 +269,10 @@ export class Match {
     }
     this.fighters.push(f);
     f.markSpawned();
+    const M = this.mods;
+    if (M.size !== 1) f.rig.sizeMult *= M.size;
+    if (M.head !== 1) f.rig.joints.neck.scale.setScalar(M.head);
+    if (M.startMeter) f.meter = M.startMeter;
     return f;
   }
 
@@ -590,6 +622,7 @@ export class Match {
       }
     }
     this.hazards.update(dt);
+    this.items.update(dt);
     this.physics.step(dt);
     this.physics.drainImpacts((a, b, force) => this.onImpact(a, b, force));
     for (const f of this.fighters) f.postStep(dt);
@@ -633,6 +666,7 @@ export class Match {
       focus = this.player.body.isEnabled() ? this.player.pos : this.lastFocus;
       if (this.player.pos.y < -6) focus = this.lastFocus;
       else this.lastFocus.copy(this.player.pos);
+      if (this.spectate && !this.player.alive && this.spectate.alive) focus = this.spectate.pos;
       if (!this.paused && input.locked && !this.lockTarget) {
         const d = input.takeMouseDelta();
         this.camRig.look(d.dx, d.dy, settings.get('sensitivity'), settings.get('invertY'));
@@ -728,11 +762,13 @@ export class Match {
   }
 
   dispose(): void {
+    this.mode.dispose?.();
     for (const e of this.effects) e.dispose?.();
     this.projectiles.clear();
     for (const f of this.fighters) f.dispose();
     this.props.dispose();
     this.hazards.dispose();
+    this.items.dispose();
     this.weather.dispose();
     this.vfx.dispose();
     disposeObject(this.scene);

@@ -16,15 +16,18 @@ import { ELEMENT_COLORS } from '../render/vfx';
 import { MODES, type Difficulty } from '../config/characters';
 import type { App } from '../core/app';
 import type { CharId, MoveDef } from '../combat/types';
-import type { MatchConfig, MatchResult, ModeId } from '../game/match';
+import type { MatchConfig, MatchResult, ModeId, VersusRules } from '../game/match';
 import type { CharacterDef, ComboDef } from '../characters/types';
 import { COUCH_INPUTS, connectedPads, kbmSource, type InputKind } from '../core/sources';
 import { STAGES, getStage, randomStage, type StageId } from '../world/stages';
 import { progress, levelOf, ACHIEVEMENTS, TITLES, type Reward } from '../game/progress';
 import { SKINS, type SkinId } from '../characters/skins';
+import { MUTATORS, type MutatorId } from '../game/mutators';
+import { TEAM_COLORS } from '../game/versus';
+import type { ItemFreq } from '../game/items';
 
-type ScreenId = 'title' | 'chars' | 'settings' | 'controls' | 'pause' | 'results' | 'creator' | 'combos' | 'profile';
-type HubTab = 'home' | 'play' | 'fighters' | 'customise';
+type ScreenId = 'title' | 'chars' | 'settings' | 'controls' | 'pause' | 'results' | 'creator' | 'combos' | 'profile' | 'custom';
+type HubTab = 'home' | 'play' | 'versus' | 'fighters' | 'customise';
 
 /** Display first name ("Super Mateo Potato" goes by Mateo). */
 function shortName(c: CharacterDef): string {
@@ -68,9 +71,22 @@ interface Tile {
 const TABS: [HubTab, string][] = [
   ['home', 'HOME'],
   ['play', 'PLAY'],
+  ['versus', 'VERSUS'],
   ['fighters', 'FIGHTERS'],
   ['customise', 'CUSTOMISE'],
 ];
+
+/** Versus presets behind the hub tiles (Custom Match starts from Team Battle). */
+const VERSUS_PRESETS = {
+  teams: { rule: 'kos', teams: 2, fighters: 6, goal: 15, timeLimit: 0 },
+  koth: { rule: 'koth', teams: 2, fighters: 6, goal: 100, timeLimit: 0 },
+  stock: { rule: 'stock', teams: 0, fighters: 4, goal: 3, timeLimit: 0 },
+} satisfies Record<string, VersusRules>;
+
+function versusLabel(r: VersusRules): string {
+  const rule = r.rule === 'koth' ? 'KING OF THE HILL' : r.rule === 'stock' ? 'STOCK' : r.teams ? 'TEAM BATTLE' : 'FREE-FOR-ALL';
+  return r.teams && r.rule !== 'kos' ? `TEAM ${rule}` : rule;
+}
 
 function h<K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', html = ''): HTMLElementTagNameMap[K] {
   const e = document.createElement(tag);
@@ -93,6 +109,10 @@ export class Menus {
   /** Arena for the next match ('random' rolls one at FIGHT!). */
   stage: StageId | 'random' = 'plaza';
   hazards = true;
+  /** Versus rules for the next match (Team Battle / Stock / Hill presets and Custom Match). */
+  versus: VersusRules = { ...VERSUS_PRESETS.teams };
+  itemFreq: ItemFreq = 'normal';
+  mutators = new Set<MutatorId>();
   private stageEl!: HTMLDivElement;
   private hazardBtn!: HTMLButtonElement;
   private returnTo: ScreenId = 'title';
@@ -121,7 +141,7 @@ export class Menus {
   ) {
     this.root = h('div', 'menus');
     parent.appendChild(this.root);
-    for (const id of ['title', 'chars', 'settings', 'controls', 'pause', 'results', 'creator', 'combos', 'profile'] as ScreenId[]) {
+    for (const id of ['title', 'chars', 'settings', 'controls', 'pause', 'results', 'creator', 'combos', 'profile', 'custom'] as ScreenId[]) {
       const s = h('div', `screen screen-${id} hidden`);
       this.root.appendChild(s);
       this.screens[id] = s;
@@ -204,6 +224,7 @@ export class Menus {
     if (id !== 'creator') this.creator?.close();
     if (id === 'settings') this.refreshSettings();
     if (id === 'profile') this.fillProfile();
+    if (id === 'custom') this.fillCustom();
     if (id === 'title') {
       this.renderTab(prev === 'title');
       this.refreshPads();
@@ -252,6 +273,7 @@ export class Menus {
         this.app.resume();
         return;
       case 'profile':
+      case 'custom':
         this.sfx('uiBack');
         this.show('title');
         return;
@@ -375,6 +397,19 @@ export class Menus {
           { title: 'LOCAL 1v1', desc: 'Two players, one screen.', art: portrait(c2), tint: this.tint(c2), onSelect: () => this.goChars('couch'), extra: (t) => this.couchInputsInline(t) },
           { title: 'TRAINING', desc: 'Dummy drills.', art: portrait(me), tint: this.tint(me), onSelect: () => this.goChars('training') },
         ];
+      case 'versus': {
+        const preset = (k: keyof typeof VERSUS_PRESETS) => () => {
+          this.versus = { ...VERSUS_PRESETS[k] };
+          this.goChars('versus');
+        };
+        return [
+          { title: 'TEAM BATTLE', desc: 'Three on three with bot teammates. First team to 15 KOs.', art: portrait(a), onSelect: preset('teams') },
+          { title: 'KING OF THE HILL', desc: 'Hold the glowing zone to score. It moves every 30 seconds.', art: portrait(b), tall: true, tint: this.tint(b), onSelect: preset('koth') },
+          { title: 'STOCK BATTLE', desc: 'Three lives each. Last fighter standing wins.', art: portrait(c2), tint: this.tint(c2), onSelect: preset('stock') },
+          { title: 'LOCAL 1v1', desc: 'Two players, one screen.', art: portrait(d), tint: this.tint(d), onSelect: () => this.goChars('couch'), extra: (t) => this.couchInputsInline(t) },
+          { title: 'CUSTOM MATCH', desc: 'Your rules: teams, lives, the hill, time limits, items and mutators.', art: portrait(me), tint: this.tint(me), onSelect: () => this.show('custom') },
+        ];
+      }
       case 'fighters': {
         const f = ROSTER[this.spotlight % ROSTER.length];
         return [
@@ -541,7 +576,7 @@ export class Menus {
   private refreshCharHeader(): void {
     if (!this.charTitleEl) return;
     const couch = this.mode === 'couch';
-    this.charTitleEl.textContent = couch ? `PLAYER ${this.couchStep + 1}: CHOOSE YOUR FIGHTER` : this.mode === 'arcade' ? `ARCADE (${this.difficulty.toUpperCase()}): CHOOSE YOUR FIGHTER` : this.mode === 'survival' ? 'SURVIVAL: CHOOSE YOUR FIGHTER' : 'CHOOSE YOUR FIGHTER';
+    this.charTitleEl.textContent = couch ? `PLAYER ${this.couchStep + 1}: CHOOSE YOUR FIGHTER` : this.mode === 'arcade' ? `ARCADE (${this.difficulty.toUpperCase()}): CHOOSE YOUR FIGHTER` : this.mode === 'survival' ? 'SURVIVAL: CHOOSE YOUR FIGHTER' : this.mode === 'versus' ? `${versusLabel(this.versus)}: CHOOSE YOUR FIGHTER` : 'CHOOSE YOUR FIGHTER';
     this.charTitleEl.classList.toggle('p1', couch && this.couchStep === 0);
     this.charTitleEl.classList.toggle('p2', couch && this.couchStep === 1);
     this.fightBtn.textContent = couch && this.couchStep === 0 ? 'NEXT: P2 ▸' : 'FIGHT!';
@@ -637,6 +672,9 @@ export class Menus {
     const arena = { stage, hazards: this.hazards, skin: progress.skinFor(this.selectedChar) };
     if (this.mode === 'couch') {
       return { mode: 'couch', playerChar: this.couchChars[0], opponentChar: this.couchChars[1], botCount: 0, difficulty: this.difficulty, koTarget: MODES.ffa.koTarget, inputs: [...this.couchInputs], stage, hazards: this.hazards };
+    }
+    if (this.mode === 'versus') {
+      return { mode: 'versus', playerChar: this.selectedChar, botCount: this.versus.fighters - 1, difficulty: this.difficulty, koTarget: this.versus.goal, rules: { ...this.versus }, items: this.itemFreq, mutators: [...this.mutators], ...arena };
     }
     return { mode: this.mode, playerChar: this.selectedChar, botCount: this.mode === 'ffa' ? this.bots : this.mode === 'survival' ? 0 : 1, difficulty: this.difficulty, koTarget: MODES.ffa.koTarget, ...arena };
   }
@@ -867,6 +905,90 @@ export class Menus {
     foot.appendChild(this.button('BACK', () => this.show('title'), 'back'));
     s.appendChild(foot);
     this.nav.ensureFocus(titleSel);
+  }
+
+  /** Custom Match: every Versus rule, items and mutators, then on to fighter select. */
+  private fillCustom(): void {
+    const s = this.screens.custom;
+    s.innerHTML = '';
+    s.appendChild(h('div', 'screen-title', 'CUSTOM MATCH'));
+    const wrap = h('div', 'custom-wrap');
+    s.appendChild(wrap);
+    const V = this.versus;
+    const rows = h('div', 'cm-rows');
+    wrap.appendChild(rows);
+    const GOALS: Record<VersusRules['rule'], number[]> = { kos: [5, 10, 15, 20, 30], stock: [1, 2, 3, 4, 5], koth: [60, 100, 150, 200] };
+    const fix = () => {
+      const g = GOALS[V.rule];
+      if (!g.includes(V.goal)) V.goal = g[Math.min(2, g.length - 1)];
+      if (V.teams && V.fighters < V.teams) V.fighters = V.teams;
+    };
+    const renders: (() => void)[] = [];
+    const refresh = () => renders.forEach((r) => r());
+    const stepper = <T,>(label: string, opts: () => [T, string][], get: () => T, set: (v: T) => void, hint?: () => string) => {
+      const row = h('div', 'cm-row');
+      row.dataset.nav = '';
+      row.dataset.adjust = '';
+      renders.push(() => {
+        const o = opts();
+        const i = Math.max(0, o.findIndex(([v]) => v === get()));
+        row.innerHTML = `<span class="cm-label">${label}</span><span class="cm-val"><b>◂</b><em>${o[i][1]}</em><b>▸</b></span><span class="cm-hint">${hint ? hint() : ''}</span>`;
+      });
+      const step = (d: number) => {
+        const o = opts();
+        const i = Math.max(0, o.findIndex(([v]) => v === get()));
+        set(o[(i + d + o.length) % o.length][0]);
+        fix();
+        this.sfx('uiClick');
+        refresh();
+      };
+      row.addEventListener('nav-adjust', (e) => step((e as CustomEvent<number>).detail));
+      row.addEventListener('click', (e) => {
+        const val = row.querySelector('.cm-val')?.getBoundingClientRect();
+        step(val && (e as MouseEvent).clientX < val.left + val.width / 2 ? -1 : 1);
+      });
+      rows.appendChild(row);
+    };
+    const unit = () => (V.rule === 'kos' ? (V.teams ? 'team KOs' : 'KOs') : V.rule === 'stock' ? (V.goal === 1 ? 'life each' : 'lives each') : 'points');
+    stepper('Rule', () => [['kos', 'KOs'], ['stock', 'Stock (lives)'], ['koth', 'King of the Hill']] as [VersusRules['rule'], string][], () => V.rule, (v) => (V.rule = v), () => (V.rule === 'kos' ? 'First to the KO target wins.' : V.rule === 'stock' ? 'Lose every life and you are out.' : 'Stand in the zone to score; it moves.'));
+    stepper('Teams', () => [[0, 'Off'], [2, '2 Teams'], [3, '3 Teams'], [4, '4 Teams']] as [number, string][], () => V.teams, (v) => (V.teams = v), () => (V.teams ? 'Bot teammates, no friendly fire' : 'Every fighter for themselves'));
+    stepper('Fighters', () => [2, 3, 4, 5, 6, 7, 8].map((n) => [n, String(n)] as [number, string]), () => V.fighters, (v) => (V.fighters = v), () => `You and ${V.fighters - 1} bot${V.fighters > 2 ? 's' : ''}`);
+    stepper('Goal', () => GOALS[V.rule].map((g) => [g, `${g} ${unit()}`] as [number, string]), () => V.goal, (v) => (V.goal = v));
+    stepper('Time Limit', () => [[0, 'None'], [120, '2:00'], [180, '3:00'], [300, '5:00'], [480, '8:00']] as [number, string][], () => V.timeLimit, (v) => (V.timeLimit = v), () => (V.timeLimit ? 'Best score when time runs out wins' : ''));
+    stepper('Bots', () => [['easy', 'Easy'], ['medium', 'Medium'], ['hard', 'Hard']] as [Difficulty, string][], () => this.difficulty, (v) => (this.difficulty = v));
+    stepper('Items', () => [['off', 'Off'], ['low', 'Low'], ['normal', 'Normal'], ['high', 'High']] as [ItemFreq, string][], () => this.itemFreq, (v) => (this.itemFreq = v), () => (this.itemFreq === 'off' ? '' : 'Health, meter, haste, power, aegis and more'));
+    // Mutators
+    const mut = h('div', 'cm-mutators');
+    mut.appendChild(h('div', 'cm-sub', 'MUTATORS'));
+    const grid = h('div', 'cm-mgrid');
+    for (const mu of MUTATORS) {
+      const b = h('button', 'cm-mut');
+      b.dataset.nav = '';
+      const render = () => {
+        b.classList.toggle('on', this.mutators.has(mu.id));
+        b.innerHTML = `<b>${mu.name}</b><span>${mu.desc}</span>`;
+      };
+      render();
+      b.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (this.mutators.has(mu.id)) this.mutators.delete(mu.id);
+        else this.mutators.add(mu.id);
+        this.sfx('uiClick');
+        render();
+      });
+      grid.appendChild(b);
+    }
+    mut.appendChild(grid);
+    wrap.appendChild(mut);
+    fix();
+    refresh();
+    const foot = h('div', 'screen-foot');
+    foot.append(
+      this.button('BACK', () => this.show('title'), 'back'),
+      this.button('CHOOSE FIGHTER ▸', () => this.goChars('versus'), 'primary big'),
+    );
+    s.appendChild(foot);
+    this.nav.ensureFocus(rows.firstElementChild as HTMLElement);
   }
 
   private buildCombos(): void {
@@ -1200,7 +1322,7 @@ export class Menus {
           .map(
             (row) => `<tr class="${row.isPlayer ? 'me' : ''} ${row.winner ? 'winner' : ''}">
           <td>${row.winner ? '🏆' : ''}</td>
-          <td class="fighter"><img src="${elementIcon(row.char.element, 40)}"/><b style="color:${hexToCss(row.char.color)}">${row.name}</b><small>${row.char.name}</small></td>
+          <td class="fighter">${row.team !== undefined && row.team >= 0 ? `<i class="team-dot" style="background:${hexToCss(TEAM_COLORS[row.team])}"></i>` : ''}<img src="${elementIcon(row.char.element, 40)}"/><b style="color:${hexToCss(row.char.color)}">${row.name}</b><small>${row.char.name}</small></td>
           <td>${row.kos}</td><td>${row.deaths}</td><td>${row.damage}</td><td>${row.reactions}</td><td>${row.counters}</td><td>${row.maxCombo}</td></tr>`,
           )
           .join('');

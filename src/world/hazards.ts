@@ -113,7 +113,7 @@ export class StageHazards {
   private tick(dt: number, every: readonly [number, number], n: number, warn: number, onWarn: (p: Pending) => void, onHit: (p: Pending) => void, during: (p: Pending, k: number) => void): void {
     this.timer -= dt;
     if (this.timer <= 0) {
-      this.timer = between(every);
+      this.timer = between(every) / this.m.mods.hazardRate;
       const count = n + (this.m.fighters.length > 4 ? 1 : 0);
       for (let i = 0; i < count; i++) {
         const p: Pending = { pos: this.spot(), t: warn, total: warn };
@@ -255,7 +255,7 @@ export class StageHazards {
     if (!this.gust) {
       this.gustTimer -= dt;
       if (this.gustTimer > 0) return;
-      this.gustTimer = between(G.every);
+      this.gustTimer = between(G.every) / this.m.mods.hazardRate;
       const a = rand(0, TAU);
       this.gust = { dir: new THREE.Vector3(Math.cos(a), 0, Math.sin(a)), t: G.time };
       mt.audio.play('wind', { vol: 1.1, pitch: 0.8 });
@@ -333,7 +333,7 @@ export class StageHazards {
     const mt = this.m;
     this.blossomTimer -= dt;
     if (this.blossomTimer <= 0 && this.blossoms.length < B.max) {
-      this.blossomTimer = between(B.every);
+      this.blossomTimer = between(B.every) / this.m.mods.hazardRate;
       this.spawnBlossom();
     }
     for (let i = this.blossoms.length - 1; i >= 0; i--) {

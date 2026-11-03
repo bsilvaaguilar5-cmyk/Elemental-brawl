@@ -24,7 +24,7 @@ export class CombatSystem {
     let best: Fighter | null = null;
     let bd = maxDist;
     for (const e of this.match.fighters) {
-      if (e === f || !e.alive || e.hidden) continue;
+      if (e === f || !e.alive || e.hidden || f.isAlly(e)) continue;
       const d = e.pos.distanceTo(f.pos);
       if (d < bd) {
         bd = d;
@@ -37,12 +37,12 @@ export class CombatSystem {
   /** Enemy best lined up with the fighter's aim, for soft aim assist. */
   aimTarget(f: Fighter, range: number, maxAngle: number): Fighter | null {
     const lock = f.intent.target;
-    if (lock && lock.alive && !lock.hidden && lock.pos.distanceTo(f.pos) <= range) return lock;
+    if (lock && lock.alive && !lock.hidden && !f.isAlly(lock) && lock.pos.distanceTo(f.pos) <= range) return lock;
     forwardFromYaw(f.intent.aimYaw, _f);
     let best: Fighter | null = null;
     let bestScore = Infinity;
     for (const e of this.match.fighters) {
-      if (e === f || !e.alive || e.hidden) continue;
+      if (e === f || !e.alive || e.hidden || f.isAlly(e)) continue;
       _d.subVectors(e.pos, f.pos);
       const dist = _d.length();
       if (dist > range) continue;
@@ -69,6 +69,7 @@ export class CombatSystem {
 
   /** Raw damage application. Returns true if it was lethal. */
   private damage(tgt: Fighter, amount: number, att: Fighter | null, color: number, heavy: boolean): boolean {
+    if (tgt.hasBuff('aegis')) amount *= 0.5;
     amount = Math.round(amount * 10) / 10;
     if (amount <= 0) return false;
     tgt.health -= amount;
@@ -158,7 +159,7 @@ export class CombatSystem {
 
   /** Main hit resolution: counters, blocking, armor, reactions, knockback. */
   applyHit(att: Fighter, tgt: Fighter, spec: HitSpec, srcPos?: THREE.Vector3): HitResult {
-    if (tgt === att || !this.canHit(tgt)) return 'ignored';
+    if (tgt === att || !this.canHit(tgt) || att.isAlly(tgt)) return 'ignored';
     const m = this.match;
     const src = srcPos ?? att.pos;
     _d.subVectors(tgt.pos, src).setY(0);

@@ -613,3 +613,51 @@ export function statusIcon(s: StatusId, size = 48): string {
   cache.set(key, url);
   return url;
 }
+
+/** Item buff icons (Haste boots, Power fist, Aegis shell): a coloured disc with a white glyph. */
+export function buffIcon(id: 'haste' | 'power' | 'aegis', size = 48): string {
+  const key = `buff-${id}-${size}`;
+  const hit = cache.get(key);
+  if (hit) return hit;
+  const [c, g] = canvas(size);
+  const col = { haste: '#5ae0ff', power: '#ff5a3a', aegis: '#9ab8ff' }[id];
+  g.translate(size / 2, size / 2);
+  g.fillStyle = col;
+  g.beginPath();
+  g.arc(0, 0, size * 0.46, 0, Math.PI * 2);
+  g.fill();
+  g.lineWidth = size * 0.07;
+  g.strokeStyle = '#1a0e14';
+  g.stroke();
+  g.scale(size / 48, size / 48);
+  g.fillStyle = '#fffaf0';
+  g.strokeStyle = '#1a0e14';
+  g.lineWidth = 2;
+  g.beginPath();
+  if (id === 'haste') {
+    // Winged chevrons
+    for (const dx of [-7, 3]) {
+      g.moveTo(dx - 4, -9);
+      g.lineTo(dx + 6, 0);
+      g.lineTo(dx - 4, 9);
+      g.lineTo(dx, 0);
+      g.closePath();
+    }
+  } else if (id === 'power') {
+    // Fist
+    g.roundRect(-10, -7, 20, 15, 4);
+    g.rect(-12, -2, 5, 8);
+  } else {
+    // Shield
+    g.moveTo(0, -12);
+    g.lineTo(10, -7);
+    g.quadraticCurveTo(10, 6, 0, 12);
+    g.quadraticCurveTo(-10, 6, -10, -7);
+    g.closePath();
+  }
+  g.fill();
+  g.stroke();
+  const url = c.toDataURL();
+  cache.set(key, url);
+  return url;
+}

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { elementIcon, statusIcon, STATUS_INFO, TYPE_COLORS } from './icons';
+import { elementIcon, statusIcon, buffIcon, STATUS_INFO, TYPE_COLORS } from './icons';
+import { BUFFS } from '../game/items';
 import { abilityIcon, comboIcon } from './abilityIcons';
 import { hexToCss, clamp } from '../core/math';
 import { settings } from '../core/settings';
@@ -198,12 +199,14 @@ class LocalHud {
       this.refs.resBar.classList.toggle('full', frac >= 0.999);
     }
     // Status icons (with stack counts)
-    const key = [...p.statuses.entries()].map(([id, s]) => `${id}${s.stacks ?? 1}`).join(',');
+    const key = [...p.statuses.entries()].map(([id, s]) => `${id}${s.stacks ?? 1}`).join(',') + '|' + [...p.buffs.entries()].map(([id, t]) => `${id}${Math.ceil(t)}`).join(',');
     if (key !== this.lastStatusKey) {
       this.lastStatusKey = key;
-      this.refs.statuses.innerHTML = [...p.statuses.entries()]
-        .map(([id, s]) => `<span class="st"><img title="${STATUS_INFO[id].label}" src="${statusIcon(id, 40)}"/>${(s.stacks ?? 1) > 1 ? `<b>${s.stacks}</b>` : ''}</span>`)
-        .join('');
+      this.refs.statuses.innerHTML =
+        [...p.statuses.entries()]
+          .map(([id, s]) => `<span class="st"><img title="${STATUS_INFO[id].label}" src="${statusIcon(id, 40)}"/>${(s.stacks ?? 1) > 1 ? `<b>${s.stacks}</b>` : ''}</span>`)
+          .join('') +
+        [...p.buffs.entries()].map(([id, t]) => `<span class="st buff"><img title="${BUFFS[id].name}: ${BUFFS[id].desc}" src="${buffIcon(id, 40)}"/><b>${Math.ceil(t)}</b></span>`).join('');
     }
     // M1 pips
     const pips = this.refs.pips.querySelectorAll('i');
@@ -654,7 +657,9 @@ export class Hud {
         let pl = this.plates.get(id);
         if (!pl) {
           const root = el('div', 'plate', this.plateLayer);
-          el('div', 'pname', root, f.name).style.color = hexToCss(f.color);
+          el('div', 'pname', root, f.name).style.color = hexToCss(f.teamColor ?? f.color);
+          if (f.teamColor !== null) root.style.setProperty('--team', hexToCss(f.teamColor));
+          if (m.player && m.player.isAlly(f)) root.classList.add('ally');
           const bar = el('div', 'pbar', root);
           const lag = el('div', 'lag', bar);
           const fill = el('div', 'fill', bar);
@@ -682,10 +687,10 @@ export class Hud {
         pl.lag.style.width = `${pl.lag01 * 100}%`;
         pl.el.classList.toggle('awakened', f.awakened);
         pl.el.classList.toggle('locked', view.lock === f);
-        const key = [...f.statuses.keys()].join(',');
+        const key = [...f.statuses.keys()].join(',') + '|' + [...f.buffs.keys()].join(',');
         if (key !== pl.lastStatus) {
           pl.lastStatus = key;
-          pl.st.innerHTML = [...f.statuses.keys()].map((st) => `<img src="${statusIcon(st, 24)}"/>`).join('');
+          pl.st.innerHTML = [...f.statuses.keys()].map((st) => `<img src="${statusIcon(st, 24)}"/>`).join('') + [...f.buffs.keys()].map((b) => `<img src="${buffIcon(b, 24)}"/>`).join('');
         }
       }
     });

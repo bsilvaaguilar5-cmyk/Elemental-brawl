@@ -5,6 +5,7 @@ import { App, type AutoTest } from './core/app';
 import { syncCustomFighters } from './characters/registry';
 import type { CharId } from './combat/types';
 import type { StageId } from './world/stages';
+import type { MutatorId } from './game/mutators';
 import type { Difficulty } from './config/characters';
 
 function parseAutoTest(): AutoTest | null {
@@ -23,6 +24,9 @@ function parseAutoTest(): AutoTest | null {
     norender: q.get('norender') === '1',
     stage: (q.get('stage') as StageId) || undefined,
     hazards: q.get('hazards') !== '0',
+    rules: mode === 'versus' ? { rule: (q.get('rule') as 'kos' | 'stock' | 'koth') || 'kos', teams: Number(q.get('teams') || 2), fighters: Number(q.get('fighters') || 6), goal: Number(q.get('goal') || 10), timeLimit: Number(q.get('time') || 0) } : undefined,
+    items: (q.get('items') as 'off' | 'low' | 'normal' | 'high') || undefined,
+    mutators: q.get('mut') ? (q.get('mut')!.split(',') as MutatorId[]) : undefined,
   };
 }
 

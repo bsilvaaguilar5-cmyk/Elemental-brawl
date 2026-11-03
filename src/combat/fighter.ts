@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { BuffId } from '../game/items';
 import { RAPIER, GROUP, groups, SOLID_QUERY } from '../world/physics';
 import { GLOBAL as G } from '../config/characters';
 import { BODY_HALF_HEIGHT, type Rig } from '../render/rig';
@@ -11,6 +12,9 @@ import type { ActiveMove, MoveDef, StatusId } from './types';
 import type { Match } from '../game/match';
 import { AWAKEN_MOVE } from './common';
 import { domeDepth, domeNormal } from '../world/dome';
+
+/** Item buff strengths (see game/items.ts). */
+const ITEM_BUFF = { haste: 1.3, power: 1.3, aegis: 0.5 } as const;
 
 export type FState = 'free' | 'move' | 'dash' | 'stun' | 'ragdoll' | 'getup' | 'dead';
 export type StunKind = 'hit' | 'block' | 'guardbreak' | 'frozen' | 'trapped' | 'counter' | 'shock' | 'grabbed';
@@ -191,7 +195,7 @@ export class Fighter {
   private tiltT = 0;
   private ragdollYaw = 0;
 
-  readonly stats = { kos: 0, deaths: 0, damage: 0, taken: 0, reactions: 0, counters: 0, maxCombo: 0, skillCombos: 0, blocks: 0, ringOuts: 0, ultimates: 0, wallKicks: 0, pursuits: 0, hazardKOs: 0 };
+  readonly stats = { kos: 0, deaths: 0, damage: 0, taken: 0, reactions: 0, counters: 0, maxCombo: 0, skillCombos: 0, blocks: 0, items: 0, ringOuts: 0, ultimates: 0, wallKicks: 0, pursuits: 0, hazardKOs: 0 };
   readonly combo = { hits: 0, damage: 0, timer: 0 };
   /** Unique resource meter value (see CharacterDef.resource). */
   res = 0;
@@ -266,7 +270,7 @@ export class Fighter {
     return this.cloak > 0;
   }
   get weight(): number {
-    return this.def.numbers.stats.weight;
+    return this.def.numbers.stats.weight * this.match.mods.weight;
   }
   forward(out = new THREE.Vector3()): THREE.Vector3 {
     return forwardFromYaw(this.facing, out);
@@ -305,7 +309,14 @@ export class Fighter {
     return this.alive && this.state === 'free';
   }
   damageMult(): number {
-    return (this.awakened ? G.awakening.damageMult : 1) * (this.def.resource?.damageMult?.(this) ?? 1) * (this.def.mods?.damageMult ?? 1) * (this.def.dmgMult?.(this) ?? 1);
+    return (
+      (this.awakened ? G.awakening.damageMult : 1) *
+      (this.def.resource?.damageMult?.(this) ?? 1) *
+      (this.def.mods?.damageMult ?? 1) *
+      (this.def.dmgMult?.(this) ?? 1) *
+      (this.hasBuff('power') ? ITEM_BUFF.power : 1) *
+      this.match.mods.damage
+    );
   }
 
   /** Add to the resource meter (clamped). Fires onFull when it fills. */
@@ -338,7 +349,29 @@ export class Fighter {
     R.update?.(this, dt);
   }
   enemies(): Fighter[] {
-    return this.match.fighters.filter((e) => e !== this && e.alive);
+    return this.match.fighters.filter((e) => e !== this && e.alive && !this.isAlly(e));
+  }
+
+  // ------------------------------------------------------------------------
+  // Teams and buffs
+  // ------------------------------------------------------------------------
+  /** Team index (-1 = every fighter for themselves). Allies cannot hurt each other. */
+  team = -1;
+  /** Team colour for rings and name plates (null outside team modes). */
+  teamColor: number | null = null;
+  /** Item buffs: remaining seconds. */
+  readonly buffs = new Map<BuffId, number>();
+
+  isAlly(o: Fighter): boolean {
+    return o !== this && this.team >= 0 && o.team === this.team;
+  }
+
+  addBuff(id: BuffId, time: number): void {
+    this.buffs.set(id, Math.max(this.buffs.get(id) ?? 0, time));
+  }
+
+  hasBuff(id: BuffId): boolean {
+    return (this.buffs.get(id) ?? 0) > 0;
   }
 
   // ------------------------------------------------------------------------
@@ -451,7 +484,7 @@ export class Fighter {
   gainMeter(amount: number): void {
     if (this.awakened || this.isDummy) return;
     if (this.hasStatus('hexed')) amount *= G.status.hexed.meterGainMult;
-    amount *= this.def.mods?.meterGain ?? 1;
+    amount *= (this.def.mods?.meterGain ?? 1) * this.match.mods.meter;
     this.meter = clamp(this.meter + amount, 0, 100);
   }
 
@@ -515,7 +548,7 @@ export class Fighter {
     if (this.hangT > 0 && this.state === 'stun') return G.airCombo.gravity;
     if (this.hasStatus('grounded')) return G.status.grounded.gravity;
     if (this.hovering) return this.def.numbers.flight ? 0.02 : 0.12;
-    return 1;
+    return this.match.mods.gravity;
   }
 
   /** Air combo: float for a moment after an aerial hit so the string can continue. */
@@ -695,7 +728,7 @@ export class Fighter {
       this.playClip('slide');
       this.match.audio.play('dash', { pos: this.pos, pitch: 0.7 });
     } else if (kind !== 'recover') {
-      const cd = this.def.numbers.stats.dashCooldown * G.acro.dashCooldownMult;
+      const cd = this.def.numbers.stats.dashCooldown * G.acro.dashCooldownMult * this.match.mods.cooldown;
       this.cooldowns.set('dash', cd);
       this.cooldownMax.set('dash', cd);
       this.match.audio.play('dash', { pos: this.pos });
@@ -718,7 +751,7 @@ export class Fighter {
   startMove(def: MoveDef, slot: string | null, opts: { free?: boolean } = {}): void {
     this.cancelMove();
     if (slot && !opts.free && def.cooldown > 0) {
-      const cd = def.cooldown * (this.awakened ? G.awakening.cooldownMult : 1);
+      const cd = def.cooldown * (this.awakened ? G.awakening.cooldownMult : 1) * this.match.mods.cooldown;
       this.cooldowns.set(slot, cd);
       this.cooldownMax.set(slot, cd);
     }
@@ -884,6 +917,12 @@ export class Fighter {
     }
     this.tickStatuses(dt);
     if (!this.alive) return; // burn could have killed us
+    for (const [k, v] of this.buffs) {
+      if (v - dt <= 0) this.buffs.delete(k);
+      else this.buffs.set(k, v - dt);
+    }
+    const M = this.match.mods;
+    if (M.regen > 0 && this.health < this.maxHealth && this.match.time - this.lastAttackTime > M.regenDelay) this.health = Math.min(this.maxHealth, this.health + M.regen * dt);
     this.updateResource(dt);
     if (this.reflecting > 0) this.reflecting -= dt;
     if (this.armorBreak > 0) this.armorBreak -= dt;
@@ -992,7 +1031,8 @@ export class Fighter {
     const FL = this.def.numbers.flight;
     if (FL && this.hovering) s *= FL.airSpeedMult;
     if (this.awakened && this.def.awakening.speedMult) s *= this.def.awakening.speedMult;
-    return s;
+    if (this.hasBuff('haste')) s *= ITEM_BUFF.haste;
+    return s * this.match.mods.speed;
   }
 
   private steer(dt: number, speedMult: number, accelOverride?: number): void {

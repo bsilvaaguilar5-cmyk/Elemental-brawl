@@ -111,7 +111,7 @@ export class ProjectileSystem {
       let best: Fighter | null = null;
       let bd = 26;
       for (const e of this.match.fighters) {
-        if (e === p.owner || !e.alive || e.hidden) continue;
+        if (e === p.owner || !e.alive || e.hidden || p.owner.isAlly(e)) continue;
         const d = e.pos.distanceTo(p.pos);
         if (d < bd) {
           bd = d;
@@ -144,7 +144,7 @@ export class ProjectileSystem {
     if (domeDepth(p.pos, G.dome.pad) > 0) return this.expire(p, 'dome');
     // Hits
     for (const f of this.match.fighters) {
-      if (!f.alive || f === p.owner || p.hitSet.has(f) || f.invuln > 0) continue;
+      if (!f.alive || f === p.owner || p.hitSet.has(f) || f.invuln > 0 || p.owner.isAlly(f)) continue;
       const dy = Math.max(Math.abs(p.pos.y - f.pos.y) - G.capsule.halfHeight, 0);
       const dx = p.pos.x - f.pos.x;
       const dz = p.pos.z - f.pos.z;

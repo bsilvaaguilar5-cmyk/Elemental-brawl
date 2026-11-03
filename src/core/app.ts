@@ -7,7 +7,9 @@ import { native } from './native';
 import { Audio } from './audio';
 import { Hud } from '../ui/hud';
 import { Menus } from '../ui/menus';
-import { Match, type MatchConfig, type MatchResult } from '../game/match';
+import { Match, type MatchConfig, type MatchResult, type VersusRules } from '../game/match';
+import type { ItemFreq } from '../game/items';
+import type { MutatorId } from '../game/mutators';
 import { PostFX } from '../render/post';
 import type { CharId } from '../combat/types';
 import type { Difficulty } from '../config/characters';
@@ -16,7 +18,10 @@ import { newArcadeRun, arcadeRank, type ArcadeRun } from '../game/arcade';
 import { progress, type Reward } from '../game/progress';
 
 export interface AutoTest {
-  mode: 'ffa' | 'duel' | 'training' | 'couch' | 'arcade' | 'survival';
+  mode: 'ffa' | 'duel' | 'training' | 'couch' | 'arcade' | 'survival' | 'versus';
+  rules?: VersusRules;
+  items?: ItemFreq;
+  mutators?: MutatorId[];
   char: CharId;
   /** Arcade: start at this fight (0-based). */
   step: number;
@@ -111,7 +116,7 @@ export class App {
       const a = this.autotest;
       if (a.mode === 'arcade') {
         this.startArcade(a.char, a.difficulty, a.step);
-      } else this.startMatch({ mode: a.mode, playerChar: a.char, botCount: a.bots, difficulty: a.difficulty, koTarget: a.ko, opponentChar: a.opponent ?? undefined, inputs: a.mode === 'couch' ? ['kbLeft', 'kbRight'] : undefined, stage: a.stage, hazards: a.hazards });
+      } else this.startMatch({ mode: a.mode, playerChar: a.char, botCount: a.bots, difficulty: a.difficulty, koTarget: a.ko, opponentChar: a.opponent ?? undefined, inputs: a.mode === 'couch' ? ['kbLeft', 'kbRight'] : undefined, stage: a.stage, hazards: a.hazards, rules: a.rules, items: a.items, mutators: a.mutators });
     } else {
       this.startAttract();
       this.menus.show('title');

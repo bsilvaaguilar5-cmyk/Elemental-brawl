@@ -6,6 +6,7 @@ import { MODES, type Difficulty } from '../config/characters';
 import { BOSS, makeBoss, scaledDef, scoreFight, type ArcadeFight } from './arcade';
 import { getStage } from '../world/stages';
 import { TutorialMode, type TutorialView } from './tutorial';
+import { VersusMode } from './versus';
 import type { Match, MatchConfig, MatchResult } from './match';
 import type { Fighter } from '../combat/fighter';
 import type { MoveDef } from '../combat/types';
@@ -40,18 +41,21 @@ export interface ModeRules {
   boss?(): BossInfo | null;
   /** Tutorial prompt panel. */
   tutorial?(): TutorialView | null;
+  dispose?(): void;
+  /** Where bots should stand for the mode's objective (King of the Hill). */
+  objective?(f: Fighter): { pos: THREE.Vector3; radius: number } | null;
   hud(): { title: string; lines: HudLine[] };
 }
 
 const BOT_NAMES = ['Kestrel', 'Bramble', 'Quill', 'Marlo', 'Sable', 'Tobin', 'Wren', 'Ivo', 'Pike', 'Lumen', 'Rook', 'Fennick', 'Corvin', 'Dax', 'Odessa', 'Brin', 'Talia', 'Hollis'];
 
-function botNames(n: number): string[] {
+export function botNames(n: number): string[] {
   const pool = [...BOT_NAMES].sort(() => Math.random() - 0.5);
   return pool.slice(0, n);
 }
 
 /** Pick characters for bots, giving duplicates alternate palettes. */
-function pickBots(n: number, taken: CharacterDef[]): { def: CharacterDef; alt: boolean }[] {
+export function pickBots(n: number, taken: CharacterDef[]): { def: CharacterDef; alt: boolean }[] {
   const out: { def: CharacterDef; alt: boolean }[] = [];
   const counts = new Map<string, number>();
   for (const t of taken) counts.set(t.id, (counts.get(t.id) || 0) + 1);
@@ -67,13 +71,13 @@ function pickBots(n: number, taken: CharacterDef[]): { def: CharacterDef; alt: b
 }
 
 /** Marks the player fighter; in autotest mode a hard bot drives it. */
-function setupPlayer(m: Match, f: Fighter): void {
+export function setupPlayer(m: Match, f: Fighter): void {
   f.isPlayer = true;
   m.player = f;
   if (!m.playerController) f.controller = new BotController('hard');
 }
 
-function countdown(m: Match, then?: () => void): void {
+export function countdown(m: Match, then?: () => void): void {
   m.frozen = true;
   m.hud.banner('3', 0xffffff, 0.6);
   m.audio.play('countdown');
@@ -783,6 +787,8 @@ export function createMode(m: Match, cfg: MatchConfig): ModeRules {
       return new SurvivalMode(m, cfg);
     case 'tutorial':
       return new TutorialMode(m, cfg);
+    case 'versus':
+      return new VersusMode(m, cfg);
     default:
       return new AttractMode(m);
   }
