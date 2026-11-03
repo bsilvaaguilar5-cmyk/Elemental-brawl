@@ -12,10 +12,14 @@ import { PostFX } from '../render/post';
 import type { CharId } from '../combat/types';
 import type { Difficulty } from '../config/characters';
 import type { StageId } from '../world/stages';
+import { newArcadeRun, arcadeRank, type ArcadeRun } from '../game/arcade';
+import { progress, type Reward } from '../game/progress';
 
 export interface AutoTest {
-  mode: 'ffa' | 'duel' | 'training' | 'couch';
+  mode: 'ffa' | 'duel' | 'training' | 'couch' | 'arcade' | 'survival';
   char: CharId;
+  /** Arcade: start at this fight (0-based). */
+  step: number;
   bots: number;
   ko: number;
   difficulty: Difficulty;
@@ -105,7 +109,9 @@ export class App {
   start(): void {
     if (this.autotest) {
       const a = this.autotest;
-      this.startMatch({ mode: a.mode, playerChar: a.char, botCount: a.bots, difficulty: a.difficulty, koTarget: a.ko, opponentChar: a.opponent ?? undefined, inputs: a.mode === 'couch' ? ['kbLeft', 'kbRight'] : undefined, stage: a.stage, hazards: a.hazards });
+      if (a.mode === 'arcade') {
+        this.startArcade(a.char, a.difficulty, a.step);
+      } else this.startMatch({ mode: a.mode, playerChar: a.char, botCount: a.bots, difficulty: a.difficulty, koTarget: a.ko, opponentChar: a.opponent ?? undefined, inputs: a.mode === 'couch' ? ['kbLeft', 'kbRight'] : undefined, stage: a.stage, hazards: a.hazards });
     } else {
       this.startAttract();
       this.menus.show('title');
@@ -168,7 +174,42 @@ export class App {
     }
   }
 
+  /** The Arcade run in progress (null outside Arcade). */
+  arcade: ArcadeRun | null = null;
+
+  startArcade(char: CharId, base: Difficulty, step = 0): void {
+    this.arcade = newArcadeRun(char, base);
+    this.arcade.step = Math.min(step, this.arcade.fights.length - 1);
+    this.startMatch(this.arcadeConfig());
+  }
+
+  private arcadeConfig(): MatchConfig {
+    const run = this.arcade!;
+    const F = run.fights[run.step];
+    return { mode: 'arcade', playerChar: run.char, botCount: F.foes.length, difficulty: F.difficulty, koTarget: 1, stage: F.stage, hazards: true, arcade: F, arcadeBase: run.base, skin: progress.skinFor(run.char) };
+  }
+
+  /** Guided tutorial on Sky Plaza with a practice dummy. */
+  startTutorial(char: CharId): void {
+    this.startMatch({ mode: 'tutorial', playerChar: char, botCount: 0, difficulty: 'easy', koTarget: 1, stage: 'plaza', hazards: false, skin: progress.skinFor(char) });
+  }
+
+  /** Arcade: on to the next rung of the ladder. */
+  nextArcade(): void {
+    if (!this.arcade) return;
+    this.arcade.step = Math.min(this.arcade.step + 1, this.arcade.fights.length - 1);
+    this.startMatch(this.arcadeConfig());
+  }
+
+  /** Arcade: retry the fight that was just lost (costs rank). */
+  continueArcade(): void {
+    if (!this.arcade) return;
+    this.arcade.continues++;
+    this.startMatch(this.arcadeConfig());
+  }
+
   startMatch(cfg: MatchConfig): void {
+    if (cfg.mode !== 'arcade') this.arcade = null;
     this.lastCfg = cfg;
     this.disposeMatch();
     this.menus.hideAll();
@@ -184,7 +225,8 @@ export class App {
   }
 
   restart(): void {
-    if (this.lastCfg) this.startMatch(this.lastCfg);
+    if (this.arcade) this.continueArcade();
+    else if (this.lastCfg) this.startMatch(this.lastCfg);
   }
 
   pause(): void {
@@ -220,17 +262,33 @@ export class App {
   }
 
   lastResult: MatchResult | null = null;
+  lastReward: Reward | null = null;
 
   onMatchFinished(r: MatchResult): void {
+    const run = this.arcade;
+    if (r.mode === 'arcade' && run && r.arcade) {
+      const final = run.step >= run.fights.length - 1;
+      if (r.arcade.won) {
+        run.score += r.arcade.score;
+        run.cleared[run.step] = r.arcade.score;
+      }
+      r.arcade.step = run.step;
+      r.arcade.total = run.score;
+      r.arcade.continues = run.continues;
+      r.arcade.final = final && r.arcade.won;
+      r.arcade.rank = r.arcade.final ? arcadeRank(run) : null;
+    }
     this.lastResult = r;
-    console.log('MATCH_RESULT ' + JSON.stringify({ title: r.title, subtitle: r.subtitle, rows: r.rows.map((x) => ({ name: x.name, char: x.char.id, kos: x.kos, deaths: x.deaths, damage: x.damage, reactions: x.reactions })) }));
+    const reward = this.match && this.lastCfg ? progress.record(r, this.lastCfg, this.match.stage.id) : null;
+    this.lastReward = reward;
+    console.log('MATCH_RESULT ' + JSON.stringify({ title: r.title, subtitle: r.subtitle, rows: r.rows.map((x) => ({ name: x.name, char: x.char.id, kos: x.kos, deaths: x.deaths, damage: x.damage, reactions: x.reactions })), arcade: r.arcade, survival: r.survival, xp: reward?.xp, achievements: reward?.achievements.map((a) => a.id) }));
     document.title = `RESULT ${r.title} | ${r.subtitle}`;
     if (this.autotest) return;
     this.state = 'results';
     input.gameplay = false;
     input.exitLock();
     this.hud.show(false);
-    this.menus.showResults(r);
+    this.menus.showResults(r, reward);
     this.audio.setMusic('menu');
     this.updateOverlay();
   }

@@ -20,8 +20,10 @@ import type { MatchConfig, MatchResult, ModeId } from '../game/match';
 import type { CharacterDef, ComboDef } from '../characters/types';
 import { COUCH_INPUTS, connectedPads, kbmSource, type InputKind } from '../core/sources';
 import { STAGES, getStage, randomStage, type StageId } from '../world/stages';
+import { progress, levelOf, ACHIEVEMENTS, TITLES, type Reward } from '../game/progress';
+import { SKINS, type SkinId } from '../characters/skins';
 
-type ScreenId = 'title' | 'chars' | 'settings' | 'controls' | 'pause' | 'results' | 'creator' | 'combos';
+type ScreenId = 'title' | 'chars' | 'settings' | 'controls' | 'pause' | 'results' | 'creator' | 'combos' | 'profile';
 type HubTab = 'home' | 'play' | 'fighters' | 'customise';
 
 /** Display first name ("Super Mateo Potato" goes by Mateo). */
@@ -119,7 +121,7 @@ export class Menus {
   ) {
     this.root = h('div', 'menus');
     parent.appendChild(this.root);
-    for (const id of ['title', 'chars', 'settings', 'controls', 'pause', 'results', 'creator', 'combos'] as ScreenId[]) {
+    for (const id of ['title', 'chars', 'settings', 'controls', 'pause', 'results', 'creator', 'combos', 'profile'] as ScreenId[]) {
       const s = h('div', `screen screen-${id} hidden`);
       this.root.appendChild(s);
       this.screens[id] = s;
@@ -201,6 +203,7 @@ export class Menus {
     } else this.preview.stop();
     if (id !== 'creator') this.creator?.close();
     if (id === 'settings') this.refreshSettings();
+    if (id === 'profile') this.fillProfile();
     if (id === 'title') {
       this.renderTab(prev === 'title');
       this.refreshPads();
@@ -247,6 +250,10 @@ export class Menus {
         return;
       case 'pause':
         this.app.resume();
+        return;
+      case 'profile':
+        this.sfx('uiBack');
+        this.show('title');
         return;
       default:
         return;
@@ -346,14 +353,15 @@ export class Menus {
     // Spotlight cycles the roster, starting past the fighters already shown on this tab.
     const spot = this.rosterFor(idx + 4, ROSTER.length).map((c) => ({ title: `SPOTLIGHT: ${shortName(c).toUpperCase()}`, desc: `${c.title}. ${/^[aeiou]/i.test(c.playstyle) ? 'An' : 'A'} ${c.playstyle.toLowerCase()} fighter of ${c.element}.`, art: portrait(c), onSelect: () => this.goChars(this.mode === 'couch' || this.mode === 'training' ? 'ffa' : this.mode, c.id) }));
     const diffLabel = () => this.difficulty.toUpperCase();
+    const P = progress.p;
     switch (tab) {
       case 'home':
         return [
-          { title: 'QUICK FIGHT', desc: `Free-for-all brawl as ${shortName(me)}.`, art: portrait(me), onSelect: () => this.goChars('ffa') },
+          { title: 'ARCADE', desc: `Six fights, one final boss.${P.arcadeBestRank ? ` Best rank: ${P.arcadeBestRank}.` : ''}`, art: portrait(me), onSelect: () => this.goChars('arcade'), extra: (t) => t.appendChild(h('div', 'tile-chip', diffLabel())) },
           { title: spot[0].title, desc: spot[0].desc, art: spot[0].art, tall: true, slides: spot, onSelect: () => spot[0].onSelect() },
-          { title: '1v1 DUEL', desc: 'Best of three against a bot. One life per round, no second chances.', art: portrait(a), tint: this.tint(a), onSelect: () => this.goChars('duel') },
-          { title: 'LOCAL 1v1', desc: 'Split-screen with a friend.', art: portrait(b), tint: this.tint(b), onSelect: () => this.goChars('couch') },
-          { title: 'TRAINING', desc: 'Drill combos on a dummy.', art: portrait(c2), tint: this.tint(c2), onSelect: () => this.goChars('training') },
+          { title: 'QUICK FIGHT', desc: `Free-for-all brawl as ${shortName(me)}.`, art: portrait(a), tint: this.tint(a), onSelect: () => this.goChars('ffa') },
+          { title: 'SURVIVAL', desc: P.survivalBest ? `Endless waves, one life. Best: ${P.survivalBest} waves cleared.` : 'Endless waves, one life. How long can you last?', art: portrait(b), tint: this.tint(b), onSelect: () => this.goChars('survival') },
+          { title: 'TUTORIAL', desc: P.tutorialDone ? 'Run through the basics again.' : 'Learn to move, fight and combo in a few minutes.', art: portrait(c2), tint: this.tint(c2), onSelect: () => this.app.startTutorial(this.selectedChar) },
         ];
       case 'play':
         return [
@@ -388,12 +396,7 @@ export class Menus {
               this.returnTo = 'title';
               this.show('controls');
             } },
-          { title: 'FULLSCREEN', desc: settings.get('fullscreen') ? 'On. Select to go windowed.' : 'Off. Select to fill the screen.', art: portrait(c2), tint: this.tint(c2), onSelect: () => {
-              const v = !settings.get('fullscreen');
-              settings.set('fullscreen', v);
-              native.setFullscreen(v);
-              this.renderTab(true);
-            } },
+          { title: 'PROFILE', desc: `Level ${progress.level} · ${progress.titleName()}. Stats, achievements, titles and skins.`, art: portrait(c2), tint: this.tint(c2), onSelect: () => this.show('profile'), extra: (t) => t.appendChild(h('div', 'tile-chip', `${Object.keys(P.achievements).length}/${ACHIEVEMENTS.length} ★`)) },
           { title: 'QUIT', desc: 'See you next round.', art: portrait(d), tint: this.tint(d), onSelect: () => {
               settings.saveNow();
               native.quit();
@@ -538,7 +541,7 @@ export class Menus {
   private refreshCharHeader(): void {
     if (!this.charTitleEl) return;
     const couch = this.mode === 'couch';
-    this.charTitleEl.textContent = couch ? `PLAYER ${this.couchStep + 1}: CHOOSE YOUR FIGHTER` : 'CHOOSE YOUR FIGHTER';
+    this.charTitleEl.textContent = couch ? `PLAYER ${this.couchStep + 1}: CHOOSE YOUR FIGHTER` : this.mode === 'arcade' ? `ARCADE (${this.difficulty.toUpperCase()}): CHOOSE YOUR FIGHTER` : this.mode === 'survival' ? 'SURVIVAL: CHOOSE YOUR FIGHTER' : 'CHOOSE YOUR FIGHTER';
     this.charTitleEl.classList.toggle('p1', couch && this.couchStep === 0);
     this.charTitleEl.classList.toggle('p2', couch && this.couchStep === 1);
     this.fightBtn.textContent = couch && this.couchStep === 0 ? 'NEXT: P2 ▸' : 'FIGHT!';
@@ -591,6 +594,8 @@ export class Menus {
     mid.appendChild(this.preview.canvas);
     this.nameEl = h('div', 'char-name');
     mid.appendChild(this.nameEl);
+    this.skinEl = h('div', 'skin-row');
+    mid.appendChild(this.skinEl);
     this.detailEl = h('div', 'char-detail');
     layout.append(grid, mid, this.detailEl);
     s.appendChild(layout);
@@ -617,6 +622,10 @@ export class Menus {
         return;
       }
       if (this.mode === 'couch') this.couchChars[1] = this.selectedChar;
+      if (this.mode === 'arcade') {
+        this.app.startArcade(this.selectedChar, this.difficulty);
+        return;
+      }
       this.app.startMatch(this.matchConfig());
     }, 'primary big');
     foot.appendChild(this.fightBtn);
@@ -625,11 +634,11 @@ export class Menus {
 
   matchConfig(): MatchConfig {
     const stage = this.stage === 'random' ? randomStage().id : this.stage;
-    const arena = { stage, hazards: this.hazards };
+    const arena = { stage, hazards: this.hazards, skin: progress.skinFor(this.selectedChar) };
     if (this.mode === 'couch') {
-      return { mode: 'couch', playerChar: this.couchChars[0], opponentChar: this.couchChars[1], botCount: 0, difficulty: this.difficulty, koTarget: MODES.ffa.koTarget, inputs: [...this.couchInputs], ...arena };
+      return { mode: 'couch', playerChar: this.couchChars[0], opponentChar: this.couchChars[1], botCount: 0, difficulty: this.difficulty, koTarget: MODES.ffa.koTarget, inputs: [...this.couchInputs], stage, hazards: this.hazards };
     }
-    return { mode: this.mode, playerChar: this.selectedChar, botCount: this.mode === 'ffa' ? this.bots : 1, difficulty: this.difficulty, koTarget: MODES.ffa.koTarget, ...arena };
+    return { mode: this.mode, playerChar: this.selectedChar, botCount: this.mode === 'ffa' ? this.bots : this.mode === 'survival' ? 0 : 1, difficulty: this.difficulty, koTarget: MODES.ffa.koTarget, ...arena };
   }
 
   /** Stage carousel (◂ thumbnail + name ▸) and the hazards toggle, in the fighter-select footer. */
@@ -639,9 +648,10 @@ export class Menus {
     box.dataset.nav = '';
     box.dataset.adjust = '';
     this.stageEl = box;
-    const order: (StageId | 'random')[] = [...STAGES.map((st) => st.id), 'random'];
+    const order = (): (StageId | 'random')[] => [...STAGES.filter((st) => !st.secret || this.stageUnlocked(st.id)).map((st) => st.id), 'random'];
     const step = (d: number) => {
-      this.stage = order[(order.indexOf(this.stage) + d + order.length) % order.length];
+      const o = order();
+      this.stage = o[(Math.max(0, o.indexOf(this.stage)) + d + o.length) % o.length];
       this.renderStagePicker();
       this.sfx('uiClick');
     };
@@ -661,6 +671,11 @@ export class Menus {
     return wrap;
   }
 
+  /** Secret stages open up through progression. */
+  private stageUnlocked(id: StageId): boolean {
+    return progress.stageUnlocked(id);
+  }
+
   private renderStagePicker(): void {
     if (!this.stageEl) return;
     const st = this.stage === 'random' ? null : getStage(this.stage);
@@ -672,16 +687,60 @@ export class Menus {
     const sub = st ? (st.hazards && this.hazards && this.mode !== 'training' ? st.hazards : st.tagline) : 'A different arena every match.';
     this.stageEl.style.setProperty('--sc', st ? css(st.accent) : '#ffd04a');
     this.stageEl.innerHTML = `<b>◂</b><div class="stage-thumb" style="${thumb}"></div><div class="stage-txt"><span class="stage-name">${name}</span><span class="stage-sub">${sub}</span></div><b>▸</b>`;
+    (this.stageEl.parentElement as HTMLElement).classList.toggle('hidden', this.mode === 'arcade');
     const noHazards = this.mode === 'training' || (st !== null && !st.hazards);
     this.hazardBtn.textContent = noHazards ? 'HAZARDS —' : `HAZARDS ${this.hazards ? 'ON' : 'OFF'}`;
     this.hazardBtn.classList.toggle('off', !this.hazards || noHazards);
+  }
+
+  private skinEl!: HTMLDivElement;
+
+  /** Skin swatches under the preview: click an unlocked one to wear it on this fighter. */
+  private renderSkins(c: CharacterDef): void {
+    const row = this.skinEl;
+    row.innerHTML = '';
+    row.classList.toggle('hidden', this.mode === 'couch');
+    const cur = progress.skinFor(c.id);
+    for (const sk of SKINS) {
+      const open = progress.skinUnlocked(sk.id);
+      const b = h('button', `skin-sw${sk.id === cur ? ' on' : ''}${open ? '' : ' locked'}`);
+      b.dataset.nav = '';
+      b.title = open ? sk.name : `${sk.name}: ${sk.how}`;
+      b.style.background = `linear-gradient(135deg, ${hexToCss(sk.swatch[0])} 0 45%, ${hexToCss(sk.swatch[1])} 45% 70%, ${hexToCss(sk.swatch[2])} 70%)`;
+      if (!open) b.innerHTML = '<i>🔒</i>';
+      b.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.app.audio.unlock();
+        if (!open) {
+          this.sfx('uiBack');
+          this.skinLabel(row, `${sk.name}: ${sk.how}`);
+          return;
+        }
+        this.sfx('uiClick');
+        progress.setSkin(c.id, sk.id as SkinId);
+        this.preview.setCharacter(c, sk.id as SkinId);
+        this.renderSkins(c);
+      });
+      row.appendChild(b);
+    }
+    this.skinLabel(row, SKINS.find((k) => k.id === cur)?.name ?? '');
+  }
+
+  private skinLabel(row: HTMLElement, text: string): void {
+    let l = row.querySelector<HTMLElement>('.skin-label');
+    if (!l) {
+      l = h('span', 'skin-label');
+      row.appendChild(l);
+    }
+    l.textContent = text;
   }
 
   private selectChar(id: CharId): void {
     this.selectedChar = id;
     const c = getChar(id);
     for (const [k, el] of this.cardEls) el.classList.toggle('on', k === id);
-    this.preview.setCharacter(c);
+    this.preview.setCharacter(c, this.mode === 'couch' ? 'classic' : progress.skinFor(id));
+    this.renderSkins(c);
     const ec = ELEMENT_COLORS[c.element];
     this.nameEl.innerHTML = `<img src="${elementIcon(c.element, 64)}"/><div><b>${c.name.toUpperCase()}</b><span>${c.title} · ${c.element.toUpperCase()}</span></div><em style="background:${hexToCss(ec.main)}">${c.playstyle.toUpperCase()}</em>`;
     this.detailEl.innerHTML = this.detailHtml(c);
@@ -721,6 +780,93 @@ export class Menus {
     if (id) this.comboChar = id;
     this.returnTo = from;
     this.show('combos');
+  }
+
+  /** Profile: level, title, lifetime stats, achievements and the skin gallery. */
+  private fillProfile(): void {
+    const s = this.screens.profile;
+    s.innerHTML = '';
+    const P = progress.p;
+    const L = levelOf(P.xp);
+    s.appendChild(h('div', 'screen-title', 'PROFILE'));
+    const wrap = h('div', 'profile-wrap');
+    s.appendChild(wrap);
+    // Level + title
+    const head = h('div', 'pf-head');
+    head.innerHTML = `<div class="lvl big"><small>LV</small><b>${L.level}</b></div>
+      <div class="pf-xp"><div class="xp-bar"><div class="xp-fill" style="width:${(L.into / L.need) * 100}%"></div></div><span>${L.into} / ${L.need} XP to level ${L.level + 1} · ${P.xp.toLocaleString()} XP total</span></div>`;
+    const titleSel = h('div', 'pf-title');
+    titleSel.dataset.nav = '';
+    titleSel.dataset.adjust = '';
+    const titles = () => TITLES.filter((t) => progress.titleUnlocked(t.id));
+    const renderTitle = () => (titleSel.innerHTML = `<small>TITLE</small><b>◂ ${progress.titleName().toUpperCase()} ▸</b><span>${titles().length} of ${TITLES.length} unlocked</span>`);
+    const stepTitle = (d: number) => {
+      const list = titles();
+      const i = list.findIndex((t) => t.id === P.title);
+      progress.setTitle(list[(Math.max(0, i) + d + list.length) % list.length].id);
+      renderTitle();
+      this.sfx('uiClick');
+    };
+    titleSel.addEventListener('nav-adjust', (e) => stepTitle((e as CustomEvent<number>).detail));
+    titleSel.addEventListener('click', (e) => {
+      const r = titleSel.getBoundingClientRect();
+      stepTitle((e as MouseEvent).clientX < r.left + r.width / 2 ? -1 : 1);
+    });
+    renderTitle();
+    head.appendChild(titleSel);
+    wrap.appendChild(head);
+    // Stats
+    const fav = Object.entries(P.charPlays).sort((a, b) => b[1] - a[1])[0];
+    const favName = fav ? (ROSTER.find((c) => c.id === fav[0])?.name ?? '-') : '-';
+    const stat = (k: string, v: string | number) => `<div class="pf-stat"><span>${k}</span><b>${v}</b></div>`;
+    const stats = h('div', 'pf-panel pf-stats');
+    stats.innerHTML =
+      '<div class="pf-h">STATS</div>' +
+      [
+        stat('Matches', P.matches),
+        stat('Wins', P.wins),
+        stat('Win rate', P.matches ? `${Math.round((P.wins / P.matches) * 100)}%` : '-'),
+        stat('KOs', P.kos),
+        stat('Damage dealt', P.damage.toLocaleString()),
+        stat('Best combo', P.bestCombo),
+        stat('Skill combos', P.skillCombos),
+        stat('Reactions', P.reactions),
+        stat('Counters', P.counters),
+        stat('Ring outs', P.ringOuts),
+        stat('Arcade clears', P.arcadeClears),
+        stat('Arcade best', P.arcadeBestScore ? `${P.arcadeBestScore.toLocaleString()} (${P.arcadeBestRank})` : '-'),
+        stat('Survival best', P.survivalBest ? `${P.survivalBest} waves` : '-'),
+        stat('Favourite', favName),
+      ].join('');
+    // Achievements
+    const got = ACHIEVEMENTS.filter((a) => P.achievements[a.id]).length;
+    const ach = h('div', 'pf-panel pf-ach');
+    ach.innerHTML =
+      `<div class="pf-h">ACHIEVEMENTS <em>${got} / ${ACHIEVEMENTS.length}</em></div><div class="ach-grid">` +
+      ACHIEVEMENTS.map((a) => {
+        const on = !!P.achievements[a.id];
+        const reward = a.title ? `<u>Title: ${progress.titleName(a.title)}</u>` : '';
+        return `<div class="ach-card${on ? '' : ' locked'}"><i>${on ? '★' : '☆'}</i><div><b>${a.name}</b><span>${a.desc}</span>${reward}</div></div>`;
+      }).join('') +
+      '</div>';
+    // Skins
+    const skins = h('div', 'pf-panel pf-skins');
+    skins.innerHTML =
+      '<div class="pf-h">SKINS <em>Wear them from fighter select</em></div><div class="skin-grid">' +
+      SKINS.map((k) => {
+        const open = progress.skinUnlocked(k.id);
+        return `<div class="skin-card${open ? '' : ' locked'}"><div class="skin-sw" style="background:linear-gradient(135deg, ${hexToCss(k.swatch[0])} 0 45%, ${hexToCss(k.swatch[1])} 45% 70%, ${hexToCss(k.swatch[2])} 70%)">${open ? '' : '<i>🔒</i>'}</div><b>${k.name}</b><span>${open ? 'Unlocked' : k.how}</span></div>`;
+      }).join('') +
+      '</div>';
+    const cols = h('div', 'pf-cols');
+    const left = h('div', 'pf-col');
+    left.append(stats, skins);
+    cols.append(left, ach);
+    wrap.appendChild(cols);
+    const foot = h('div', 'screen-foot');
+    foot.appendChild(this.button('BACK', () => this.show('title'), 'back'));
+    s.appendChild(foot);
+    this.nav.ensureFocus(titleSel);
   }
 
   private buildCombos(): void {
@@ -1012,35 +1158,120 @@ export class Menus {
     s.appendChild(col);
   }
 
-  showResults(r: MatchResult): void {
+  showResults(r: MatchResult, reward: Reward | null = null): void {
     const s = this.screens.results;
     s.innerHTML = '';
-    s.appendChild(h('div', `screen-title ${r.playerWon ? 'win' : 'lose'}`, r.title));
-    s.appendChild(h('div', 'results-sub', r.subtitle));
-    const table = h('table', 'results-table');
-    table.innerHTML =
-      `<tr><th></th><th>Fighter</th><th>KOs</th><th>Deaths</th><th>Damage</th><th>Reactions</th><th>Counters</th><th>Best Combo</th></tr>` +
-      r.rows
-        .map(
-          (row) => `<tr class="${row.isPlayer ? 'me' : ''} ${row.winner ? 'winner' : ''}">
+    const A = r.arcade;
+    const S = r.survival;
+    s.appendChild(h('div', `screen-title ${r.playerWon ? 'win' : 'lose'}`, A?.final ? 'ARCADE CLEAR!' : r.title));
+    const sub = h('div', 'results-sub', r.subtitle);
+    if (r.mode !== 'couch' && r.mode !== 'training') sub.innerHTML += ` <span class="res-title">${progress.titleName().toUpperCase()}</span>`;
+    s.appendChild(sub);
+    const body = h('div', 'results-body');
+    s.appendChild(body);
+    const main = h('div', 'results-main');
+    body.appendChild(main);
+    if (A) {
+      const panel = h('div', 'res-panel arcade');
+      const rows = A.breakdown.map(([k, v]) => `<div class="row"><span>${k}</span><b>${v >= 0 ? '+' : ''}${v.toLocaleString()}</b></div>`).join('');
+      panel.innerHTML = A.won
+        ? `<div class="res-h">FIGHT SCORE <b>${A.score.toLocaleString()}</b></div>${rows}<div class="row total"><span>Run total${A.continues ? ` (${A.continues} continue${A.continues > 1 ? 's' : ''})` : ''}</span><b>${(A.total ?? 0).toLocaleString()}</b></div>`
+        : `<div class="res-h">KNOCKED OUT</div><div class="row"><span>Run total so far</span><b>${(A.total ?? 0).toLocaleString()}</b></div><div class="row"><span>Continue to retry this fight. Each continue lowers your final rank.</span></div>`;
+      if (A.final && A.rank) {
+        const rk = h('div', `res-rank r${A.rank}`, `<small>RANK</small><b>${A.rank}</b>`);
+        panel.prepend(rk);
+      }
+      main.appendChild(panel);
+    } else if (S) {
+      const best = progress.p.survivalBest;
+      const panel = h('div', 'res-panel survival');
+      const mins = Math.floor(S.time / 60);
+      const secs = String(Math.floor(S.time % 60)).padStart(2, '0');
+      panel.innerHTML = `<div class="res-big"><small>WAVES CLEARED</small><b>${S.cleared}</b>${S.cleared >= best && S.cleared > 0 ? '<em>NEW BEST!</em>' : `<em>Best: ${best}</em>`}</div>
+        <div class="row"><span>Reached wave</span><b>${S.wave}</b></div><div class="row"><span>KOs</span><b>${S.kos}</b></div><div class="row"><span>Time</span><b>${mins}:${secs}</b></div>`;
+      main.appendChild(panel);
+    }
+    if (!S) {
+      const table = h('table', 'results-table');
+      table.innerHTML =
+        `<tr><th></th><th>Fighter</th><th>KOs</th><th>Deaths</th><th>Damage</th><th>Reactions</th><th>Counters</th><th>Best Combo</th></tr>` +
+        r.rows
+          .map(
+            (row) => `<tr class="${row.isPlayer ? 'me' : ''} ${row.winner ? 'winner' : ''}">
           <td>${row.winner ? '🏆' : ''}</td>
           <td class="fighter"><img src="${elementIcon(row.char.element, 40)}"/><b style="color:${hexToCss(row.char.color)}">${row.name}</b><small>${row.char.name}</small></td>
           <td>${row.kos}</td><td>${row.deaths}</td><td>${row.damage}</td><td>${row.reactions}</td><td>${row.counters}</td><td>${row.maxCombo}</td></tr>`,
-        )
-        .join('');
-    s.appendChild(table);
+          )
+          .join('');
+      main.appendChild(table);
+    }
+    if (reward && reward.xp > 0) body.appendChild(this.rewardPanel(reward));
+
     const foot = h('div', 'screen-foot');
-    foot.append(
-      this.button('MAIN MENU', () => this.app.quitToMenu(), 'back'),
+    const charSelect = (mode: ModeId) =>
       this.button('CHARACTER SELECT', () => {
         this.app.quitToMenu();
         this.couchStep = 0;
-        if (this.mode === 'couch') this.selectedChar = this.couchChars[0];
+        this.mode = mode;
+        if (mode === 'couch') this.selectedChar = this.couchChars[0];
         this.show('chars');
-      }),
-      this.button('REMATCH', () => this.app.restart(), 'primary'),
-    );
+      });
+    if (A) {
+      if (A.final) {
+        const run = this.app.arcade;
+        foot.append(this.button('MAIN MENU', () => this.app.quitToMenu(), 'back'), charSelect('arcade'), this.button('PLAY AGAIN', () => run && this.app.startArcade(run.char, run.base), 'primary'));
+      } else if (A.won) {
+        foot.append(this.button('GIVE UP', () => this.app.quitToMenu(), 'back'), this.button('NEXT FIGHT ▸', () => this.app.nextArcade(), 'primary big'));
+      } else {
+        foot.append(this.button('GIVE UP', () => this.app.quitToMenu(), 'back'), this.button('CONTINUE', () => this.app.continueArcade(), 'primary big'));
+      }
+    } else {
+      foot.append(this.button('MAIN MENU', () => this.app.quitToMenu(), 'back'), charSelect(r.mode === 'survival' ? 'survival' : this.mode), this.button(S ? 'TRY AGAIN' : 'REMATCH', () => this.app.restart(), 'primary'));
+    }
     s.appendChild(foot);
     this.show('results');
+  }
+
+  /** XP earned (line by line), the level bar filling up, new achievements and unlocks. */
+  private rewardPanel(rw: Reward): HTMLElement {
+    const box = h('div', 'res-reward');
+    const lines = rw.lines.map(([k, v]) => `<div class="row${k.startsWith('★') ? ' ach' : ''}"><span>${k}</span><b>+${v}</b></div>`).join('');
+    box.innerHTML = `<div class="res-h">+${rw.xp} XP</div><div class="xp-lines">${lines}</div>
+      <div class="xp-wrap"><div class="lvl"><small>LV</small><b>${rw.before.level}</b></div><div class="xp-bar"><div class="xp-fill"></div></div><div class="xp-num"></div></div>
+      <div class="lvl-up hidden">LEVEL UP!</div>`;
+    const fill = box.querySelector<HTMLElement>('.xp-fill')!;
+    const lvl = box.querySelector<HTMLElement>('.lvl b')!;
+    const num = box.querySelector<HTMLElement>('.xp-num')!;
+    const up = box.querySelector<HTMLElement>('.lvl-up')!;
+    fill.style.width = `${(rw.before.into / rw.before.need) * 100}%`;
+    num.textContent = `${rw.before.into} / ${rw.before.need}`;
+    const finish = () => {
+      fill.style.width = `${(rw.after.into / rw.after.need) * 100}%`;
+      num.textContent = `${rw.after.into} / ${rw.after.need}`;
+    };
+    window.setTimeout(() => {
+      if (rw.after.level > rw.before.level) {
+        fill.style.width = '100%';
+        window.setTimeout(() => {
+          lvl.textContent = String(rw.after.level);
+          fill.style.transition = 'none';
+          fill.style.width = '0%';
+          void fill.offsetWidth;
+          fill.style.transition = '';
+          up.classList.remove('hidden');
+          up.textContent = `LEVEL UP! → ${rw.after.level}`;
+          this.app.audio.play('awaken', { vol: 0.5 });
+          window.setTimeout(finish, 60);
+        }, 750);
+      } else finish();
+    }, 350);
+    if (rw.achievements.length || rw.unlocks.length) {
+      const list = h('div', 'res-unlocks');
+      list.innerHTML =
+        rw.achievements.map((a) => `<div class="ach-card"><i>★</i><div><b>${a.name}</b><span>${a.desc}</span></div></div>`).join('') +
+        rw.unlocks.map((u) => `<div class="unlock-card"><i>🔓</i><b>${u}</b></div>`).join('');
+      box.appendChild(list);
+    }
+    return box;
   }
 }

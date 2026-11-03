@@ -14,6 +14,7 @@ function parseAutoTest(): AutoTest | null {
   return {
     mode: (mode as AutoTest['mode']) || 'ffa',
     char: (q.get('char') as CharId) || 'vesta',
+    step: Number(q.get('step') || 0),
     bots: Number(q.get('bots') || 3),
     ko: Number(q.get('ko') || 3),
     difficulty: (q.get('difficulty') as Difficulty) || 'hard',

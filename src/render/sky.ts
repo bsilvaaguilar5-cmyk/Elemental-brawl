@@ -86,6 +86,9 @@ export function buildSky(scene: THREE.Scene, cloudCount: number, stage: StageDef
     case 'verdant':
       updaters.push(jungle(scene));
       break;
+    case 'throne':
+      updaters.push(eclipse(scene, stage), shards(scene));
+      break;
   }
   let t = 0;
   handle.update = (dt: number) => {
@@ -458,5 +461,78 @@ function jungle(scene: THREE.Scene): (dt: number, t: number) => void {
   return (dt, t) => {
     fallMat.uniforms.uTime.value += dt;
     for (const im of isles) im.mesh.position.y = im.base + Math.sin(t * 0.35 + im.phase) * 0.9;
+  };
+}
+
+/** Eclipse Throne: a black sun with a blazing corona hangs over the arena. */
+function eclipse(scene: THREE.Scene, stage: StageDef): (dt: number, t: number) => void {
+  const g = new THREE.Group();
+  const d = stage.sky.sunDir.clone().normalize();
+  g.position.copy(d).multiplyScalar(420);
+  g.lookAt(0, 0, 0);
+  const disc = new THREE.Mesh(new THREE.CircleGeometry(38, 48), new THREE.MeshBasicMaterial({ color: 0x06020c, fog: false }));
+  const coronaMat = glowMaterial(false);
+  coronaMat.color.set(0xffc8ff).multiplyScalar(2.4);
+  coronaMat.fog = false;
+  const corona = new THREE.Mesh(new THREE.RingGeometry(38, 44, 64), coronaMat);
+  corona.position.z = -0.5;
+  const haloMat = glowMaterial(false);
+  haloMat.color.set(0xb06aff).multiplyScalar(1.3);
+  haloMat.transparent = true;
+  haloMat.opacity = 0.55;
+  haloMat.fog = false;
+  const halo = new THREE.Mesh(new THREE.RingGeometry(44, 70, 64), haloMat);
+  halo.position.z = -1;
+  // Flares: thin spikes radiating from the corona.
+  const flareMat = haloMat.clone();
+  flareMat.opacity = 0.7;
+  const flares = new THREE.Group();
+  for (let i = 0; i < 12; i++) {
+    const f = new THREE.Mesh(new THREE.PlaneGeometry(2.2, rand(18, 34)), flareMat);
+    const a = (i / 12) * TAU + rand(-0.1, 0.1);
+    f.position.set(Math.cos(a) * 52, Math.sin(a) * 52, -1.2);
+    f.rotation.z = a - Math.PI / 2;
+    flares.add(f);
+  }
+  for (const m of [disc, corona, halo, flares]) {
+    m.renderOrder = -9;
+    m.frustumCulled = false;
+  }
+  g.add(halo, flares, corona, disc);
+  scene.add(g);
+  return (_dt, t) => {
+    flares.rotation.z = t * 0.03;
+    const k = 1 + Math.sin(t * 1.3) * 0.04;
+    halo.scale.setScalar(k);
+  };
+}
+
+/** Eclipse Throne: broken temple shards orbit slowly around the arena. */
+function shards(scene: THREE.Scene): (dt: number, t: number) => void {
+  const group = new THREE.Group();
+  const glow = glowMaterial(true);
+  glow.color.setScalar(1.6);
+  const items: { mesh: THREE.Object3D; r: number; a: number; y: number; sp: number }[] = [];
+  for (let k = 0; k < 16; k++) {
+    const parts: THREE.BufferGeometry[] = [];
+    const h = rand(6, 16);
+    parts.push(box(rand(2, 3.5), h, rand(2, 3.5), 0x3a3048, { y: 0, rx: rand(-0.3, 0.3), rz: rand(-0.3, 0.3) }));
+    parts.push(cone(1.6, rand(2, 4), 4, 0x2a2236, { y: -h / 2 - 1.2, rx: Math.PI }));
+    const mesh = outlined(merge(parts, true));
+    const rune = new THREE.Mesh(box(0.25, h * 0.6, 0.6, 0xc88aff, { x: 1.4 }), glow);
+    mesh.add(rune);
+    const r = rand(60, 120);
+    const a = rand(0, TAU);
+    const y = rand(-14, 26);
+    group.add(mesh);
+    items.push({ mesh, r, a, y, sp: rand(0.01, 0.03) * (k % 2 ? 1 : -1) });
+  }
+  scene.add(group);
+  return (dt, t) => {
+    for (const it of items) {
+      it.a += it.sp * dt;
+      it.mesh.position.set(Math.cos(it.a) * it.r, it.y + Math.sin(t * 0.5 + it.r) * 1.5, Math.sin(it.a) * it.r);
+      it.mesh.rotation.y += dt * 0.05;
+    }
   };
 }

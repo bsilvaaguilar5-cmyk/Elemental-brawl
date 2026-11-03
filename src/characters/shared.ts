@@ -4,6 +4,7 @@ import type { Fighter } from '../combat/fighter';
 import type { JointName } from '../render/rig';
 import type { BaseCharId, MoveDef } from '../combat/types';
 import type { ComboDef } from './types';
+import { skinPalette } from './skins';
 
 /** Alternate palette for mirror matches: hue-shifted and slightly darker. */
 export function altPalette(p: Palette): Palette {
@@ -23,7 +24,7 @@ export function altPalette(p: Palette): Palette {
 }
 
 export function makeRig(palette: Palette, alt: boolean, build: Partial<Build>, fig: FigureOptions, decorate: (rig: Rig) => void): Rig {
-  const rig = new Rig(alt ? altPalette(palette) : palette, build);
+  const rig = new Rig(skinPalette(alt ? altPalette(palette) : palette), build);
   buildFigure(rig, fig);
   decorate(rig);
   return rig.finalize();

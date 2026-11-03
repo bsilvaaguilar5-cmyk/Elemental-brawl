@@ -5,8 +5,8 @@ import * as THREE from 'three';
 // dome) and differs in sky, light, floor, scenery, weather and hazards.
 // ============================================================================
 
-export type StageId = 'plaza' | 'caldera' | 'frostfall' | 'stormspire' | 'verdant';
-export type WeatherKind = 'none' | 'embers' | 'snow' | 'rain' | 'fireflies';
+export type StageId = 'plaza' | 'caldera' | 'frostfall' | 'stormspire' | 'verdant' | 'throne';
+export type WeatherKind = 'none' | 'embers' | 'snow' | 'rain' | 'fireflies' | 'motes';
 export type SeaKind = 'clouds' | 'lava' | 'icefield' | 'storm' | 'canopy';
 
 export interface StageDef {
@@ -29,6 +29,8 @@ export interface StageDef {
   weather: WeatherKind;
   /** Floor beyond this radius is slick ice (Frostfall). */
   iceFrom?: number;
+  /** Hidden from the stage picker until unlocked (beat Arcade). */
+  secret?: boolean;
 }
 
 const dir = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z).normalize();
@@ -115,12 +117,31 @@ export const STAGES: StageDef[] = [
     cloudTints: [0x3a8a3a, 0x4a9a3a, 0x2a7a3a, 0x5aa84a, 0x6ab84a],
     weather: 'fireflies',
   },
+  {
+    id: 'throne',
+    name: 'Eclipse Throne',
+    tagline: 'A shattered sky-temple beneath a black sun. Where the Arcade ends.',
+    hazards: '',
+    accent: 0xb06aff,
+    sky: { top: 0x080414, mid: 0x2a1450, horizon: 0xd86aff, below: 0x3a1a5a, sun: 0xffd8ff, sunDir: dir(0.1, 0.42, -0.9) },
+    fog: { color: 0x2a1840, near: 65, far: 250 },
+    light: { sky: 0xd8b8ff, ground: 0x2a1438, hemi: 1.15, sun: 0xf0d8ff, sunI: 2.0, ambient: 0.4 },
+    floor: { tones: [0x4a4258, 0x423a50, 0x52485e, 0x3e364a, 0x484054], edge: 0x2a2436, grout: 0xb06aff, emblem: [0xb06aff, 0x6a3aff, 0xffd8ff, 0xb06aff, 0x6a3aff, 0xffd8ff], emblemRing: 0x140e1e, emblemCore: 0xffe8ff },
+    under: { top: 0x3a3048, bottom: 0x120a1e, rocks: [0x2a2236, 0x1e182a], boulder: 0x342a42, rim: 0x5a4a6e },
+    dome: { color: 0xb06aff, line: 0xffd8ff },
+    sea: 'clouds',
+    cloudTints: [0x5a3a7a, 0x4a2a6a, 0x6a4a8a, 0x3a2258],
+    weather: 'motes',
+    secret: true,
+  },
 ];
 
 export function getStage(id: StageId | undefined): StageDef {
   return STAGES.find((s) => s.id === id) ?? STAGES[0];
 }
 
-export function randomStage(): StageDef {
-  return STAGES[Math.floor(Math.random() * STAGES.length)];
+/** A random stage from the open (non-secret) set, or every stage when `all`. */
+export function randomStage(all = false): StageDef {
+  const pool = STAGES.filter((s) => all || !s.secret);
+  return pool[Math.floor(Math.random() * pool.length)];
 }

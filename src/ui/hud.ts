@@ -10,6 +10,8 @@ import type { Fighter } from '../combat/fighter';
 import type { StatusId } from '../combat/types';
 import type { KeyLabels } from '../core/sources';
 import { TrainingMode } from '../game/modes';
+import { portrait } from './portraits';
+import type { CharacterDef } from '../characters/types';
 
 interface Floater {
   el: HTMLDivElement;
@@ -290,6 +292,15 @@ export class Hud {
   private flashEl: HTMLDivElement;
   private trainingEl: HTMLDivElement;
   private fpsEl: HTMLDivElement;
+  private vsEl: HTMLDivElement;
+  private bossEl: HTMLDivElement;
+  private calloutEl: HTMLDivElement;
+  private tutEl: HTMLDivElement;
+  private tutKey = '';
+  private bossLag = 1;
+  private bossKey = '';
+  private vsT = 0;
+  private calloutT = 0;
   private boardT = 0;
   private bannerT = 0;
   private fpsAcc = 0;
@@ -308,6 +319,10 @@ export class Hud {
     this.flashEl = el('div', 'hud-flash', this.root);
     this.trainingEl = el('div', 'hud-training hidden', this.root);
     this.fpsEl = el('div', 'hud-fps hidden', this.root);
+    this.vsEl = el('div', 'hud-vs hidden', this.root);
+    this.bossEl = el('div', 'hud-boss hidden', this.root);
+    this.calloutEl = el('div', 'hud-callout', this.root);
+    this.tutEl = el('div', 'hud-tut hidden', this.root);
     for (let i = 0; i < FLOATERS_PER_VIEW * 2; i++) {
       const d = el('div', 'floater', this.floatLayer);
       d.style.display = 'none';
@@ -332,6 +347,76 @@ export class Hud {
     this.trainingEl.classList.toggle('hidden', m.cfg.mode !== 'training');
     for (const l of this.locals) l.reset();
     this.views = [];
+    this.vsEl.className = 'hud-vs hidden';
+    this.bossEl.className = 'hud-boss hidden';
+    this.bossKey = '';
+    this.calloutEl.className = 'hud-callout';
+    this.vsT = 0;
+    this.tutEl.className = 'hud-tut hidden';
+    this.tutKey = '';
+  }
+
+  /** Arcade intro: your fighter against the next opponent(s), with the fight title and stage. */
+  vsCard(o: { header: string; title: string; stage: string; left: CharacterDef; right: { def: CharacterDef; name: string; tag?: string }[] }, duration: number): void {
+    const side = (d: CharacterDef, name: string, cls: string, tag?: string) =>
+      `<div class="vs-side ${cls}" style="--c:${hexToCss(d.color)}"><img src="${portrait(d)}"/><div class="vs-name">${name.toUpperCase()}</div><div class="vs-title">${tag ?? d.title}</div></div>`;
+    this.vsEl.innerHTML = `<div class="vs-head"><small>${o.header}</small><b>${o.title.toUpperCase()}</b><em>${o.stage}</em></div>
+      <div class="vs-row">${side(o.left, o.left.name, 'l')}<div class="vs-mark">VS</div><div class="vs-right">${o.right.map((r) => side(r.def, r.name, 'r', r.tag)).join('')}</div></div>`;
+    this.vsEl.className = 'hud-vs';
+    void this.vsEl.offsetWidth;
+    this.vsEl.className = 'hud-vs show';
+    this.vsT = duration;
+  }
+
+  /** Announcer line under the scoreboard ("FIRST BLOOD", "TRIPLE KO", ...). */
+  callout(text: string, color: number, duration = 1.6): void {
+    this.calloutEl.textContent = text;
+    this.calloutEl.style.setProperty('--cc', hexToCss(color));
+    this.calloutEl.className = 'hud-callout';
+    void this.calloutEl.offsetWidth;
+    this.calloutEl.className = 'hud-callout show';
+    this.calloutT = duration;
+  }
+
+  private updateTutorial(m: Match): void {
+    const t = m.mode.tutorial?.() ?? null;
+    if (!t) {
+      if (this.tutKey) this.tutEl.className = 'hud-tut hidden';
+      this.tutKey = '';
+      return;
+    }
+    const key = `${t.step}|${t.text}|${t.done}`;
+    if (key !== this.tutKey) {
+      const fresh = !this.tutKey.startsWith(`${t.step}|`);
+      this.tutKey = key;
+      this.tutEl.innerHTML = `<div class="tut-step">STEP ${t.step} / ${t.total}</div><div class="tut-title">${t.title.toUpperCase()}${t.done ? ' <i>✓</i>' : ''}</div><div class="tut-text">${t.text}</div><div class="tut-bar"><div></div></div><div class="tut-skip">Esc → pause menu to quit</div>`;
+      this.tutEl.className = `hud-tut${t.done ? ' done' : ''}${fresh ? ' fresh' : ''}`;
+    }
+    const bar = this.tutEl.querySelector<HTMLDivElement>('.tut-bar div');
+    if (bar) bar.style.width = `${t.progress * 100}%`;
+  }
+
+  private updateBoss(m: Match): void {
+    const b = m.mode.boss?.() ?? null;
+    if (!b) {
+      if (this.bossKey) this.bossEl.className = 'hud-boss hidden';
+      this.bossKey = '';
+      return;
+    }
+    const key = `${b.fighter.id}:${b.phase}`;
+    if (key !== this.bossKey) {
+      const first = !this.bossKey;
+      this.bossKey = key;
+      const pips = Array.from({ length: b.phases }, (_, i) => `<i class="${i < b.phase ? 'on' : ''}"></i>`).join('');
+      this.bossEl.innerHTML = `<div class="boss-top"><b>${b.fighter.name.toUpperCase()}</b><span>${b.label}</span><span class="pips">${pips}</span></div><div class="boss-bar"><div class="lag"></div><div class="fill"></div>${b.marks.map((k) => `<u style="left:${k * 100}%"></u>`).join('')}</div>`;
+      this.bossEl.style.setProperty('--c', hexToCss(b.color));
+      this.bossEl.className = first ? 'hud-boss show' : 'hud-boss show phase';
+      if (first) this.bossLag = 1;
+    }
+    const hp = clamp(b.fighter.health / b.fighter.maxHealth, 0, 1);
+    this.bossLag = Math.max(hp, this.bossLag - 0.004);
+    (this.bossEl.querySelector('.fill') as HTMLDivElement).style.width = `${hp * 100}%`;
+    (this.bossEl.querySelector('.lag') as HTMLDivElement).style.width = `${this.bossLag * 100}%`;
   }
 
   detach(): void {
@@ -507,6 +592,17 @@ export class Hud {
       this.bannerT -= dt;
       if (this.bannerT <= 0) this.bannerEl.className = 'hud-banner hide';
     }
+    if (this.vsT > 0) {
+      this.vsT -= dt;
+      if (this.vsT <= 0) this.vsEl.className = 'hud-vs hide';
+    }
+    if (this.calloutT > 0) {
+      this.calloutT -= dt;
+      if (this.calloutT <= 0) this.calloutEl.className = 'hud-callout hide';
+    }
+    if (!attract) this.updateBoss(m);
+    this.bossEl.style.visibility = this.vsT > 0 ? 'hidden' : '';
+    this.updateTutorial(m);
     this.updatePlates();
     if (attract) return;
 

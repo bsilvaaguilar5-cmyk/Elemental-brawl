@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { setRigSkin, type SkinId } from '../characters/skins';
 import { AnimController, type AnimInput, type AnimName } from '../render/anims';
 import { ELEMENT_COLORS } from '../render/vfx';
 import { toonMaterial, outlineMaterial, addOutlineNormals } from '../render/toon';
@@ -116,12 +117,17 @@ export class CharacterPreview {
     });
   }
 
-  setCharacter(def: CharacterDef): void {
+  setCharacter(def: CharacterDef, skin: SkinId = 'classic'): void {
     if (this.rig) {
       this.holder.remove(this.rig.root);
       this.rig.dispose();
     }
-    this.rig = def.buildRig(false);
+    setRigSkin(skin === 'classic' || skin === 'rival' ? null : skin);
+    try {
+      this.rig = def.buildRig(skin === 'rival');
+    } finally {
+      setRigSkin(null);
+    }
     this.holder.add(this.rig.root);
     this.anim = new AnimController(this.rig);
     const ec = ELEMENT_COLORS[def.element];

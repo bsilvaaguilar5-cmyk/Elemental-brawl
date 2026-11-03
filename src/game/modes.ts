@@ -1,8 +1,11 @@
 import * as THREE from 'three';
 import { ROSTER, BOT_POOL, getChar, randomChar } from '../characters/registry';
 import { BotController, DummyController, type DummyMode } from '../ai/bot';
-import { pick } from '../core/math';
-import { MODES } from '../config/characters';
+import { pick, rand, TAU } from '../core/math';
+import { MODES, type Difficulty } from '../config/characters';
+import { BOSS, makeBoss, scaledDef, scoreFight, type ArcadeFight } from './arcade';
+import { getStage } from '../world/stages';
+import { TutorialMode, type TutorialView } from './tutorial';
 import type { Match, MatchConfig, MatchResult } from './match';
 import type { Fighter } from '../combat/fighter';
 import type { MoveDef } from '../combat/types';
@@ -14,6 +17,16 @@ export interface HudLine {
   highlight?: boolean;
 }
 
+export interface BossInfo {
+  fighter: Fighter;
+  label: string;
+  phase: number;
+  phases: number;
+  /** Phase thresholds as health fractions (drawn as notches). */
+  marks: number[];
+  color: number;
+}
+
 export interface ModeRules {
   start(): void;
   update(dt: number): void;
@@ -23,6 +36,10 @@ export interface ModeRules {
   onKey?(code: string): void;
   /** False once the round/match is decided, so stray KOs don't count. */
   countsKO?(): boolean;
+  /** Boss health bar, when a boss is on the field. */
+  boss?(): BossInfo | null;
+  /** Tutorial prompt panel. */
+  tutorial?(): TutorialView | null;
   hud(): { title: string; lines: HudLine[] };
 }
 
@@ -87,7 +104,7 @@ class FFAMode implements ModeRules {
   start(): void {
     const m = this.m;
     const pdef = getChar(this.cfg.playerChar!);
-    const player = m.spawnFighter(pdef, 'You', m.spawns[0]);
+    const player = m.spawnFighter(pdef, 'You', m.spawns[0], false, this.cfg.skin);
     setupPlayer(m, player);
     const names = botNames(this.cfg.botCount);
     pickBots(this.cfg.botCount, [pdef]).forEach((b, i) => {
@@ -159,7 +176,7 @@ class DuelMode implements ModeRules {
   start(): void {
     const m = this.m;
     const pdef = getChar(this.cfg.playerChar!);
-    this.player = m.spawnFighter(pdef, 'You', m.spawns[0]);
+    this.player = m.spawnFighter(pdef, 'You', m.spawns[0], false, this.cfg.skin);
     setupPlayer(m, this.player);
     const others = BOT_POOL.filter((c) => c.id !== pdef.id);
     const bdef = this.cfg.opponentChar ? getChar(this.cfg.opponentChar) : others.length ? pick(others) : pdef;
@@ -347,7 +364,7 @@ export class TrainingMode implements ModeRules {
   start(): void {
     const m = this.m;
     const pdef = getChar(this.cfg.playerChar!);
-    const p = m.spawnFighter(pdef, 'You', new THREE.Vector3(0, 1.2, 8));
+    const p = m.spawnFighter(pdef, 'You', new THREE.Vector3(0, 1.2, 8), false, this.cfg.skin);
     setupPlayer(m, p);
     this.dummyIdx = ROSTER.findIndex((c) => c.id !== pdef.id);
     if (this.dummyIdx < 0) this.dummyIdx = 0;
@@ -424,6 +441,305 @@ export class TrainingMode implements ModeRules {
 }
 
 // ---------------------------------------------------------------------------
+/** One rung of the Arcade ladder: KO every opponent, one life, no respawns. */
+class ArcadeMode implements ModeRules {
+  private fight: ArcadeFight;
+  private player!: Fighter;
+  private foes: Fighter[] = [];
+  private minions: Fighter[] = [];
+  private bossF: Fighter | null = null;
+  private phase = 1;
+  private over = false;
+  private startT = 0;
+  constructor(
+    private m: Match,
+    private cfg: MatchConfig,
+  ) {
+    this.fight = cfg.arcade!;
+  }
+
+  start(): void {
+    const m = this.m;
+    const F = this.fight;
+    const pdef = getChar(this.cfg.playerChar!);
+    this.player = m.spawnFighter(pdef, 'You', m.spawns[0], false, this.cfg.skin);
+    setupPlayer(m, this.player);
+    const spots = F.foes.length > 1 ? [3, 5] : [4];
+    const cards: { def: CharacterDef; name: string; tag?: string }[] = [];
+    F.foes.forEach((fo, i) => {
+      let def = getChar(fo.char);
+      const first = def.name.split(' ')[0];
+      let name = first;
+      if (F.kind === 'boss') {
+        def = makeBoss(def);
+        name = def.name;
+      } else if (F.kind === 'double') {
+        def = scaledDef(def, (def.numbers.stats.maxHealth ?? 100) * 0.65);
+      } else if (F.kind === 'shadow') {
+        name = `Shadow ${first}`;
+      }
+      const f = m.spawnFighter(def, name, m.spawns[spots[i]], fo.alt);
+      f.controller = new BotController(F.difficulty);
+      if (F.kind === 'boss') {
+        f.rig.sizeMult = BOSS.size;
+        this.bossF = f;
+      }
+      this.foes.push(f);
+      cards.push({ def, name, tag: F.kind === 'shadow' ? 'Your own reflection' : F.kind === 'boss' ? 'The Black Sun · Final Boss' : def.title });
+    });
+    m.camRig.snapBehind(this.player.facing);
+    m.frozen = true;
+    m.hud.vsCard({ header: F.kind === 'boss' ? 'FINAL BATTLE' : `ARCADE · FIGHT ${F.step + 1} OF ${F.total}`, title: F.title, stage: getStage(F.stage).name.toUpperCase(), left: pdef, right: cards }, 2.8);
+    m.after(2.9, () => countdown(m, () => (this.startT = m.time)));
+  }
+
+  update(): void {
+    const b = this.bossF;
+    if (!b || !b.alive || this.over) return;
+    const hp = b.health / b.maxHealth;
+    if (this.phase === 1 && hp < 0.66) this.enterPhase(2);
+    else if (this.phase === 2 && hp < 0.33) this.enterPhase(3);
+  }
+
+  /** The boss sheds its restraint: a roar that throws you back, armor, and (phase 3) minions. */
+  private enterPhase(n: number): void {
+    const m = this.m;
+    const b = this.bossF!;
+    this.phase = n;
+    m.hud.callout(n === 2 ? 'THE ECLIPSE DEEPENS' : 'TOTAL ECLIPSE', 0xc88aff, 2);
+    m.slowmo(0.35, 0.6);
+    m.camRig.addTrauma(0.5);
+    m.vfx.shockwave(b.pos.clone().setY(b.groundY + 0.08), 0xb06aff, 18, 0.6);
+    m.vfx.shockwave(b.chest(), 0xffd8ff, 7, 0.35);
+    m.vfx.ripple(b.chest(), 1);
+    m.audio.play('awaken', { pos: b.pos });
+    m.audio.play('sonicBoom', { pos: b.pos, pitch: 0.6 });
+    const p = this.player;
+    if (p.alive && p.pos.distanceTo(b.pos) < 9) m.combat.hazardHit(p, { name: 'Eclipse Roar', damage: 5, from: b.pos, knockback: 16, lift: 9, color: 0xc88aff });
+    b.armorTimer = 2.5;
+    // Phase 3 hands the boss its Awakening; you get a little meter for the push.
+    if (n === 3) b.meter = 100;
+    p.gainMeter(25);
+    b.cooldowns.clear();
+    b.rig.sizeMult = n === 2 ? 1.55 : 1.65;
+    if (n === 3) {
+      if (b.def.mods) b.def.mods.damageMult = (b.def.mods.damageMult ?? 1) * (BOSS.enraged / BOSS.damageMult);
+      const taken = [b.def, p.def];
+      pickBots(2, taken).forEach((pk, i) => {
+        const a = Math.atan2(b.pos.z, b.pos.x) + (i ? 0.6 : -0.6);
+        const at = new THREE.Vector3(Math.cos(a) * 12, 1.2, Math.sin(a) * 12);
+        const f = m.spawnFighter(scaledDef(pk.def, BOSS.minionHp), `Shade of ${pk.def.name.split(' ')[0]}`, at, true);
+        f.controller = new BotController('medium');
+        f.markSpawned();
+        m.vfx.shockwave(at.clone().setY(0.08), 0xb06aff, 4, 0.4);
+        this.minions.push(f);
+      });
+    }
+  }
+
+  countsKO(): boolean {
+    return !this.over;
+  }
+
+  onKO(victim: Fighter): void {
+    if (this.over) return;
+    if (victim === this.player) this.end(false);
+    else if (this.foes.every((f) => !f.alive)) this.end(true);
+  }
+
+  private end(won: boolean): void {
+    this.over = true;
+    const m = this.m;
+    const p = this.player;
+    const F = this.fight;
+    if (won) p.victory = true;
+    m.slowmo(0.2, 1.2);
+    m.hud.banner(won ? (F.kind === 'boss' ? 'ECLIPSE BROKEN!' : 'STAGE CLEAR!') : 'DEFEAT', won ? 0xffd04a : 0xff5a3a, 2.8);
+    m.audio.play(won ? 'victory' : 'defeat');
+    m.after(0.6, () => (m.frozen = true));
+    const time = m.time - this.startT;
+    m.after(3.2, () => {
+      const sc = scoreFight(F, { won, time, hp01: Math.max(0, p.health) / p.maxHealth, maxCombo: p.stats.maxCombo, perfect: p.stats.taken <= 0 });
+      const rows = m.results().map((r) => ({ ...r, winner: won ? r.isPlayer : !r.isPlayer }));
+      m.finish({
+        mode: 'arcade',
+        title: won ? (F.kind === 'boss' ? 'ARCADE CLEAR' : 'STAGE CLEAR') : 'DEFEAT',
+        subtitle: `Fight ${F.step + 1} of ${F.total} · ${F.title}`,
+        playerWon: won,
+        rows,
+        arcade: { won, score: sc.score, breakdown: sc.breakdown, time },
+      });
+    });
+  }
+
+  boss(): BossInfo | null {
+    const b = this.bossF;
+    if (!b || this.over) return null;
+    return { fighter: b, label: 'FINAL BOSS', phase: this.phase, phases: 3, marks: [0.33, 0.66], color: 0xb06aff };
+  }
+
+  hud(): { title: string; lines: HudLine[] } {
+    const F = this.fight;
+    const lines: HudLine[] = this.foes
+      .filter((f) => f !== this.bossF)
+      .map((f) => ({ text: `${f.name} ${f.alive ? `${Math.max(0, Math.round((f.health / f.maxHealth) * 100))}%` : '✕'}`, color: f.color }));
+    return { title: `ARCADE ${F.step + 1}/${F.total} · ${F.title.toUpperCase()}`, lines };
+  }
+}
+
+// ---------------------------------------------------------------------------
+/** Endless waves; one life, a breather and some health between waves, a boss every fifth. */
+class SurvivalMode implements ModeRules {
+  wave = 0;
+  private player!: Fighter;
+  private enemies: Fighter[] = [];
+  private elite: Fighter | null = null;
+  private breakT = 0;
+  private over = false;
+  private kos = 0;
+  private startT = 0;
+  constructor(
+    private m: Match,
+    private cfg: MatchConfig,
+  ) {}
+
+  start(): void {
+    const m = this.m;
+    const pdef = getChar(this.cfg.playerChar!);
+    this.player = m.spawnFighter(pdef, 'You', new THREE.Vector3(0, 1.2, 6), false, this.cfg.skin);
+    setupPlayer(m, this.player);
+    this.player.facing = Math.PI;
+    m.camRig.snapBehind(Math.PI);
+    m.hud.banner('SURVIVAL', 0xffd04a, 1.3);
+    m.frozen = true;
+    m.after(1.2, () =>
+      countdown(m, () => {
+        this.startT = m.time;
+        this.nextWave();
+      }),
+    );
+  }
+
+  private waveDifficulty(w: number): Difficulty {
+    return w <= 3 ? 'easy' : w <= 7 ? 'medium' : 'hard';
+  }
+
+  private nextWave(): void {
+    const m = this.m;
+    this.wave++;
+    const w = this.wave;
+    // Clean out last wave's bodies (nothing of theirs is left in flight).
+    for (const f of this.enemies) m.removeFighter(f);
+    this.enemies = [];
+    this.elite = null;
+    const p = this.player;
+    if (p.lastAttacker && !m.fighters.includes(p.lastAttacker)) p.lastAttacker = null;
+    const bossWave = w % 5 === 0;
+    const dmg = Math.min(1.6, 1 + Math.max(0, w - 6) * 0.05);
+    const hp = 100 * (0.7 + Math.min(w, 14) * 0.04);
+    const count = bossWave ? Math.floor(w / 10) : Math.min(4, 1 + Math.floor(w / 3));
+    const diff = this.waveDifficulty(w);
+    const spawnAt = (i: number, n: number) => {
+      const base = Math.atan2(-p.pos.z, -p.pos.x);
+      const a = base + (n > 1 ? (i / (n - 1) - 0.5) * 1.6 : 0) + rand(-0.15, 0.15);
+      return new THREE.Vector3(Math.cos(a) * 15, 1.2, Math.sin(a) * 15);
+    };
+    const names = botNames(count + 1);
+    const total = count + (bossWave ? 1 : 0);
+    if (bossWave) {
+      const pool = BOT_POOL.filter((c) => c.id !== 'magnus' && c.id !== p.def.id);
+      const def = makeBoss(pick(pool.length ? pool : BOT_POOL), 1.6 + w * 0.08, 'Elite');
+      def.mods = { ...def.mods, damageMult: (def.mods?.damageMult ?? 1) * dmg };
+      const b = m.spawnFighter(def, def.name, spawnAt(0, total), false);
+      b.controller = new BotController(w >= 10 ? 'hard' : 'medium');
+      b.rig.sizeMult = 1.3;
+      b.markSpawned();
+      this.elite = b;
+      this.enemies.push(b);
+    }
+    pickBots(count, [p.def]).forEach((pk, i) => {
+      const f = m.spawnFighter(scaledDef(pk.def, hp, dmg), names[i], spawnAt(i + (bossWave ? 1 : 0), total), pk.alt);
+      f.controller = new BotController(diff);
+      f.markSpawned();
+      this.enemies.push(f);
+    });
+    for (const f of this.enemies) m.vfx.shockwave(f.pos.clone().setY(0.08), 0xffd04a, 3, 0.4);
+    m.hud.banner(bossWave ? `WAVE ${w} · ELITE` : `WAVE ${w}`, bossWave ? 0xc88aff : 0xffffff, 1.4);
+    m.audio.play('fight', { vol: 0.7 });
+  }
+
+  update(dt: number): void {
+    if (this.over || !this.wave) return;
+    const m = this.m;
+    if (this.breakT > 0) {
+      this.breakT -= dt;
+      if (this.breakT <= 0) this.nextWave();
+      return;
+    }
+    if (this.enemies.length && this.enemies.every((f) => !f.alive)) {
+      // Wave clear: breathe, heal a little, refresh cooldowns.
+      const p = this.player;
+      const heal = Math.min(40, p.maxHealth - p.health);
+      p.health += heal;
+      p.cooldowns.clear();
+      p.gainMeter(20);
+      m.projectiles.clear();
+      m.hud.callout(`WAVE ${this.wave} CLEAR`, 0x8fe870, 1.8);
+      if (heal > 0) m.hud.popup(`+${Math.round(heal)}`, p.pos.clone().setY(p.pos.y + 1), 0x8fe870, 'big');
+      m.vfx.shockwave(p.pos.clone().setY(p.groundY + 0.05), 0x8fe870, 3, 0.45);
+      m.audio.play('recover', { pos: p.pos });
+      this.breakT = 4;
+    }
+  }
+
+  countsKO(): boolean {
+    return !this.over;
+  }
+
+  onKO(victim: Fighter, killer: Fighter | null): void {
+    if (this.over) return;
+    if (victim !== this.player) {
+      if (killer === this.player || this.enemies.includes(victim)) this.kos++;
+      return;
+    }
+    this.over = true;
+    const m = this.m;
+    const cleared = this.wave - 1;
+    m.slowmo(0.2, 1.2);
+    m.hud.banner(`WAVE ${this.wave}`, 0xff5a3a, 2.6);
+    m.audio.play('defeat');
+    m.after(0.6, () => (m.frozen = true));
+    const time = m.time - this.startT;
+    m.after(3, () => {
+      const rows = m.results().filter((r) => r.isPlayer);
+      m.finish({
+        mode: 'survival',
+        title: 'SURVIVAL OVER',
+        subtitle: `Reached wave ${this.wave} · ${this.kos} KOs`,
+        playerWon: cleared >= 5,
+        rows,
+        survival: { wave: this.wave, cleared, kos: this.kos, time },
+      });
+    });
+  }
+
+  boss(): BossInfo | null {
+    const b = this.elite;
+    if (!b || !b.alive || this.over) return null;
+    return { fighter: b, label: `WAVE ${this.wave} ELITE`, phase: 1, phases: 1, marks: [], color: 0xc88aff };
+  }
+
+  hud(): { title: string; lines: HudLine[] } {
+    const left = this.enemies.filter((f) => f.alive).length;
+    const lines: HudLine[] = [
+      { text: this.breakT > 0 ? `Next wave in ${Math.ceil(this.breakT)}` : `${left} foe${left === 1 ? '' : 's'} left`, color: 0xffffff },
+      { text: `KOs ${this.kos}`, color: 0xffd04a, highlight: true },
+    ];
+    return { title: `SURVIVAL · WAVE ${Math.max(1, this.wave)}`, lines };
+  }
+}
+
+// ---------------------------------------------------------------------------
 class AttractMode implements ModeRules {
   constructor(private m: Match) {}
   start(): void {
@@ -459,6 +775,12 @@ export function createMode(m: Match, cfg: MatchConfig): ModeRules {
       return new TrainingMode(m, cfg);
     case 'couch':
       return new CouchMode(m, cfg);
+    case 'arcade':
+      return new ArcadeMode(m, cfg);
+    case 'survival':
+      return new SurvivalMode(m, cfg);
+    case 'tutorial':
+      return new TutorialMode(m, cfg);
     default:
       return new AttractMode(m);
   }

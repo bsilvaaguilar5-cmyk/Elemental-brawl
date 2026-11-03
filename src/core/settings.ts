@@ -1,5 +1,6 @@
 import { native } from './native';
 import { SLOT_COUNT, sanitizeFighter, type CustomFighterData } from '../characters/custom/data';
+import { DEFAULT_PROFILE, sanitizeProfile, type PlayerProfile } from './profileData';
 
 export type Quality = 'low' | 'medium' | 'high' | 'ultra';
 export type CameraMode = 'free' | 'lockon';
@@ -24,6 +25,8 @@ export interface Settings {
   padDeadzone: number;
   /** Fighter Creator save slots (null = empty). */
   customFighters: (CustomFighterData | null)[];
+  /** Progression: stats, XP, unlocks, equipped cosmetics. */
+  profile: PlayerProfile;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -42,6 +45,7 @@ export const DEFAULT_SETTINGS: Settings = {
   padSensitivity: 1,
   padDeadzone: 0.18,
   customFighters: Array.from({ length: SLOT_COUNT }, () => null),
+  profile: DEFAULT_PROFILE,
 };
 
 export interface QualityProfile {
@@ -68,7 +72,7 @@ export const QUALITY: Record<Quality, QualityProfile> = {
 type Listener = (s: Settings) => void;
 
 class SettingsStore {
-  data: Settings = { ...DEFAULT_SETTINGS };
+  data: Settings = { ...DEFAULT_SETTINGS, profile: sanitizeProfile({}) };
   private listeners: Listener[] = [];
   private saveTimer = 0;
 
@@ -92,6 +96,7 @@ class SettingsStore {
     merged.padDeadzone = num(merged.padDeadzone, 0.18, 0.05, 0.4);
     const cf = Array.isArray(merged.customFighters) ? merged.customFighters : [];
     merged.customFighters = Array.from({ length: SLOT_COUNT }, (_, i) => (cf[i] ? sanitizeFighter(cf[i], i) : null));
+    merged.profile = sanitizeProfile(merged.profile);
     this.data = merged;
     this.emit();
   }
@@ -103,6 +108,12 @@ class SettingsStore {
   set<K extends keyof Settings>(key: K, value: Settings[K]): void {
     if (this.data[key] === value) return;
     this.data[key] = value;
+    this.emit();
+    this.scheduleSave();
+  }
+
+  /** Saves after an in-place change to a nested value (the player profile). */
+  touch(): void {
     this.emit();
     this.scheduleSave();
   }

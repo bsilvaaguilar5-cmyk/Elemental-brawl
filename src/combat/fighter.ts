@@ -191,7 +191,7 @@ export class Fighter {
   private tiltT = 0;
   private ragdollYaw = 0;
 
-  readonly stats = { kos: 0, deaths: 0, damage: 0, taken: 0, reactions: 0, counters: 0, maxCombo: 0, skillCombos: 0 };
+  readonly stats = { kos: 0, deaths: 0, damage: 0, taken: 0, reactions: 0, counters: 0, maxCombo: 0, skillCombos: 0, blocks: 0, ringOuts: 0, ultimates: 0, wallKicks: 0, pursuits: 0, hazardKOs: 0 };
   readonly combo = { hits: 0, damage: 0, timer: 0 };
   /** Unique resource meter value (see CharacterDef.resource). */
   res = 0;

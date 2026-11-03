@@ -20,6 +20,8 @@ import { BotController } from '../ai/bot';
 import { getSource, kbmSource, type InputKind, type KeyLabels } from '../core/sources';
 import { createMode, type ModeRules } from './modes';
 import type { App } from '../core/app';
+import type { ArcadeFight } from './arcade';
+import { setRigSkin, type SkinId } from '../characters/skins';
 import type { CharacterDef, ComboDef } from '../characters/types';
 import type { MoveDef, CharId } from '../combat/types';
 import { GLOBAL, type Difficulty } from '../config/characters';
@@ -34,7 +36,7 @@ export interface Effect {
   dispose?(): void;
 }
 
-export type ModeId = 'ffa' | 'duel' | 'training' | 'couch' | 'attract';
+export type ModeId = 'ffa' | 'duel' | 'training' | 'couch' | 'attract' | 'arcade' | 'survival' | 'tutorial';
 
 export interface MatchConfig {
   mode: ModeId;
@@ -50,6 +52,11 @@ export interface MatchConfig {
   stage?: StageId;
   /** Stage hazards on (default) or off. */
   hazards?: boolean;
+  /** Arcade: the fight on the ladder this match plays, and the difficulty the run started on. */
+  arcade?: ArcadeFight;
+  arcadeBase?: Difficulty;
+  /** Colour scheme for the player's fighter. */
+  skin?: SkinId;
 }
 
 /** What the HUD needs to draw one player's slice of the screen. */
@@ -73,6 +80,13 @@ export interface FighterResult {
   counters: number;
   maxCombo: number;
   winner: boolean;
+  taken: number;
+  skillCombos: number;
+  ringOuts: number;
+  ultimates: number;
+  wallKicks: number;
+  pursuits: number;
+  hazardKOs: number;
 }
 
 export interface MatchResult {
@@ -81,9 +95,13 @@ export interface MatchResult {
   subtitle: string;
   playerWon: boolean;
   rows: FighterResult[];
+  arcade?: { won: boolean; score: number; breakdown: [string, number][]; time: number; step?: number; total?: number; continues?: number; final?: boolean; rank?: string | null };
+  survival?: { wave: number; cleared: number; kos: number; time: number };
 }
 
 const _v = new THREE.Vector3();
+/** KO causes that come from the stage itself. */
+const HAZARD_CAUSES = new Set(['Lava Vent', 'Icicle', 'Lightning']);
 
 export class Match {
   readonly scene = new THREE.Scene();
@@ -161,7 +179,7 @@ export class Match {
     this.vfx.camera = this.camRig.camera;
     this.combat = new CombatSystem(this);
     this.projectiles = new ProjectileSystem(this);
-    this.hazards = new StageHazards(this, stage, cfg.hazards !== false && cfg.mode !== 'training');
+    this.hazards = new StageHazards(this, stage, cfg.hazards !== false && cfg.mode !== 'training' && cfg.mode !== 'tutorial');
 
     if (cfg.mode !== 'attract' && cfg.mode !== 'couch' && cfg.playerChar && !app.autotest) {
       this.playerController = new PlayerController(this);
@@ -210,8 +228,14 @@ export class Match {
   }
 
   // ------------------------------------------------------------------------
-  spawnFighter(def: CharacterDef, name: string, spawn: THREE.Vector3, alt = false): Fighter {
-    const f = new Fighter(this, def, name, spawn, alt);
+  spawnFighter(def: CharacterDef, name: string, spawn: THREE.Vector3, alt = false, skin?: SkinId): Fighter {
+    setRigSkin(skin && skin !== 'classic' ? skin : null);
+    let f: Fighter;
+    try {
+      f = new Fighter(this, def, name, spawn, alt || skin === 'rival');
+    } finally {
+      setRigSkin(null);
+    }
     this.fighters.push(f);
     f.markSpawned();
     return f;
@@ -304,7 +328,11 @@ export class Match {
     victim.respawnTimer = 3;
     if (this.mode.countsKO?.() === false) return;
     victim.stats.deaths++;
-    if (killer && killer !== victim) killer.stats.kos++;
+    if (killer && killer !== victim) {
+      killer.stats.kos++;
+      if (ringOut) killer.stats.ringOuts++;
+      if (HAZARD_CAUSES.has(cause)) killer.stats.hazardKOs++;
+    }
     this.hud.killFeed(killer, victim, cause);
     this.audio.play(ringOut ? 'ringout' : 'ko', { pos: victim.pos });
     if (ringOut) this.hud.popup('RING OUT!', victim.pos.clone().setY(Math.max(-2, victim.pos.y)), 0xffffff, 'big');
@@ -349,6 +377,7 @@ export class Match {
 
   /** Kicked off the dome wall: ripple where the feet met it. */
   onWallKick(f: Fighter, n: THREE.Vector3): void {
+    f.stats.wallKicks++;
     const at = f.pos.clone().addScaledVector(n, GLOBAL.dome.pad);
     this.dome.ripple(at, ELEMENT_COLORS[f.def.element].light, 0.7);
     this.vfx.burst(at, { count: 10, color: 0xffffff, color2: ELEMENT_COLORS[f.def.element].light, speed: [2, 6], dir: n.clone().negate(), spread: 0.6, life: [0.15, 0.3], size: [0.06, 0.1], shape: 'spark' });
@@ -359,6 +388,7 @@ export class Match {
 
   /** Pursuit dash toward a launched enemy. */
   onPursuit(f: Fighter, _t: Fighter): void {
+    f.stats.pursuits++;
     const ec = ELEMENT_COLORS[f.def.element];
     this.vfx.shockwave(f.chest(), ec.light, 2, 0.2, { normal: f.forward(new THREE.Vector3()) });
     if (f.isPlayer) this.camRig.kickFov(6);
@@ -434,6 +464,7 @@ export class Match {
    */
   onUltimate(f: Fighter, kind: 'awaken' | 'ultimate'): void {
     const big = kind === 'ultimate';
+    if (big) f.stats.ultimates++;
     const near = f.isPlayer || this.locals.some((L) => L.fighter === f) || f.pos.distanceTo(this.cameraFocus()) < 22;
     if (near) this.slowmo(big ? 0.22 : 0.45, big ? 0.65 : 0.35);
     if (near) {
@@ -658,6 +689,13 @@ export class Match {
         counters: f.stats.counters,
         maxCombo: f.stats.maxCombo,
         winner: false,
+        taken: Math.round(f.stats.taken),
+        skillCombos: f.stats.skillCombos,
+        ringOuts: f.stats.ringOuts,
+        ultimates: f.stats.ultimates,
+        wallKicks: f.stats.wallKicks,
+        pursuits: f.stats.pursuits,
+        hazardKOs: f.stats.hazardKOs,
       }));
   }
 

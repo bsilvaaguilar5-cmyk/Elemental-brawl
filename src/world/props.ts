@@ -75,6 +75,13 @@ const THEMES: Record<StageId, PropTheme> = {
     dust: [0xb8c8a0, 0x7a8a62],
     broken: [0, 2, 5, 7],
   },
+  throne: {
+    wood: 0x5a4a6a, woodD: 0x2a2236, stone: 0x6a5e7a, stoneD: 0x463e54, cap: 0x2a2236, metal: 0x2a2236, metalD: 0x140e1e, glow: 0xd8a8ff,
+    leaves: [[0x8a4ac8, 0x5a2a8a], [0xb06aff, 0x6a3aa8]],
+    banners: [0xb06aff, 0x2a1450, 0xffd8ff, 0x6a3aff],
+    dust: [0x8a7a9a, 0x463e54],
+    broken: [1, 3, 4, 6],
+  },
 };
 
 let T: PropTheme = THEMES.plaza;

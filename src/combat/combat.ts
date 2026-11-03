@@ -205,6 +205,7 @@ export class CombatSystem {
           tgt.stun('block', G.block.blockstun);
           tgt.setVel(_v.copy(dir).multiplyScalar(3.5 + (spec.knockback ?? 0) * 0.15));
         }
+        tgt.stats.blocks++;
         return 'blocked';
       }
     }

@@ -41,7 +41,7 @@ export class Weather {
     density: number,
   ) {
     if (kind === 'none') return;
-    const base = kind === 'rain' ? 700 : kind === 'snow' ? 650 : kind === 'embers' ? 420 : 160;
+    const base = kind === 'rain' ? 700 : kind === 'snow' ? 650 : kind === 'embers' ? 420 : kind === 'motes' ? 260 : 160;
     this.n = Math.max(40, Math.round(base * density));
     const n = this.n;
     const verts = kind === 'rain' ? n * 2 : n;
@@ -55,7 +55,7 @@ export class Weather {
       const mat = new THREE.LineBasicMaterial({ color: 0xa8c0e0, transparent: true, opacity: 0.55, depthWrite: false });
       this.obj = new THREE.LineSegments(geo, mat);
     } else {
-      const colors: Record<Exclude<WeatherKind, 'none' | 'rain'>, number> = { embers: 0xff8a3a, snow: 0xffffff, fireflies: 0xd8ff6a };
+      const colors: Record<Exclude<WeatherKind, 'none' | 'rain'>, number> = { embers: 0xff8a3a, snow: 0xffffff, fireflies: 0xd8ff6a, motes: 0xc88aff };
       const mat = new THREE.PointsMaterial({
         color: new THREE.Color(colors[kind]).multiplyScalar(kind === 'snow' ? 1 : 2.2),
         size: kind === 'snow' ? 0.22 : kind === 'embers' ? 0.16 : 0.32,
@@ -81,6 +81,7 @@ export class Weather {
     let y: number;
     switch (this.kind) {
       case 'embers':
+      case 'motes':
         y = anywhere ? rand(-2, HEIGHT) : rand(-3, 0);
         v[i * 3] = rand(-0.4, 0.4);
         v[i * 3 + 1] = rand(1.2, 3.2);
@@ -128,7 +129,7 @@ export class Weather {
       const ph = this.phase[i];
       let vx = v[i * 3];
       let vz = v[i * 3 + 2];
-      if (this.kind === 'snow' || this.kind === 'embers') {
+      if (this.kind === 'snow' || this.kind === 'embers' || this.kind === 'motes') {
         vx += Math.sin(this.time * 1.3 + ph) * 0.5;
         vz += Math.cos(this.time * 1.1 + ph) * 0.5;
       } else if (this.kind === 'fireflies') {
@@ -146,7 +147,7 @@ export class Weather {
       }
       const y = p[k + 1];
       const out = Math.abs(p[k] - c.x) > HALF + 2 || Math.abs(p[k + 2] - c.z) > HALF + 2;
-      if (out || y < -2 || y > HEIGHT + 2 || (this.kind === 'embers' && y > HEIGHT * 0.8 && Math.random() < dt)) this.respawn(i, out);
+      if (out || y < -2 || y > HEIGHT + 2 || (this.kind !== 'snow' && this.kind !== 'rain' && this.kind !== 'fireflies' && y > HEIGHT * 0.8 && Math.random() < dt)) this.respawn(i, out);
     }
     (this.obj.geometry.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true;
     if (this.kind === 'fireflies') {
