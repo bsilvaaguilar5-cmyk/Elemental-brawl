@@ -25,6 +25,8 @@ export interface Settings {
   padDeadzone: number;
   /** Fighter Creator save slots (null = empty). */
   customFighters: (CustomFighterData | null)[];
+  /** Spoken announcer callouts (system speech voice). */
+  announcer: boolean;
   /** Progression: stats, XP, unlocks, equipped cosmetics. */
   profile: PlayerProfile;
 }
@@ -45,6 +47,7 @@ export const DEFAULT_SETTINGS: Settings = {
   padSensitivity: 1,
   padDeadzone: 0.18,
   customFighters: Array.from({ length: SLOT_COUNT }, () => null),
+  announcer: true,
   profile: DEFAULT_PROFILE,
 };
 
@@ -92,6 +95,7 @@ class SettingsStore {
     merged.showFps = !!merged.showFps;
     merged.bloom = merged.bloom !== false;
     merged.vibration = merged.vibration !== false;
+    merged.announcer = merged.announcer !== false;
     merged.padSensitivity = num(merged.padSensitivity, 1, 0.3, 3);
     merged.padDeadzone = num(merged.padDeadzone, 0.18, 0.05, 0.4);
     const cf = Array.isArray(merged.customFighters) ? merged.customFighters : [];

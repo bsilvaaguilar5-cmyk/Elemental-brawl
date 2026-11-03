@@ -134,8 +134,8 @@ class FFAMode implements ModeRules {
     this.ending = true;
     const m = this.m;
     killer.victory = true;
-    m.after(0.6, () => (m.frozen = true));
-    m.slowmo(0.2, 1.2);
+    m.finisher(_victim, killer);
+    m.after(1.4, () => (m.frozen = true));
     m.hud.banner(killer.isPlayer ? 'VICTORY!' : `${killer.name.toUpperCase()} WINS`, killer.isPlayer ? 0xffd04a : 0xffffff, 3);
     m.audio.play(killer.isPlayer ? 'victory' : 'defeat');
     m.after(3.2, () => {
@@ -222,12 +222,14 @@ class DuelMode implements ModeRules {
     const winner = victim === this.player ? this.bot : this.player;
     void killer;
     this.wins.set(winner, (this.wins.get(winner) || 0) + 1);
-    m.hud.banner('K.O.!', 0xff5a3a, 1.8);
-    m.slowmo(0.2, 1.0);
     const w = this.wins.get(winner)!;
+    if (w >= 2) m.finisher(victim, winner);
+    else m.slowmo(0.2, 1.0);
+    m.hud.banner('K.O.!', 0xff5a3a, 1.8);
     m.after(2.6, () => {
       if (w >= 2) {
         winner.victory = true;
+        m.camRig.snapBehind(winner.facing);
         m.frozen = true;
         m.hud.banner(winner.isPlayer ? 'VICTORY!' : 'DEFEAT', winner.isPlayer ? 0xffd04a : 0xff5a3a, 2.5);
         m.audio.play(winner.isPlayer ? 'victory' : 'defeat');
@@ -543,20 +545,20 @@ class ArcadeMode implements ModeRules {
 
   onKO(victim: Fighter): void {
     if (this.over) return;
-    if (victim === this.player) this.end(false);
-    else if (this.foes.every((f) => !f.alive)) this.end(true);
+    if (victim === this.player) this.end(false, victim);
+    else if (this.foes.every((f) => !f.alive)) this.end(true, victim);
   }
 
-  private end(won: boolean): void {
+  private end(won: boolean, victim?: Fighter): void {
     this.over = true;
     const m = this.m;
     const p = this.player;
     const F = this.fight;
     if (won) p.victory = true;
-    m.slowmo(0.2, 1.2);
+    if (victim) m.finisher(victim, won ? p : null);
     m.hud.banner(won ? (F.kind === 'boss' ? 'ECLIPSE BROKEN!' : 'STAGE CLEAR!') : 'DEFEAT', won ? 0xffd04a : 0xff5a3a, 2.8);
     m.audio.play(won ? 'victory' : 'defeat');
-    m.after(0.6, () => (m.frozen = true));
+    m.after(1.4, () => (m.frozen = true));
     const time = m.time - this.startT;
     m.after(3.2, () => {
       const sc = scoreFight(F, { won, time, hp01: Math.max(0, p.health) / p.maxHealth, maxCombo: p.stats.maxCombo, perfect: p.stats.taken <= 0 });
@@ -705,7 +707,7 @@ class SurvivalMode implements ModeRules {
     this.over = true;
     const m = this.m;
     const cleared = this.wave - 1;
-    m.slowmo(0.2, 1.2);
+    m.finisher(victim, killer);
     m.hud.banner(`WAVE ${this.wave}`, 0xff5a3a, 2.6);
     m.audio.play('defeat');
     m.after(0.6, () => (m.frozen = true));

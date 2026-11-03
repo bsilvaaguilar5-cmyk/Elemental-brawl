@@ -47,6 +47,17 @@ export class CameraRig {
     this.camera.position.set(0, 12, 30);
   }
 
+  /** Finishing-KO shot: a slow orbit around a (moving) target that overrides the follow camera. */
+  private cine: { target: THREE.Vector3; t: number; dur: number; angle: number } | null = null;
+
+  cinematic(target: THREE.Vector3, dur: number, fromYaw = this.yaw): void {
+    this.cine = { target, t: 0, dur, angle: -fromYaw + Math.PI / 2 + 0.9 };
+  }
+
+  get inCinematic(): boolean {
+    return this.cine !== null;
+  }
+
   addTrauma(amount: number): void {
     this.trauma = clamp(this.trauma + amount, 0, 1);
     for (const r of this.linked) r.addTrauma(amount);
@@ -89,7 +100,18 @@ export class CameraRig {
   update(dt: number, focus: THREE.Vector3 | null, lockPos: THREE.Vector3 | null, raycast: RaycastFn | null): void {
     this.time += dt;
     const cam = this.camera;
-    if (this.mode === 'orbit' || !focus) {
+    const C = this.cine;
+    if (C) {
+      C.t += dt;
+      const k = Math.min(1, C.t / C.dur);
+      const e = 1 - Math.pow(1 - k, 3);
+      const a = C.angle + e * 0.9;
+      const r = 6.2 - e * 1.8;
+      const ty = Math.max(C.target.y, -2);
+      cam.position.set(C.target.x + Math.cos(a) * r, ty + 1.4 + (1 - e) * 1.4, C.target.z + Math.sin(a) * r);
+      cam.lookAt(C.target.x, ty + 0.6, C.target.z);
+      if (C.t >= C.dur) this.cine = null;
+    } else if (this.mode === 'orbit' || !focus) {
       this.orbitAngle += dt * this.orbitSpeed;
       cam.position.set(
         this.orbitCenter.x + Math.cos(this.orbitAngle) * this.orbitRadius,

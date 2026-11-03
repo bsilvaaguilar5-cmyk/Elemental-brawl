@@ -7,6 +7,7 @@ import { buildSky, type SkyHandle } from '../render/sky';
 import { getStage, randomStage, type StageDef, type StageId } from '../world/stages';
 import { Weather } from '../world/weather';
 import { StageHazards } from '../world/hazards';
+import { Announcer } from './announcer';
 import { VFX, ELEMENT_COLORS } from '../render/vfx';
 import { CameraRig } from '../render/cameraRig';
 import { CombatSystem } from '../combat/combat';
@@ -134,6 +135,7 @@ export class Match {
   readonly stage: StageDef;
   readonly weather: Weather;
   readonly hazards: StageHazards;
+  readonly announcer: Announcer;
   private lastFocus = new THREE.Vector3();
   readonly playerController: PlayerController | null = null;
   /** Humans on this machine (two in couch mode, each with a camera and a screen half). */
@@ -179,6 +181,7 @@ export class Match {
     this.vfx.camera = this.camRig.camera;
     this.combat = new CombatSystem(this);
     this.projectiles = new ProjectileSystem(this);
+    this.announcer = new Announcer(this);
     this.hazards = new StageHazards(this, stage, cfg.hazards !== false && cfg.mode !== 'training' && cfg.mode !== 'tutorial');
 
     if (cfg.mode !== 'attract' && cfg.mode !== 'couch' && cfg.playerChar && !app.autotest) {
@@ -344,7 +347,31 @@ export class Match {
       if (victim.isPlayer) this.hud.flash(0xff2020, 0.35);
     }
     if (this.lockTarget === victim) this.lockTarget = null;
+    this.announcer.onKO(victim, killer);
     this.mode.onKO(victim, killer);
+  }
+
+  /**
+   * The KO that decides the match: an impact flash, a long slow-motion beat
+   * and a cinematic orbit around the falling fighter.
+   */
+  finisher(victim: Fighter, killer: Fighter | null): void {
+    const at = victim.chest();
+    const ec = killer ? ELEMENT_COLORS[killer.def.element] : ELEMENT_COLORS[victim.def.element];
+    this.hud.flash(0xffffff, 0.75);
+    this.vfx.flash(at, 0xffffff, 7, 0.22);
+    this.vfx.shockwave(at, ec.light, 9, 0.55);
+    this.vfx.shockwave(victim.pos.clone().setY(Math.max(0, victim.groundY) + 0.08), ec.main, 12, 0.7);
+    this.vfx.ripple(at, 1);
+    this.vfx.light(at, ec.light, 220, 0.5);
+    this.audio.play('bigExplosion', { pos: victim.pos, vol: 0.8 });
+    this.audio.play('ultimate', { vol: 0.6, pitch: 0.7 });
+    this.slowmo(0.15, 1.5);
+    if (this.locals.length < 2) {
+      this.camRig.cinematic(victim.pos, 2.4, this.camRig.yaw);
+      this.camRig.addTrauma(0.5);
+    }
+    this.announcer.priority('FINISH!', 0xffffff);
   }
 
   onAwaken(f: Fighter): void {
@@ -568,6 +595,7 @@ export class Match {
     for (const f of this.fighters) f.postStep(dt);
     this.props.update(dt, (p, r) => this.fighters.some((f) => f.alive && f.pos.distanceTo(p) < r));
     this.mode.update(dt);
+    this.announcer.update(rawDt);
   }
 
   toggleLock(): void {
