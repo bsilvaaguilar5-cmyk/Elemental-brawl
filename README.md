@@ -2,7 +2,7 @@
 
 A fast, close-range 3D battlegrounds brawler with elemental powers. Fights are built on acrobatic combo
 strings, flips, dive kicks, wall kicks and pursuit dashes, blocking, grabs, air juggles, skill combinations that
-unleash special variants, and big knockback finishers that slam rivals into the floor and the arena dome. Fourteen original fighters battle on a floating stone plaza above the clouds at sunset.
+unleash special variants, and big knockback finishers that slam rivals into the floor and the arena dome. Fourteen original fighters battle across six arenas, from a sunset sky plaza to a lava caldera and a storm-wracked tower, with stage hazards, an Arcade ladder with a final boss, endless Survival, a guided tutorial and a progression system with levels, achievements, titles and unlockable skins.
 Every model, texture, icon and sound is generated in code; the project needs zero asset downloads.
 
 Built with **Vite + TypeScript + Three.js + Rapier**, wrapped as a native macOS app with **Electron**.
@@ -264,10 +264,48 @@ settings.
 
 ## Modes
 
+- **Arcade**: a six-fight ladder across the stages (duels, a two-on-one, a fight against your own shadow)
+  that ends with a giant three-phase **Eclipse** boss on the Eclipse Throne. Each fight opens on a VS card
+  and is scored on health left, speed, combos and perfects; a lost fight can be continued, at the cost of
+  final rank (S to D). The ladder ramps up from the difficulty you pick.
+- **Survival**: endless waves with one life. A breather and some health between waves, an Elite boss every
+  fifth wave, and foes that hit harder the longer you last. Your best wave is saved.
 - **Free-for-All**: you vs up to 7 bots, first to 10 KOs.
 - **1v1 Duel**: best of 3 rounds.
 - **Training Room**: infinite-health dummy (idle / block / attack), combo damage and frame data.
 - **Local 1v1**: two players on one screen, split down the middle, best of 3 rounds.
+- **Tutorial**: twelve guided steps on a practice dummy (movement, attacks, heavy and grab, abilities, a
+  skill combination, blocking, Awakening and the Ultimate), with the real key or button names.
+
+The KO that decides a match plays out in slow motion with an orbiting camera shot, and an announcer calls
+out first blood, multi-KOs, KO streaks, revenge, shutdowns and long combos (on screen, and spoken with the
+system voice unless you switch it off in Settings).
+
+## Stages
+
+Every arena is the same 28 m disc under the dome, each with its own sky, light, floor, props, weather and
+hazards. Pick one (or Random) in the fighter-select footer, and switch hazards off there if you prefer.
+
+| Stage | Weather | Hazards |
+| --- | --- | --- |
+| **Sky Plaza** | Sunset clouds | None |
+| **Ember Caldera** | Rising embers | Lava vents mark the floor, then erupt: launch and Burn |
+| **Frostfall Lake** | Snow, aurora | Falling icicles (Frostbite); the outer ring is slick ice |
+| **Storm Spire** | Rain, lightning | Lightning strikes marked spots (Shocked); wind gusts push everyone |
+| **Verdant Ruins** | Fireflies | Bounce mushrooms fling you skyward; healing blossoms bloom |
+| **Eclipse Throne** | Violet motes | None (unlocks when you clear Arcade) |
+
+Every hazard is telegraphed before it hits, hits everyone (bots on higher difficulties step out of the
+way), and a KO it causes counts for whoever hit the victim last.
+
+## Progression
+
+Your profile (Customise → Profile) keeps lifetime stats, XP and level, 33 achievements, titles and skins.
+Every match pays XP for playing, winning, KOs, damage, reactions, skill combinations and long combos, plus
+Arcade score and Survival waves; the results screen shows each line, the level bar filling and anything
+new you unlocked. Achievements award titles (shown on results) and skins: nine colour schemes (Classic,
+Rival, Champion Gold, Eclipse, Glacier, Magma, Wildgrowth, Stormcaller, Prism) that any fighter can wear,
+picked under the preview in fighter select.
 
 The main menu is a tabbed hub (Home, Play, Fighters, Customise) over a live, blurred arena brawl. It works
 with the mouse, the keyboard (arrows / Enter / Esc, Q and E for tabs) or a controller (D-pad / ✕ / ○, L1 and
@@ -303,8 +341,8 @@ src/
   characters/registry.ts   roster list (add new fighters here)
   combat/                  shared combat system: fighter, hits, ability builders, projectiles, statuses
   render/                  toon shading, rig/animation, VFX, camera, sky
-  world/                   physics, arena, destructible props
-  ai/  game/  ui/  core/   bots, modes/match, menus/HUD, app/input/audio/settings
+  world/                   physics, stages, arena, props, hazards, weather
+  ai/  game/  ui/  core/   bots, modes/match/arcade/tutorial/progress, menus/HUD, app/input/audio/settings
 electron/                  main process + preload (settings persistence, fullscreen, quit)
 scripts/                   icon generator and DMG build pipeline
 ```

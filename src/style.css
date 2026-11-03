@@ -4473,3 +4473,7 @@ input[type='range'].nav-focus {
 .hud-tut {
   top: 20%;
 }
+.pf-xp .xp-bar {
+  flex: 0 0 auto;
+  height: 16px;
+}
