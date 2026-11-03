@@ -114,7 +114,7 @@ export class Dome {
   private time = 0;
   private next = 0;
 
-  constructor(scene: THREE.Scene, physics: Physics) {
+  constructor(scene: THREE.Scene, physics: Physics, tint: { color: number; line: number } = { color: 0x6fd8ff, line: 0xb4f2ff }) {
     const geo = new THREE.SphereGeometry(D.radius, 96, 40, 0, Math.PI * 2, 0, THETA_MAX);
     this.mat = new THREE.ShaderMaterial({
       vertexShader: VERT,
@@ -123,8 +123,8 @@ export class Dome {
         uTime: { value: 0 },
         uRadius: { value: D.radius },
         uIntensity: { value: 1 },
-        uColor: { value: new THREE.Color(0x6fd8ff) },
-        uLine: { value: new THREE.Color(0xb4f2ff) },
+        uColor: { value: new THREE.Color(tint.color) },
+        uLine: { value: new THREE.Color(tint.line) },
         uRipples: { value: Array.from({ length: MAX_RIPPLES }, () => new THREE.Vector4(0, 0, 0, -1)) },
         uRippleColors: { value: Array.from({ length: MAX_RIPPLES }, () => new THREE.Vector4(1, 1, 1, 0)) },
         uNear: { value: Array.from({ length: MAX_NEAR }, () => new THREE.Vector4(0, 0, 0, 0)) },

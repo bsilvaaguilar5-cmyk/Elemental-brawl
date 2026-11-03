@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import { toonMaterial, merge, cone, ico, cyl, dodeca, SHARED } from './toon';
+import { toonMaterial, merge, cone, ico, cyl, dodeca, box, SHARED, glowMaterial } from './toon';
+import type { StageDef } from '../world/stages';
 import { rand, TAU } from '../core/math';
 
-export const SUN_DIR = new THREE.Vector3(-0.62, 0.22, -0.75).normalize();
 
 const SKY_VERT = /* glsl */ `
   varying vec3 vDir;
@@ -41,32 +41,66 @@ const SKY_FRAG = /* glsl */ `
   }
 `;
 
-export function buildSky(scene: THREE.Scene, cloudCount: number): { update: (dt: number) => void } {
+export interface SkyHandle {
+  update(dt: number): void;
+  /** Storm Spire: brightness of the current lightning flash (0..1). */
+  flash: number;
+}
+
+/** Sky dome, the sea below the arena and distant scenery for a stage. */
+export function buildSky(scene: THREE.Scene, cloudCount: number, stage: StageDef): SkyHandle {
+  const S = stage.sky;
+  const uniforms = {
+    sunDir: { value: S.sunDir.clone() },
+    top: { value: new THREE.Color(S.top) },
+    mid: { value: new THREE.Color(S.mid) },
+    horizon: { value: new THREE.Color(S.horizon) },
+    below: { value: new THREE.Color(S.below) },
+    sunColor: { value: new THREE.Color(S.sun) },
+  };
   const sky = new THREE.Mesh(
     new THREE.SphereGeometry(500, 32, 20),
-    new THREE.ShaderMaterial({
-      vertexShader: SKY_VERT,
-      fragmentShader: SKY_FRAG,
-      side: THREE.BackSide,
-      depthWrite: false,
-      uniforms: {
-        sunDir: { value: SUN_DIR },
-        top: { value: new THREE.Color(0x2b2766) },
-        mid: { value: new THREE.Color(0xc4567e) },
-        horizon: { value: new THREE.Color(0xffa860) },
-        below: { value: new THREE.Color(0xe98d73) },
-        sunColor: { value: new THREE.Color(0xfff0b0) },
-      },
-    }),
+    new THREE.ShaderMaterial({ vertexShader: SKY_VERT, fragmentShader: SKY_FRAG, side: THREE.BackSide, depthWrite: false, uniforms }),
   );
   sky.renderOrder = -10;
   sky.frustumCulled = false;
   scene.add(sky);
 
-  // Cloud sea: instanced low-poly puffs.
-  const cloudGeo = new THREE.IcosahedronGeometry(1, 0);
-  const cloudMat = toonMaterial(0xffffff);
-  const clouds = new THREE.InstancedMesh(cloudGeo, cloudMat, cloudCount);
+  const updaters: ((dt: number, t: number) => void)[] = [];
+  const handle: SkyHandle = { flash: 0, update: () => undefined };
+  if (stage.sea === 'lava') updaters.push(lavaSea(scene));
+  else updaters.push(puffSea(scene, cloudCount, stage));
+  switch (stage.id) {
+    case 'plaza':
+      updaters.push(floatingIslands(scene));
+      break;
+    case 'caldera':
+      updaters.push(volcanoes(scene));
+      break;
+    case 'frostfall':
+      updaters.push(icePeaks(scene), aurora(scene));
+      break;
+    case 'stormspire':
+      updaters.push(stormSpires(scene, handle, uniforms));
+      break;
+    case 'verdant':
+      updaters.push(jungle(scene));
+      break;
+  }
+  let t = 0;
+  handle.update = (dt: number) => {
+    t += dt;
+    for (const u of updaters) u(dt, t);
+  };
+  return handle;
+}
+
+/** Instanced low-poly puffs: the cloud sea (or ice field, storm clouds, canopy). */
+function puffSea(scene: THREE.Scene, cloudCount: number, stage: StageDef): (dt: number) => void {
+  const canopy = stage.sea === 'canopy';
+  const ice = stage.sea === 'icefield';
+  const geo = canopy ? new THREE.IcosahedronGeometry(1, 1) : new THREE.IcosahedronGeometry(1, 0);
+  const clouds = new THREE.InstancedMesh(geo, toonMaterial(0xffffff), cloudCount);
   clouds.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cloudCount * 3), 3);
   const m = new THREE.Matrix4();
   const q = new THREE.Quaternion();
@@ -74,13 +108,13 @@ export function buildSky(scene: THREE.Scene, cloudCount: number): { update: (dt:
   const p = new THREE.Vector3();
   const s = new THREE.Vector3();
   const c = new THREE.Color();
-  const tints = [0xfff1e6, 0xffd7c2, 0xffc1b0, 0xf6b0b8, 0xffe3c8];
+  const tints = stage.cloudTints;
   let i = 0;
   while (i < cloudCount) {
     const a = Math.random() * TAU;
     const far = Math.random() < 0.35;
     const r = far ? rand(160, 300) : rand(26, 150);
-    const cy = far ? rand(-30, 0) : rand(-34, -16);
+    const cy = (far ? rand(-30, 0) : rand(-34, -16)) - (canopy ? 8 : 0) - (ice ? 10 : 0);
     const cx = Math.cos(a) * r;
     const cz = Math.sin(a) * r;
     const puffs = 4 + Math.floor(Math.random() * 6);
@@ -88,8 +122,11 @@ export function buildSky(scene: THREE.Scene, cloudCount: number): { update: (dt:
     for (let k = 0; k < puffs && i < cloudCount; k++, i++) {
       p.set(cx + rand(-1.6, 1.6) * big, cy + rand(-0.3, 0.6) * big * 0.5, cz + rand(-1.6, 1.6) * big);
       const sc = big * rand(0.6, 1.2);
-      s.set(sc * rand(1.1, 1.6), sc * rand(0.55, 0.8), sc * rand(1.1, 1.5));
-      e.set(rand(0, 0.3), rand(0, TAU), rand(0, 0.3));
+      // Ice floes are flat slabs; the canopy is round; clouds are squashed puffs.
+      if (ice) s.set(sc * rand(1.4, 2), sc * rand(0.12, 0.2), sc * rand(1.4, 2));
+      else if (canopy) s.set(sc * rand(0.9, 1.2), sc * rand(0.7, 0.95), sc * rand(0.9, 1.2));
+      else s.set(sc * rand(1.1, 1.6), sc * rand(0.55, 0.8), sc * rand(1.1, 1.5));
+      e.set(ice ? 0 : rand(0, 0.3), rand(0, TAU), ice ? 0 : rand(0, 0.3));
       q.setFromEuler(e);
       m.compose(p, q, s);
       clouds.setMatrixAt(i, m);
@@ -98,13 +135,57 @@ export function buildSky(scene: THREE.Scene, cloudCount: number): { update: (dt:
     }
   }
   clouds.frustumCulled = false;
-  const cloudGroup = new THREE.Group();
-  cloudGroup.add(clouds);
-  scene.add(cloudGroup);
+  const group = new THREE.Group();
+  group.add(clouds);
+  scene.add(group);
+  const spin = ice || canopy ? 0 : stage.sea === 'storm' ? 0.012 : 0.004;
+  return (dt) => {
+    group.rotation.y += dt * spin;
+  };
+}
 
-  // Distant floating islands
+const LAVA_FRAG = /* glsl */ `
+  varying vec2 vUv;
+  uniform float uTime;
+  float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+  float noise(vec2 p) {
+    vec2 i = floor(p); vec2 f = fract(p);
+    vec2 u = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
+  }
+  void main() {
+    vec2 p = vUv * 60.0;
+    float n = noise(p + vec2(uTime * 0.15, uTime * 0.08)) * 0.6 + noise(p * 2.3 - uTime * 0.2) * 0.4;
+    float crust = smoothstep(0.42, 0.62, n);
+    vec3 hot = vec3(2.2, 0.75, 0.12);
+    vec3 cool = vec3(0.18, 0.05, 0.04);
+    vec3 col = mix(hot, cool, crust);
+    col = floor(col * 10.0) / 10.0;
+    gl_FragColor = vec4(col, 1.0);
+  }
+`;
+
+/** Ember Caldera: a flowing lava sea far below. */
+function lavaSea(scene: THREE.Scene): (dt: number) => void {
+  const mat = new THREE.ShaderMaterial({
+    vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: LAVA_FRAG,
+    uniforms: { uTime: { value: 0 } },
+    toneMapped: false,
+  });
+  const sea = new THREE.Mesh(new THREE.CircleGeometry(420, 48), mat);
+  sea.rotation.x = -Math.PI / 2;
+  sea.position.y = -34;
+  scene.add(sea);
+  return (dt) => {
+    mat.uniforms.uTime.value += dt;
+  };
+}
+
+/** Sky Plaza: distant floating islands that bob gently. */
+function floatingIslands(scene: THREE.Scene): (dt: number, t: number) => void {
   const islands = new THREE.Group();
-  const islandMeshes: { mesh: THREE.Object3D; base: number; phase: number }[] = [];
+  const meshes: { mesh: THREE.Object3D; base: number; phase: number }[] = [];
   for (let k = 0; k < 7; k++) {
     const parts: THREE.BufferGeometry[] = [];
     const R = rand(3, 7);
@@ -118,25 +199,264 @@ export function buildSky(scene: THREE.Scene, cloudCount: number): { update: (dt:
       parts.push(cyl(0.18, 0.25, 1.6, 5, 0x6b4a30, { x: tx, y: 1.2, z: tz }));
       parts.push(ico(rand(0.9, 1.4), j % 2 ? 0xe0883a : 0x8cc04a, { x: tx, y: 2.6, z: tz }));
     }
-    const mesh = new THREE.Mesh(merge(parts, true), SHARED.toonVC);
-    const outline = new THREE.Mesh(mesh.geometry, SHARED.outline);
-    mesh.add(outline);
+    const mesh = outlined(merge(parts, true));
     const a = rand(0, TAU);
     const r = rand(70, 140);
     const base = rand(-8, 14);
     mesh.position.set(Math.cos(a) * r, base, Math.sin(a) * r);
     mesh.rotation.y = rand(0, TAU);
     islands.add(mesh);
-    islandMeshes.push({ mesh, base, phase: rand(0, TAU) });
+    meshes.push({ mesh, base, phase: rand(0, TAU) });
   }
   scene.add(islands);
+  return (_dt, t) => {
+    for (const im of meshes) im.mesh.position.y = im.base + Math.sin(t * 0.4 + im.phase) * 0.8;
+  };
+}
 
+function outlined(geo: THREE.BufferGeometry): THREE.Mesh {
+  const mesh = new THREE.Mesh(geo, SHARED.toonVC);
+  mesh.add(new THREE.Mesh(geo, SHARED.outline));
+  return mesh;
+}
+
+/** Ember Caldera: smoking volcano cones with glowing craters ring the horizon. */
+function volcanoes(scene: THREE.Scene): (dt: number) => void {
+  const rock: THREE.BufferGeometry[] = [];
+  const hot: THREE.BufferGeometry[] = [];
+  const smoke: { mesh: THREE.Mesh; base: THREE.Vector3; phase: number }[] = [];
+  const smokeMat = toonMaterial(0x2a2024);
+  for (let k = 0; k < 9; k++) {
+    const a = (k / 9) * TAU + rand(-0.2, 0.2);
+    const r = rand(130, 240);
+    const h = rand(40, 90);
+    const R = h * rand(0.7, 1.0);
+    const x = Math.cos(a) * r;
+    const z = Math.sin(a) * r;
+    rock.push(cone(R, h, 9, k % 2 ? 0x2a2026 : 0x3a2a2e, { x, y: -30 + h / 2, z }));
+    rock.push(cone(R * 0.6, h * 0.5, 7, 0x1e161a, { x: x + rand(-8, 8), y: -30 + h * 0.25, z: z + rand(-8, 8) }));
+    hot.push(cyl(R * 0.16, R * 0.2, 1.5, 9, 0xff7a2a, { x, y: -30 + h - 1.5, z }));
+    // Lava rivulets down the side.
+    for (let j = 0; j < 3; j++) {
+      const b = rand(0, TAU);
+      hot.push(box(0.9, h * 0.5, 0.6, 0xff5a1c, { x: x + Math.cos(b) * R * 0.3, y: -30 + h * 0.7, z: z + Math.sin(b) * R * 0.3, ry: -b, rz: Math.cos(b) * 0.5, rx: Math.sin(b) * 0.5 }));
+    }
+    for (let j = 0; j < 4; j++) {
+      const m = new THREE.Mesh(new THREE.IcosahedronGeometry(rand(4, 8), 0), smokeMat);
+      const base = new THREE.Vector3(x, -30 + h + 4 + j * 9, z);
+      m.position.copy(base);
+      scene.add(m);
+      smoke.push({ mesh: m, base, phase: rand(0, TAU) });
+    }
+  }
+  scene.add(outlined(merge(rock, true)));
+  const glow = glowMaterial(true);
+  glow.color.setScalar(1.8);
+  scene.add(new THREE.Mesh(merge(hot, true), glow));
+  // Basalt shards floating near the arena.
+  const shards: THREE.BufferGeometry[] = [];
+  for (let k = 0; k < 14; k++) {
+    const a = rand(0, TAU);
+    const r = rand(40, 90);
+    shards.push(dodeca(rand(1.5, 4), 0x2e2428, { x: Math.cos(a) * r, y: rand(-20, 6), z: Math.sin(a) * r }));
+  }
+  scene.add(outlined(merge(shards, true)));
   let t = 0;
-  return {
-    update(dt: number) {
-      t += dt;
-      cloudGroup.rotation.y += dt * 0.004;
-      for (const im of islandMeshes) im.mesh.position.y = im.base + Math.sin(t * 0.4 + im.phase) * 0.8;
-    },
+  return (dt) => {
+    t += dt;
+    for (const s of smoke) {
+      s.mesh.position.set(s.base.x + Math.sin(t * 0.2 + s.phase) * 3, s.base.y + Math.sin(t * 0.3 + s.phase) * 1.5, s.base.z);
+      s.mesh.rotation.y += dt * 0.1;
+    }
+  };
+}
+
+/** Frostfall Lake: jagged ice peaks around the lake. */
+function icePeaks(scene: THREE.Scene): (dt: number) => void {
+  const parts: THREE.BufferGeometry[] = [];
+  for (let k = 0; k < 16; k++) {
+    const a = (k / 16) * TAU + rand(-0.15, 0.15);
+    const r = rand(120, 230);
+    const h = rand(30, 80);
+    const x = Math.cos(a) * r;
+    const z = Math.sin(a) * r;
+    parts.push(cone(h * 0.5, h, 6, k % 2 ? 0x8ab0d8 : 0x6a90c0, { x, y: -40 + h / 2, z, ry: rand(0, 3) }));
+    parts.push(cone(h * 0.22, h * 0.36, 6, 0xf4fbff, { x, y: -40 + h - h * 0.17, z, ry: rand(0, 3) }));
+    parts.push(cone(h * 0.3, h * 0.6, 5, 0x9ac0e4, { x: x + rand(-14, 14), y: -40 + h * 0.3, z: z + rand(-14, 14) }));
+  }
+  // Floating icebergs closer in.
+  for (let k = 0; k < 12; k++) {
+    const a = rand(0, TAU);
+    const r = rand(45, 100);
+    const s = rand(2, 5);
+    const x = Math.cos(a) * r;
+    const z = Math.sin(a) * r;
+    const y = rand(-30, -18);
+    parts.push(cyl(s * 1.6, s * 1.2, s * 0.8, 6, 0xe8f6ff, { x, y, z }));
+    parts.push(cone(s * 1.2, s * 3, 6, 0xbfe0f8, { x, y: y - s * 1.8, z, rx: Math.PI }));
+  }
+  scene.add(outlined(merge(parts, true)));
+  return () => undefined;
+}
+
+const AURORA_FRAG = /* glsl */ `
+  varying vec2 vUv;
+  uniform float uTime;
+  uniform vec3 uA;
+  uniform vec3 uB;
+  void main() {
+    float wave = sin(vUv.x * 9.0 + uTime * 0.6) * 0.5 + 0.5;
+    float band = smoothstep(0.0, 0.35, vUv.y) * (1.0 - smoothstep(0.45, 1.0, vUv.y));
+    float stripes = 0.6 + 0.4 * sin(vUv.x * 60.0 + uTime * 1.3 + wave * 3.0);
+    vec3 col = mix(uA, uB, vUv.y + wave * 0.2);
+    gl_FragColor = vec4(col * band * stripes * 0.9, 1.0);
+  }
+`;
+
+/** Frostfall Lake: slow aurora curtains across the night sky. */
+function aurora(scene: THREE.Scene): (dt: number) => void {
+  const mats: THREE.ShaderMaterial[] = [];
+  const colors: [number, number][] = [
+    [0x3aff9a, 0x6a7aff],
+    [0x5affd0, 0xb06aff],
+    [0x8aff6a, 0x3ab8ff],
+  ];
+  colors.forEach(([a, b], k) => {
+    const mat = new THREE.ShaderMaterial({
+      vertexShader: 'varying vec2 vUv; uniform float uTime; void main(){ vUv = uv; vec3 p = position; p.z += sin(uv.x * 6.0 + uTime * 0.4) * 18.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0); }',
+      fragmentShader: AURORA_FRAG,
+      uniforms: { uTime: { value: k * 3 }, uA: { value: new THREE.Color(a) }, uB: { value: new THREE.Color(b) } },
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+      toneMapped: false,
+    });
+    mats.push(mat);
+    const ribbon = new THREE.Mesh(new THREE.PlaneGeometry(420, 70, 64, 1), mat);
+    ribbon.position.set(rand(-60, 60), 110 + k * 22, -160 + k * 70);
+    ribbon.rotation.set(-0.35, rand(-0.5, 0.5), 0);
+    ribbon.renderOrder = -5;
+    scene.add(ribbon);
+  });
+  return (dt) => {
+    for (const m of mats) m.uniforms.uTime.value += dt;
+  };
+}
+
+/** Storm Spire: neighbouring spires in the clouds and distant lightning. */
+function stormSpires(scene: THREE.Scene, handle: SkyHandle, sky: { top: { value: THREE.Color }; mid: { value: THREE.Color } }): (dt: number) => void {
+  const parts: THREE.BufferGeometry[] = [];
+  const lights: THREE.BufferGeometry[] = [];
+  for (let k = 0; k < 10; k++) {
+    const a = (k / 10) * TAU + rand(-0.2, 0.2);
+    const r = rand(90, 200);
+    const h = rand(60, 140);
+    const w = rand(6, 14);
+    const x = Math.cos(a) * r;
+    const z = Math.sin(a) * r;
+    parts.push(cyl(w * 0.7, w, h, 8, k % 2 ? 0x3a4252 : 0x2e3644, { x, y: -60 + h / 2, z }));
+    parts.push(cone(w * 0.8, w * 2.2, 8, 0x2a303c, { x, y: -60 + h + w * 1.1, z }));
+    for (let j = 0; j < 8; j++) lights.push(box(0.8, 1.2, 0.3, j % 3 ? 0xffe8a0 : 0x9ad8ff, { x: x + Math.cos(j) * w * 0.72, y: -60 + rand(0.3, 0.95) * h, z: z + Math.sin(j) * w * 0.72, ry: -j }));
+    lights.push(box(0.5, 0.5, 0.5, 0xff4a4a, { x, y: -60 + h + w * 2.2, z }));
+  }
+  scene.add(outlined(merge(parts, true)));
+  const glow = glowMaterial(true);
+  glow.color.setScalar(1.5);
+  scene.add(new THREE.Mesh(merge(lights, true), glow));
+  // Distant bolts: a few jagged lines that flash on and off.
+  const boltMat = new THREE.LineBasicMaterial({ color: 0xe8f0ff, transparent: true, opacity: 0, toneMapped: false });
+  const bolts: THREE.Line[] = [];
+  for (let k = 0; k < 4; k++) {
+    const pts: THREE.Vector3[] = [];
+    const a = rand(0, TAU);
+    const r = rand(120, 220);
+    let x = Math.cos(a) * r;
+    let z = Math.sin(a) * r;
+    for (let y = 120; y > -40; y -= 14) {
+      pts.push(new THREE.Vector3(x, y, z));
+      x += rand(-8, 8);
+      z += rand(-8, 8);
+    }
+    const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), boltMat);
+    line.visible = false;
+    scene.add(line);
+    bolts.push(line);
+  }
+  const top0 = sky.top.value.clone();
+  const mid0 = sky.mid.value.clone();
+  let next = rand(2, 5);
+  let flashT = 0;
+  return (dt) => {
+    next -= dt;
+    if (next <= 0) {
+      next = rand(3, 8);
+      flashT = 0.35;
+      bolts.forEach((b) => (b.visible = false));
+      bolts[Math.floor(Math.random() * bolts.length)].visible = true;
+    }
+    if (flashT > 0) {
+      flashT -= dt;
+      const k = Math.max(0, flashT / 0.35) * (Math.random() < 0.7 ? 1 : 0.3);
+      handle.flash = k;
+      boltMat.opacity = k;
+      sky.top.value.copy(top0).lerp(new THREE.Color(0x8a9ab8), k * 0.6);
+      sky.mid.value.copy(mid0).lerp(new THREE.Color(0xb8c8e8), k * 0.6);
+      if (flashT <= 0) bolts.forEach((b) => (b.visible = false));
+    } else handle.flash = 0;
+  };
+}
+
+/** Verdant Ruins: giant trees, waterfalls and floating ruins around the temple. */
+function jungle(scene: THREE.Scene): (dt: number, t: number) => void {
+  const parts: THREE.BufferGeometry[] = [];
+  for (let k = 0; k < 12; k++) {
+    const a = (k / 12) * TAU + rand(-0.2, 0.2);
+    const r = rand(90, 180);
+    const h = rand(50, 100);
+    const x = Math.cos(a) * r;
+    const z = Math.sin(a) * r;
+    parts.push(cyl(h * 0.05, h * 0.09, h, 7, 0x6a4a2e, { x, y: -40 + h / 2, z }));
+    for (let j = 0; j < 4; j++) parts.push(ico(h * rand(0.16, 0.26), j % 2 ? 0x4a9a3a : 0x3a8a3a, { x: x + rand(-h, h) * 0.12, y: -40 + h + rand(-h, h) * 0.08, z: z + rand(-h, h) * 0.12 }));
+  }
+  // Floating ruin islands with broken columns.
+  const isles: { mesh: THREE.Mesh; base: number; phase: number }[] = [];
+  for (let k = 0; k < 6; k++) {
+    const g: THREE.BufferGeometry[] = [];
+    const R = rand(3, 6);
+    g.push(cyl(R, R * 0.9, 0.9, 8, 0x8a9a7a, { y: 0 }));
+    g.push(cone(R, R * 2, 8, 0x6a5a48, { y: -R - 0.4, rx: Math.PI }));
+    for (let j = 0; j < 3; j++) g.push(cyl(0.35, 0.4, rand(1.5, 4), 8, 0xc8c0a8, { x: rand(-R, R) * 0.5, y: 1.5, z: rand(-R, R) * 0.5 }));
+    g.push(ico(R * 0.4, 0x5a9a3a, { x: R * 0.3, y: 0.9, z: -R * 0.2 }));
+    const mesh = outlined(merge(g, true));
+    const a = rand(0, TAU);
+    const r = rand(55, 110);
+    const base = rand(-6, 12);
+    mesh.position.set(Math.cos(a) * r, base, Math.sin(a) * r);
+    scene.add(mesh);
+    isles.push({ mesh, base, phase: rand(0, TAU) });
+  }
+  scene.add(outlined(merge(parts, true)));
+  // Waterfalls pouring off two cliffs.
+  const fallMat = new THREE.ShaderMaterial({
+    vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: 'varying vec2 vUv; uniform float uTime; void main(){ float s = fract(vUv.y * 8.0 + uTime * 1.6 + sin(vUv.x * 20.0) * 0.1); vec3 c = mix(vec3(0.55, 0.8, 1.0), vec3(1.0), step(0.7, s)); gl_FragColor = vec4(c, 0.85); }',
+    uniforms: { uTime: { value: 0 } },
+    transparent: true,
+  });
+  for (const a of [0.6, 3.6]) {
+    const r = 120;
+    const cliff = outlined(merge([box(30, 50, 20, 0x7a6a52, { y: 0 }), box(32, 4, 22, 0x5a9a3a, { y: 26 })], true));
+    cliff.position.set(Math.cos(a) * r, -5, Math.sin(a) * r);
+    cliff.rotation.y = -a + Math.PI / 2;
+    scene.add(cliff);
+    const fall = new THREE.Mesh(new THREE.PlaneGeometry(10, 70), fallMat);
+    fall.position.set(Math.cos(a) * (r - 11), -15, Math.sin(a) * (r - 11));
+    fall.rotation.y = -a - Math.PI / 2;
+    scene.add(fall);
+  }
+  return (dt, t) => {
+    fallMat.uniforms.uTime.value += dt;
+    for (const im of isles) im.mesh.position.y = im.base + Math.sin(t * 0.35 + im.phase) * 0.9;
   };
 }

@@ -3,7 +3,10 @@ import { Physics, SOLID_QUERY } from '../world/physics';
 import { buildArena, spawnPoints } from '../world/arena';
 import { PropManager } from '../world/props';
 import { Dome, domeNormal } from '../world/dome';
-import { buildSky, SUN_DIR } from '../render/sky';
+import { buildSky, type SkyHandle } from '../render/sky';
+import { getStage, randomStage, type StageDef, type StageId } from '../world/stages';
+import { Weather } from '../world/weather';
+import { StageHazards } from '../world/hazards';
 import { VFX, ELEMENT_COLORS } from '../render/vfx';
 import { CameraRig } from '../render/cameraRig';
 import { CombatSystem } from '../combat/combat';
@@ -43,6 +46,10 @@ export interface MatchConfig {
   opponentChar?: CharId;
   /** Couch: input device for each player. */
   inputs?: [InputKind, InputKind];
+  /** Arena (Sky Plaza if omitted; attract mode picks one at random). */
+  stage?: StageId;
+  /** Stage hazards on (default) or off. */
+  hazards?: boolean;
 }
 
 /** What the HUD needs to draw one player's slice of the screen. */
@@ -104,7 +111,11 @@ export class Match {
   /** Fighters cannot act (countdowns, round transitions). */
   frozen = false;
   private sun: THREE.DirectionalLight;
-  private skyUpdate: (dt: number) => void;
+  private hemi: THREE.HemisphereLight;
+  private sky: SkyHandle;
+  readonly stage: StageDef;
+  readonly weather: Weather;
+  readonly hazards: StageHazards;
   private lastFocus = new THREE.Vector3();
   readonly playerController: PlayerController | null = null;
   /** Humans on this machine (two in couch mode, each with a camera and a screen half). */
@@ -119,24 +130,26 @@ export class Match {
     this.hud = app.hud;
     this.audio = app.audio;
     this.physics = new Physics();
-    this.scene.background = new THREE.Color(0xf0a070);
-    this.scene.fog = new THREE.Fog(0xf2a77a, 70, 260);
+    const stage = (this.stage = cfg.mode === 'attract' && !cfg.stage ? randomStage() : getStage(cfg.stage));
+    this.scene.background = new THREE.Color(stage.fog.color);
+    this.scene.fog = new THREE.Fog(stage.fog.color, stage.fog.near, stage.fog.far);
 
-    // Lighting: warm low sun, purple-ish sky fill.
-    const hemi = new THREE.HemisphereLight(0xffd6b0, 0x6a4a7a, 1.15);
-    this.scene.add(hemi);
-    this.scene.add(new THREE.AmbientLight(0xffffff, 0.35));
-    this.sun = new THREE.DirectionalLight(0xffe0b8, 2.4);
-    this.sun.position.set(SUN_DIR.x * 50, 40, SUN_DIR.z * 50);
-    this.sun.target.position.set(0, 0, 0);
+    // Lighting from the stage: sky/ground fill plus one shadow-casting sun.
+    const L = stage.light;
+    this.hemi = new THREE.HemisphereLight(L.sky, L.ground, L.hemi);
+    this.scene.add(this.hemi);
+    this.scene.add(new THREE.AmbientLight(0xffffff, L.ambient));
+    this.sun = new THREE.DirectionalLight(L.sun, L.sunI);
+    this.placeSun(0, 0);
     this.scene.add(this.sun, this.sun.target);
     this.applyQuality();
 
-    this.skyUpdate = buildSky(this.scene, q.clouds).update;
-    buildArena(this.scene, this.physics);
-    this.dome = new Dome(this.scene, this.physics);
+    this.sky = buildSky(this.scene, q.clouds, stage);
+    buildArena(this.scene, this.physics, stage);
+    this.dome = new Dome(this.scene, this.physics, stage.dome);
     this.vfx = new VFX(this.scene, q);
-    this.props = new PropManager(this.scene, this.physics, this.vfx, q.chunksPerProp);
+    this.props = new PropManager(this.scene, this.physics, this.vfx, q.chunksPerProp, stage.id);
+    this.weather = new Weather(this.scene, stage.weather, q.particleScale);
     this.props.onBreak = (_p, at) => {
       this.audio.play('crash', { pos: at });
       const focus = this.cameraFocus();
@@ -148,6 +161,7 @@ export class Match {
     this.vfx.camera = this.camRig.camera;
     this.combat = new CombatSystem(this);
     this.projectiles = new ProjectileSystem(this);
+    this.hazards = new StageHazards(this, stage, cfg.hazards !== false && cfg.mode !== 'training');
 
     if (cfg.mode !== 'attract' && cfg.mode !== 'couch' && cfg.playerChar && !app.autotest) {
       this.playerController = new PlayerController(this);
@@ -163,6 +177,14 @@ export class Match {
       this.camRig.snapBehind(this.player.facing);
       if (settings.get('cameraMode') === 'lockon') this.lockTarget = this.combat.nearestEnemy(this.player, 60);
     }
+  }
+
+  /** Sun above the stage's sun direction, shadow frustum centred on (x, z). */
+  private placeSun(x: number, z: number): void {
+    const d = this.stage.sky.sunDir;
+    const h = Math.hypot(d.x, d.z) || 1;
+    this.sun.target.position.set(x, 0, z);
+    this.sun.position.set(x + (d.x / h) * 50, 40, z + (d.z / h) * 50);
   }
 
   applyQuality(): void {
@@ -509,6 +531,7 @@ export class Match {
         this.effects.splice(i, 1);
       }
     }
+    this.hazards.update(dt);
     this.physics.step(dt);
     this.physics.drainImpacts((a, b, force) => this.onImpact(a, b, force));
     for (const f of this.fighters) f.postStep(dt);
@@ -539,7 +562,8 @@ export class Match {
     if (!draw) return;
     this.vfx.update(dt);
     this.dome.update(dt, this.fighters);
-    this.skyUpdate(rawDt);
+    this.sky.update(rawDt);
+    this.hemi.intensity = this.stage.light.hemi + this.sky.flash * 1.6;
     if (this.locals.length > 1) {
       this.renderSplit(rawDt);
       return;
@@ -570,8 +594,8 @@ export class Match {
     });
     // Keep the shadow frustum centered on the action.
     const c = focus ?? _v.set(0, 0, 0);
-    this.sun.target.position.set(c.x * 0.5, 0, c.z * 0.5);
-    this.sun.position.set(this.sun.target.position.x + SUN_DIR.x * 50, 40, this.sun.target.position.z + SUN_DIR.z * 50);
+    this.placeSun(c.x * 0.5, c.z * 0.5);
+    this.weather.update(dt, this.camRig.camera.position);
     this.hud.update(rawDt);
     void renderer;
     this.app.setRipples(this.vfx.ripples, this.camRig.camera, this.camRig.camera.aspect);
@@ -600,8 +624,8 @@ export class Match {
       L.rig.speedFx = f.flightFx;
       L.rig.update(rawDt, focus, L.lock && f.alive ? L.lock.pos : null, raycast);
     });
-    this.sun.target.position.set(mid.x * 0.5, 0, mid.z * 0.5);
-    this.sun.position.set(this.sun.target.position.x + SUN_DIR.x * 50, 40, this.sun.target.position.z + SUN_DIR.z * 50);
+    this.placeSun(mid.x * 0.5, mid.z * 0.5);
+    this.weather.update(this.paused ? 0 : rawDt, mid);
     this.hud.update(rawDt);
     this.app.renderViews(this.scene, this.locals.map((L) => L.rig.camera), this.vfx.ripples);
   }
@@ -642,6 +666,8 @@ export class Match {
     this.projectiles.clear();
     for (const f of this.fighters) f.dispose();
     this.props.dispose();
+    this.hazards.dispose();
+    this.weather.dispose();
     this.vfx.dispose();
     disposeObject(this.scene);
     this.physics.dispose();

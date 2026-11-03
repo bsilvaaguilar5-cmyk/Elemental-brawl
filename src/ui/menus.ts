@@ -19,6 +19,7 @@ import type { CharId, MoveDef } from '../combat/types';
 import type { MatchConfig, MatchResult, ModeId } from '../game/match';
 import type { CharacterDef, ComboDef } from '../characters/types';
 import { COUCH_INPUTS, connectedPads, kbmSource, type InputKind } from '../core/sources';
+import { STAGES, getStage, randomStage, type StageId } from '../world/stages';
 
 type ScreenId = 'title' | 'chars' | 'settings' | 'controls' | 'pause' | 'results' | 'creator' | 'combos';
 type HubTab = 'home' | 'play' | 'fighters' | 'customise';
@@ -87,6 +88,11 @@ export class Menus {
   mode: ModeId = 'ffa';
   bots = 5;
   difficulty: Difficulty = 'medium';
+  /** Arena for the next match ('random' rolls one at FIGHT!). */
+  stage: StageId | 'random' = 'plaza';
+  hazards = true;
+  private stageEl!: HTMLDivElement;
+  private hazardBtn!: HTMLButtonElement;
   private returnTo: ScreenId = 'title';
   private detailEl!: HTMLDivElement;
   private nameEl!: HTMLDivElement;
@@ -536,6 +542,7 @@ export class Menus {
     this.charTitleEl.classList.toggle('p1', couch && this.couchStep === 0);
     this.charTitleEl.classList.toggle('p2', couch && this.couchStep === 1);
     this.fightBtn.textContent = couch && this.couchStep === 0 ? 'NEXT: P2 ▸' : 'FIGHT!';
+    this.renderStagePicker();
   }
 
   private charGridEl!: HTMLDivElement;
@@ -600,6 +607,7 @@ export class Menus {
         this.show('title');
       }, 'back'),
     );
+    foot.appendChild(this.buildStagePicker());
     this.fightBtn = this.button('FIGHT!', () => {
       if (this.mode === 'couch' && this.couchStep === 0) {
         this.couchChars[0] = this.selectedChar;
@@ -616,10 +624,57 @@ export class Menus {
   }
 
   matchConfig(): MatchConfig {
+    const stage = this.stage === 'random' ? randomStage().id : this.stage;
+    const arena = { stage, hazards: this.hazards };
     if (this.mode === 'couch') {
-      return { mode: 'couch', playerChar: this.couchChars[0], opponentChar: this.couchChars[1], botCount: 0, difficulty: this.difficulty, koTarget: MODES.ffa.koTarget, inputs: [...this.couchInputs] };
+      return { mode: 'couch', playerChar: this.couchChars[0], opponentChar: this.couchChars[1], botCount: 0, difficulty: this.difficulty, koTarget: MODES.ffa.koTarget, inputs: [...this.couchInputs], ...arena };
     }
-    return { mode: this.mode, playerChar: this.selectedChar, botCount: this.mode === 'ffa' ? this.bots : 1, difficulty: this.difficulty, koTarget: MODES.ffa.koTarget };
+    return { mode: this.mode, playerChar: this.selectedChar, botCount: this.mode === 'ffa' ? this.bots : 1, difficulty: this.difficulty, koTarget: MODES.ffa.koTarget, ...arena };
+  }
+
+  /** Stage carousel (◂ thumbnail + name ▸) and the hazards toggle, in the fighter-select footer. */
+  private buildStagePicker(): HTMLDivElement {
+    const wrap = h('div', 'stage-pick');
+    const box = h('div', 'stage-sel');
+    box.dataset.nav = '';
+    box.dataset.adjust = '';
+    this.stageEl = box;
+    const order: (StageId | 'random')[] = [...STAGES.map((st) => st.id), 'random'];
+    const step = (d: number) => {
+      this.stage = order[(order.indexOf(this.stage) + d + order.length) % order.length];
+      this.renderStagePicker();
+      this.sfx('uiClick');
+    };
+    box.addEventListener('nav-adjust', (e) => step((e as CustomEvent<number>).detail));
+    box.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.app.audio.unlock();
+      const r = box.getBoundingClientRect();
+      step((e as MouseEvent).clientX && (e as MouseEvent).clientX < r.left + r.width / 2 ? -1 : 1);
+    });
+    this.hazardBtn = this.button('', () => {
+      this.hazards = !this.hazards;
+      this.renderStagePicker();
+    }, 'hazard-btn');
+    wrap.append(box, this.hazardBtn);
+    this.renderStagePicker();
+    return wrap;
+  }
+
+  private renderStagePicker(): void {
+    if (!this.stageEl) return;
+    const st = this.stage === 'random' ? null : getStage(this.stage);
+    const css = (n: number) => hexToCss(n);
+    const thumb = st
+      ? `background: linear-gradient(180deg, ${css(st.sky.top)} 0%, ${css(st.sky.mid)} 38%, ${css(st.sky.horizon)} 62%, ${css(st.floor.tones[0])} 63%, ${css(st.floor.edge)} 100%)`
+      : 'background: conic-gradient(#ffa860, #ff5a1f, #7cc8ff, #fff27a, #6cc24a, #ffa860)';
+    const name = st ? st.name.toUpperCase() : 'RANDOM STAGE';
+    const sub = st ? (st.hazards && this.hazards && this.mode !== 'training' ? st.hazards : st.tagline) : 'A different arena every match.';
+    this.stageEl.style.setProperty('--sc', st ? css(st.accent) : '#ffd04a');
+    this.stageEl.innerHTML = `<b>◂</b><div class="stage-thumb" style="${thumb}"></div><div class="stage-txt"><span class="stage-name">${name}</span><span class="stage-sub">${sub}</span></div><b>▸</b>`;
+    const noHazards = this.mode === 'training' || (st !== null && !st.hazards);
+    this.hazardBtn.textContent = noHazards ? 'HAZARDS —' : `HAZARDS ${this.hazards ? 'ON' : 'OFF'}`;
+    this.hazardBtn.classList.toggle('off', !this.hazards || noHazards);
   }
 
   private selectChar(id: CharId): void {

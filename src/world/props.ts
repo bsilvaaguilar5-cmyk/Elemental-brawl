@@ -4,6 +4,7 @@ import { box, cyl, ico, cone, merge, SHARED, glowMaterial, toonMaterial } from '
 import { rand, TAU, clamp } from '../core/math';
 import { ARENA_RADIUS } from './arena';
 import type { VFX } from '../render/vfx';
+import type { StageId } from './stages';
 
 export type PropKind = 'crate' | 'barrel' | 'pillar' | 'wall' | 'stall' | 'planter' | 'lantern';
 
@@ -16,10 +17,67 @@ interface PropModel {
   extra?: { half: THREE.Vector3; center: THREE.Vector3 }[];
 }
 
-const WOOD = 0xa8733f;
-const WOOD_D = 0x6b4423;
-const STONE = 0xd9c9b0;
-const STONE_D = 0xa8957e;
+/** Per-stage prop palette and dressing. */
+interface PropTheme {
+  wood: number;
+  woodD: number;
+  stone: number;
+  stoneD: number;
+  cap: number;
+  metal: number;
+  metalD: number;
+  glow: number;
+  /** Planter foliage: two tones, or pines. */
+  leaves: [number, number][];
+  pine?: boolean;
+  flowers?: boolean;
+  banners: number[];
+  dust: [number, number];
+  /** Pillars that stand broken. */
+  broken: number[];
+}
+
+const THEMES: Record<StageId, PropTheme> = {
+  plaza: {
+    wood: 0xa8733f, woodD: 0x6b4423, stone: 0xd9c9b0, stoneD: 0xa8957e, cap: 0x8f7d68, metal: 0x3a3030, metalD: 0x2a2224, glow: 0xffcf6a,
+    leaves: [[0xe8862e, 0xd8582a], [0x8cc04a, 0x5a9a3a]],
+    banners: [0xff5a1f, 0x1fb5c9, 0x8c7a5a, 0xffe02a, 0x8fe8b0, 0x7cc8ff, 0xc04a8a, 0xe0a020],
+    dust: [0xd8c8b0, 0xa89880],
+    broken: [2, 6],
+  },
+  caldera: {
+    wood: 0x6a4630, woodD: 0x2e1c14, stone: 0x5e5458, stoneD: 0x3a3236, cap: 0x2a2226, metal: 0x2a2224, metalD: 0x1a1416, glow: 0xff7a2a,
+    leaves: [[0xff6a1a, 0x9a2a10], [0xffa030, 0xc8401a]],
+    banners: [0xff5a1f, 0x8a1a10, 0xffa030, 0x2a1a14],
+    dust: [0x6a5a5a, 0x3a2e30],
+    broken: [1, 2, 5, 6],
+  },
+  frostfall: {
+    wood: 0x8a6a50, woodD: 0x5a4030, stone: 0xd4e6f2, stoneD: 0x9ab8d4, cap: 0xb8d0e4, metal: 0x3a4458, metalD: 0x262e40, glow: 0x9ad8ff,
+    leaves: [[0x2a6a5a, 0x3a7a6a]],
+    pine: true,
+    banners: [0x7cc8ff, 0xffffff, 0x3a6ab0, 0xbfeaff],
+    dust: [0xeef8ff, 0xb8d8f0],
+    broken: [3, 7],
+  },
+  stormspire: {
+    wood: 0x6a5a4a, woodD: 0x3a3028, stone: 0x8a94a4, stoneD: 0x5a6474, cap: 0x4a5262, metal: 0x2a303a, metalD: 0x1a1e26, glow: 0xd8ecff,
+    leaves: [[0x4a6a5a, 0x3a5a4a]],
+    banners: [0xfff27a, 0x3a4a6a, 0x7cc8ff, 0x2a3040],
+    dust: [0x9aa4b4, 0x5a6474],
+    broken: [2, 5],
+  },
+  verdant: {
+    wood: 0x8a6a40, woodD: 0x5a4024, stone: 0xb0b89e, stoneD: 0x7a866a, cap: 0x5a8a4a, metal: 0x4a4030, metalD: 0x2a2418, glow: 0xd8ff8a,
+    leaves: [[0x6cc24a, 0x3a8a3a], [0x8cd05a, 0x4a9a3a]],
+    flowers: true,
+    banners: [0x6cc24a, 0xffd04a, 0x3a8a3a, 0xff8ac8],
+    dust: [0xb8c8a0, 0x7a8a62],
+    broken: [0, 2, 5, 7],
+  },
+};
+
+let T: PropTheme = THEMES.plaza;
 const CLOTHS = [
   [0xd8402f, 0xf6e8cf],
   [0x2f8fb0, 0xf6e8cf],
@@ -28,19 +86,19 @@ const CLOTHS = [
 ];
 
 function crateModel(s = 1.1): PropModel {
-  const parts = [box(s, s, s, WOOD, { y: s / 2 })];
+  const parts = [box(s, s, s, T.wood, { y: s / 2 })];
   const b = 0.1;
   for (const x of [-1, 1])
-    for (const z of [-1, 1]) parts.push(box(b, s + 0.02, b, WOOD_D, { x: (x * (s - b)) / 2 + x * 0.01, y: s / 2, z: (z * (s - b)) / 2 + z * 0.01 }));
+    for (const z of [-1, 1]) parts.push(box(b, s + 0.02, b, T.woodD, { x: (x * (s - b)) / 2 + x * 0.01, y: s / 2, z: (z * (s - b)) / 2 + z * 0.01 }));
   for (const y of [0.05, s - 0.05]) {
-    parts.push(box(s + 0.03, b, b, WOOD_D, { y, z: s / 2 }));
-    parts.push(box(s + 0.03, b, b, WOOD_D, { y, z: -s / 2 }));
-    parts.push(box(b, b, s + 0.03, WOOD_D, { y, x: s / 2 }));
-    parts.push(box(b, b, s + 0.03, WOOD_D, { y, x: -s / 2 }));
+    parts.push(box(s + 0.03, b, b, T.woodD, { y, z: s / 2 }));
+    parts.push(box(s + 0.03, b, b, T.woodD, { y, z: -s / 2 }));
+    parts.push(box(b, b, s + 0.03, T.woodD, { y, x: s / 2 }));
+    parts.push(box(b, b, s + 0.03, T.woodD, { y, x: -s / 2 }));
   }
-  parts.push(box(s * 1.2, 0.08, 0.04, WOOD_D, { y: s / 2, z: s / 2 + 0.02, rz: 0.78 }));
-  parts.push(box(s * 1.2, 0.08, 0.04, WOOD_D, { y: s / 2, z: -s / 2 - 0.02, rz: -0.78 }));
-  return { parts, half: new THREE.Vector3(s / 2, s / 2, s / 2), center: new THREE.Vector3(0, s / 2, 0), colors: [WOOD, WOOD_D, WOOD] };
+  parts.push(box(s * 1.2, 0.08, 0.04, T.woodD, { y: s / 2, z: s / 2 + 0.02, rz: 0.78 }));
+  parts.push(box(s * 1.2, 0.08, 0.04, T.woodD, { y: s / 2, z: -s / 2 - 0.02, rz: -0.78 }));
+  return { parts, half: new THREE.Vector3(s / 2, s / 2, s / 2), center: new THREE.Vector3(0, s / 2, 0), colors: [T.wood, T.woodD, T.wood] };
 }
 
 function doubleCrate(): PropModel {
@@ -60,39 +118,39 @@ function barrelModel(): PropModel {
 
 function pillarModel(broken: boolean, banner: number): PropModel {
   const h = broken ? 2.3 : 4.4;
-  const parts = [box(1.5, 0.45, 1.5, STONE_D, { y: 0.225 }), box(1.25, 0.2, 1.25, STONE, { y: 0.55 }), cyl(0.56, 0.6, h, 10, STONE, { y: 0.65 + h / 2 })];
+  const parts = [box(1.5, 0.45, 1.5, T.stoneD, { y: 0.225 }), box(1.25, 0.2, 1.25, T.stone, { y: 0.55 }), cyl(0.56, 0.6, h, 10, T.stone, { y: 0.65 + h / 2 })];
   for (let i = 0; i < 10; i++) {
     const a = (i / 10) * TAU;
-    parts.push(box(0.08, h - 0.2, 0.08, STONE_D, { x: Math.cos(a) * 0.56, y: 0.65 + h / 2, z: Math.sin(a) * 0.56, ry: -a }));
+    parts.push(box(0.08, h - 0.2, 0.08, T.stoneD, { x: Math.cos(a) * 0.56, y: 0.65 + h / 2, z: Math.sin(a) * 0.56, ry: -a }));
   }
   if (!broken) {
-    parts.push(box(1.4, 0.35, 1.4, STONE_D, { y: 0.65 + h + 0.17 }));
-    parts.push(box(1.2, 0.15, 1.2, STONE, { y: 0.65 + h + 0.42 }));
+    parts.push(box(1.4, 0.35, 1.4, T.stoneD, { y: 0.65 + h + 0.17 }));
+    parts.push(box(1.2, 0.15, 1.2, T.stone, { y: 0.65 + h + 0.42 }));
     parts.push(box(0.9, 1.6, 0.04, banner, { y: 0.65 + h - 1.1, z: 0.62 }));
     parts.push(cone(0.45, 0.4, 3, banner, { y: 0.65 + h - 2.08, z: 0.62, rx: Math.PI, ry: Math.PI / 6, sz: 0.1 }));
   } else {
-    for (let i = 0; i < 4; i++) parts.push(cone(0.25, rand(0.3, 0.6), 4, STONE, { x: rand(-0.3, 0.3), y: 0.65 + h + 0.15, z: rand(-0.3, 0.3), ry: rand(0, 3) }));
+    for (let i = 0; i < 4; i++) parts.push(cone(0.25, rand(0.3, 0.6), 4, T.stone, { x: rand(-0.3, 0.3), y: 0.65 + h + 0.15, z: rand(-0.3, 0.3), ry: rand(0, 3) }));
   }
   const total = 0.65 + h + (broken ? 0.3 : 0.5);
-  return { parts, half: new THREE.Vector3(0.62, total / 2, 0.62), center: new THREE.Vector3(0, total / 2, 0), colors: [STONE, STONE_D, STONE] };
+  return { parts, half: new THREE.Vector3(0.62, total / 2, 0.62), center: new THREE.Vector3(0, total / 2, 0), colors: [T.stone, T.stoneD, T.stone] };
 }
 
 function wallModel(len = 2.9): PropModel {
-  const parts = [box(len, 0.85, 0.6, STONE_D, { y: 0.425 }), box(len + 0.12, 0.16, 0.74, 0x8f7d68, { y: 0.92 })];
-  for (let i = 0; i < 3; i++) parts.push(box(len / 3 - 0.06, 0.32, 0.64, STONE, { x: -len / 3 + (i * len) / 3, y: 0.55 + (i % 2) * 0.05 }));
-  return { parts, half: new THREE.Vector3(len / 2 + 0.06, 0.5, 0.37), center: new THREE.Vector3(0, 0.5, 0), colors: [STONE, STONE_D, 0x8f7d68] };
+  const parts = [box(len, 0.85, 0.6, T.stoneD, { y: 0.425 }), box(len + 0.12, 0.16, 0.74, T.cap, { y: 0.92 })];
+  for (let i = 0; i < 3; i++) parts.push(box(len / 3 - 0.06, 0.32, 0.64, T.stone, { x: -len / 3 + (i * len) / 3, y: 0.55 + (i % 2) * 0.05 }));
+  return { parts, half: new THREE.Vector3(len / 2 + 0.06, 0.5, 0.37), center: new THREE.Vector3(0, 0.5, 0), colors: [T.stone, T.stoneD, T.cap] };
 }
 
 function stallModel(cloth: number[]): PropModel {
   const parts: THREE.BufferGeometry[] = [];
   const glow: THREE.BufferGeometry[] = [];
   // Counter
-  parts.push(box(3.0, 1.0, 1.1, WOOD, { y: 0.5 }));
-  parts.push(box(3.1, 0.1, 1.2, WOOD_D, { y: 1.02 }));
-  for (let i = 0; i < 4; i++) parts.push(box(0.06, 0.9, 0.04, WOOD_D, { x: -1.2 + i * 0.8, y: 0.5, z: 0.56 }));
+  parts.push(box(3.0, 1.0, 1.1, T.wood, { y: 0.5 }));
+  parts.push(box(3.1, 0.1, 1.2, T.woodD, { y: 1.02 }));
+  for (let i = 0; i < 4; i++) parts.push(box(0.06, 0.9, 0.04, T.woodD, { x: -1.2 + i * 0.8, y: 0.5, z: 0.56 }));
   // Posts (back)
-  for (const x of [-1.45, 1.45]) parts.push(box(0.16, 2.9, 0.16, WOOD_D, { x, y: 1.45, z: -0.5 }));
-  for (const x of [-1.45, 1.45]) parts.push(box(0.14, 2.4, 0.14, WOOD_D, { x, y: 1.2, z: 0.9 }));
+  for (const x of [-1.45, 1.45]) parts.push(box(0.16, 2.9, 0.16, T.woodD, { x, y: 1.45, z: -0.5 }));
+  for (const x of [-1.45, 1.45]) parts.push(box(0.14, 2.4, 0.14, T.woodD, { x, y: 1.2, z: 0.9 }));
   // Striped canopy
   for (let i = 0; i < 6; i++) parts.push(box(0.54, 0.08, 2.1, cloth[i % 2], { x: -1.35 + i * 0.54, y: 2.65, z: 0.25, rx: 0.22 }));
   for (let i = 0; i < 6; i++) parts.push(cone(0.27, 0.3, 3, cloth[i % 2], { x: -1.35 + i * 0.54, y: 2.33, z: 1.32, rx: Math.PI, sz: 0.3 }));
@@ -111,33 +169,43 @@ function stallModel(cloth: number[]): PropModel {
     glow,
     half: new THREE.Vector3(1.55, 0.6, 0.62),
     center: new THREE.Vector3(0, 0.6, 0),
-    colors: [WOOD, WOOD_D, cloth[0], cloth[1]],
+    colors: [T.wood, T.woodD, cloth[0], cloth[1]],
     extra: [{ half: new THREE.Vector3(1.55, 0.2, 1.1), center: new THREE.Vector3(0, 2.6, 0.25) }],
   };
 }
 
 function planterModel(): PropModel {
-  const parts = [box(1.5, 0.65, 1.5, STONE_D, { y: 0.325 }), box(1.62, 0.12, 1.62, STONE, { y: 0.7 }), box(1.3, 0.1, 1.3, 0x5a3a2a, { y: 0.66 })];
+  const parts = [box(1.5, 0.65, 1.5, T.stoneD, { y: 0.325 }), box(1.62, 0.12, 1.62, T.stone, { y: 0.7 }), box(1.3, 0.1, 1.3, 0x5a3a2a, { y: 0.66 })];
   parts.push(cyl(0.16, 0.24, 2.0, 6, 0x6b4a30, { y: 1.6 }));
-  const leaf = Math.random() < 0.5 ? [0xe8862e, 0xd8582a] : [0x8cc04a, 0x5a9a3a];
-  parts.push(ico(1.0, leaf[0], { y: 2.9, sx: 1.1, sz: 1.1 }));
-  parts.push(ico(0.7, leaf[1], { x: 0.5, y: 2.4, z: 0.3 }));
-  parts.push(ico(0.6, leaf[0], { x: -0.5, y: 3.4, z: -0.2 }));
+  const leaf = T.leaves[Math.floor(Math.random() * T.leaves.length)];
+  if (T.pine) {
+    // Snow-dusted pine: stacked cones with white caps.
+    for (let i = 0; i < 3; i++) {
+      const r = 1.15 - i * 0.3;
+      parts.push(cone(r, 1.1, 8, leaf[i % 2], { y: 1.7 + i * 0.75 }));
+      parts.push(cone(r * 0.62, 0.42, 8, 0xf4fbff, { y: 2.05 + i * 0.75 }));
+    }
+  } else {
+    parts.push(ico(1.0, leaf[0], { y: 2.9, sx: 1.1, sz: 1.1 }));
+    parts.push(ico(0.7, leaf[1], { x: 0.5, y: 2.4, z: 0.3 }));
+    parts.push(ico(0.6, leaf[0], { x: -0.5, y: 3.4, z: -0.2 }));
+  }
+  if (T.flowers) for (let i = 0; i < 6; i++) parts.push(ico(0.14, i % 2 ? 0xff8ac8 : 0xffe27a, { x: Math.cos(i * 1.1) * 0.95, y: 2.6 + (i % 3) * 0.35, z: Math.sin(i * 1.1) * 0.95 }));
   return {
     parts,
     half: new THREE.Vector3(0.8, 0.4, 0.8),
     center: new THREE.Vector3(0, 0.4, 0),
-    colors: [STONE, STONE_D, leaf[0], leaf[1]],
+    colors: [T.stone, T.stoneD, leaf[0], leaf[1]],
     extra: [{ half: new THREE.Vector3(0.25, 1.3, 0.25), center: new THREE.Vector3(0, 2.0, 0) }],
   };
 }
 
 function lanternModel(): PropModel {
-  const parts = [box(0.5, 0.25, 0.5, 0x3a3030, { y: 0.12 }), box(0.14, 2.6, 0.14, 0x3a3030, { y: 1.4 }), box(0.5, 0.06, 0.06, 0x3a3030, { y: 2.6, x: 0.2 })];
-  parts.push(box(0.42, 0.5, 0.42, 0x2a2224, { x: 0.42, y: 2.25 }));
-  parts.push(cone(0.36, 0.25, 4, 0x2a2224, { x: 0.42, y: 2.62, ry: Math.PI / 4 }));
-  const glow = [box(0.32, 0.4, 0.44, 0xffcf6a, { x: 0.42, y: 2.25 }), box(0.44, 0.4, 0.32, 0xffcf6a, { x: 0.42, y: 2.25 })];
-  return { parts, glow, half: new THREE.Vector3(0.3, 1.4, 0.3), center: new THREE.Vector3(0, 1.4, 0), colors: [0x3a3030, 0xffcf6a] };
+  const parts = [box(0.5, 0.25, 0.5, T.metal, { y: 0.12 }), box(0.14, 2.6, 0.14, T.metal, { y: 1.4 }), box(0.5, 0.06, 0.06, T.metal, { y: 2.6, x: 0.2 })];
+  parts.push(box(0.42, 0.5, 0.42, T.metalD, { x: 0.42, y: 2.25 }));
+  parts.push(cone(0.36, 0.25, 4, T.metalD, { x: 0.42, y: 2.62, ry: Math.PI / 4 }));
+  const glow = [box(0.32, 0.4, 0.44, T.glow, { x: 0.42, y: 2.25 }), box(0.44, 0.4, 0.32, T.glow, { x: 0.42, y: 2.25 })];
+  return { parts, glow, half: new THREE.Vector3(0.3, 1.4, 0.3), center: new THREE.Vector3(0, 1.4, 0), colors: [T.metal, T.glow] };
 }
 
 export class Prop {
@@ -201,48 +269,60 @@ export class PropManager {
     return m;
   })();
   onBreak: ((p: Prop, at: THREE.Vector3) => void) | null = null;
+  private dust: [number, number];
 
   constructor(
     private scene: THREE.Scene,
     private physics: Physics,
     private vfx: VFX,
     private chunksPerProp: number,
+    stage: StageId = 'plaza',
   ) {
+    T = THEMES[stage];
+    this.dust = T.dust;
     this.chunkMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), toonMaterial(0xffffff), this.maxChunks);
     this.chunkMesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(this.maxChunks * 3), 3);
     this.chunkMesh.count = 0;
     this.chunkMesh.castShadow = true;
     this.chunkMesh.frustumCulled = false;
     scene.add(this.chunkMesh);
-    this.layout();
+    this.layout(stage);
   }
 
-  private layout(): void {
+  private layout(stage: StageId): void {
     const add = (kind: PropKind, model: PropModel, a: number, r: number, face = true, rotOff = 0) => {
       const pos = new THREE.Vector3(Math.cos(a) * r, 0, Math.sin(a) * r);
       const rotY = face ? Math.atan2(-pos.x, -pos.z) + rotOff : rotOff;
       this.spawn(kind, model, pos, rotY);
     };
-    // Market stalls facing the center
     for (let i = 0; i < 4; i++) {
       const a = Math.PI / 4 + (i * Math.PI) / 2;
-      add('stall', stallModel(CLOTHS[i]), a, 14.5);
-      add('crate', crateModel(1.1), a + 0.16, 15.6, false, rand(0, 1));
-      add('crate', doubleCrate(), a - 0.17, 15.2, false, rand(0, 1));
+      if (stage === 'plaza') {
+        // Market stalls facing the center
+        add('stall', stallModel(CLOTHS[i]), a, 14.5);
+        add('crate', crateModel(1.1), a + 0.16, 15.6, false, rand(0, 1));
+        add('crate', doubleCrate(), a - 0.17, 15.2, false, rand(0, 1));
+      } else {
+        // Supply caches; Verdant keeps this ring clear for its mushrooms.
+        const r = stage === 'verdant' ? 17 : 15;
+        add('crate', doubleCrate(), a + 0.1, r, false, rand(0, 1));
+        add('crate', crateModel(1.1), a - 0.06, r + 0.6, false, rand(0, 1));
+        add('barrel', barrelModel(), a + 0.24, r - 0.5, false, rand(0, TAU));
+      }
     }
     // Pillar ring
-    const banners = [0xff5a1f, 0x1fb5c9, 0x8c7a5a, 0xffe02a, 0x8fe8b0, 0x7cc8ff, 0xc04a8a, 0xe0a020];
     for (let i = 0; i < 8; i++) {
       const a = Math.PI / 8 + (i * TAU) / 8;
-      add('pillar', pillarModel(i === 2 || i === 6, banners[i]), a, 21);
+      add('pillar', pillarModel(T.broken.includes(i), T.banners[i % T.banners.length]), a, 21);
     }
     // Barrels near pillars
     for (let i = 0; i < 6; i++) {
       const a = Math.PI / 8 + (i * TAU) / 6 + 0.25;
       add('barrel', barrelModel(), a, 19.4, false, rand(0, TAU));
     }
-    // Inner planters
+    // Inner planters (Verdant grows a second, outer ring)
     for (let i = 0; i < 4; i++) add('planter', planterModel(), (i * Math.PI) / 2, 9);
+    if (stage === 'verdant') for (let i = 0; i < 4; i++) add('planter', planterModel(), (i * Math.PI) / 2 + Math.PI / 4 + 0.42, 16.5);
     // Low walls near the edge, tucked inside the dome
     for (let g = 0; g < 4; g++) {
       const base = (g * Math.PI) / 2;
@@ -341,7 +421,7 @@ export class PropManager {
       this.chunks.push({ body, size: sz, color, life, max: life });
     }
     const c = prop.worldCenter;
-    this.vfx.burst(c, { count: 18, color: 0xd8c8b0, color2: 0xa89880, speed: [2, 7], up: 2, life: [0.5, 1.1], size: [0.35, 0.7], sizeEnd: 0.2, shape: 'puff', additive: false, drag: 2.5, radius: 0.6 });
+    this.vfx.burst(c, { count: 18, color: this.dust[0], color2: this.dust[1], speed: [2, 7], up: 2, life: [0.5, 1.1], size: [0.35, 0.7], sizeEnd: 0.2, shape: 'puff', additive: false, drag: 2.5, radius: 0.6 });
     this.vfx.burst(c, { count: 10, color: prop.model.colors[0], speed: [4, 10], up: 4, gravity: 22, life: [0.6, 1.0], size: [0.1, 0.22], shape: 'tetra', additive: false });
     this.onBreak?.(prop, at);
   }

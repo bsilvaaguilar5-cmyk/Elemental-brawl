@@ -4,6 +4,7 @@ import { settings } from './core/settings';
 import { App, type AutoTest } from './core/app';
 import { syncCustomFighters } from './characters/registry';
 import type { CharId } from './combat/types';
+import type { StageId } from './world/stages';
 import type { Difficulty } from './config/characters';
 
 function parseAutoTest(): AutoTest | null {
@@ -19,6 +20,8 @@ function parseAutoTest(): AutoTest | null {
     speed: Number(q.get('speed') || 1),
     opponent: (q.get('opp') as CharId) || null,
     norender: q.get('norender') === '1',
+    stage: (q.get('stage') as StageId) || undefined,
+    hazards: q.get('hazards') !== '0',
   };
 }
 

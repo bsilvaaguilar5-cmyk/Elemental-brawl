@@ -11,6 +11,7 @@ import { Match, type MatchConfig, type MatchResult } from '../game/match';
 import { PostFX } from '../render/post';
 import type { CharId } from '../combat/types';
 import type { Difficulty } from '../config/characters';
+import type { StageId } from '../world/stages';
 
 export interface AutoTest {
   mode: 'ffa' | 'duel' | 'training' | 'couch';
@@ -21,6 +22,8 @@ export interface AutoTest {
   speed: number;
   opponent: CharId | null;
   norender: boolean;
+  stage?: StageId;
+  hazards: boolean;
 }
 
 type AppState = 'menu' | 'match' | 'paused' | 'results';
@@ -102,7 +105,7 @@ export class App {
   start(): void {
     if (this.autotest) {
       const a = this.autotest;
-      this.startMatch({ mode: a.mode, playerChar: a.char, botCount: a.bots, difficulty: a.difficulty, koTarget: a.ko, opponentChar: a.opponent ?? undefined, inputs: a.mode === 'couch' ? ['kbLeft', 'kbRight'] : undefined });
+      this.startMatch({ mode: a.mode, playerChar: a.char, botCount: a.bots, difficulty: a.difficulty, koTarget: a.ko, opponentChar: a.opponent ?? undefined, inputs: a.mode === 'couch' ? ['kbLeft', 'kbRight'] : undefined, stage: a.stage, hazards: a.hazards });
     } else {
       this.startAttract();
       this.menus.show('title');

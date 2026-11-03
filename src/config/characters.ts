@@ -575,9 +575,9 @@ export const CHARACTERS = {
 
 /** Bot difficulty tuning. Lower difficulties react slower and make more mistakes. */
 export const AI_DIFFICULTY = {
-  easy: { reaction: 0.45, aggression: 0.45, blockChance: 0.15, counterChance: 0.05, recoverChance: 0.2, skillRate: 0.35, comboDrop: 0.35, aimError: 0.35, dodgeChance: 0.1, awakenUse: 0.5, comboRate: 0.25, techRate: 0.2 },
-  medium: { reaction: 0.28, aggression: 0.65, blockChance: 0.35, counterChance: 0.2, recoverChance: 0.55, skillRate: 0.6, comboDrop: 0.15, aimError: 0.18, dodgeChance: 0.25, awakenUse: 0.85, comboRate: 0.6, techRate: 0.5 },
-  hard: { reaction: 0.15, aggression: 0.85, blockChance: 0.55, counterChance: 0.4, recoverChance: 0.9, skillRate: 0.85, comboDrop: 0.03, aimError: 0.06, dodgeChance: 0.4, awakenUse: 1, comboRate: 0.9, techRate: 0.85 },
+  easy: { reaction: 0.45, aggression: 0.45, blockChance: 0.15, counterChance: 0.05, recoverChance: 0.2, skillRate: 0.35, comboDrop: 0.35, aimError: 0.35, dodgeChance: 0.1, awakenUse: 0.5, comboRate: 0.25, techRate: 0.2, hazardSense: 0.35 },
+  medium: { reaction: 0.28, aggression: 0.65, blockChance: 0.35, counterChance: 0.2, recoverChance: 0.55, skillRate: 0.6, comboDrop: 0.15, aimError: 0.18, dodgeChance: 0.25, awakenUse: 0.85, comboRate: 0.6, techRate: 0.5, hazardSense: 0.7 },
+  hard: { reaction: 0.15, aggression: 0.85, blockChance: 0.55, counterChance: 0.4, recoverChance: 0.9, skillRate: 0.85, comboDrop: 0.03, aimError: 0.06, dodgeChance: 0.4, awakenUse: 1, comboRate: 0.9, techRate: 0.85, hazardSense: 0.95 },
 } as const;
 
 export type Difficulty = keyof typeof AI_DIFFICULTY;

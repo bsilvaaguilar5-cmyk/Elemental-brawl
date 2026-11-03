@@ -1002,6 +1002,7 @@ export class Fighter {
     const tz = I.move.y * speed;
     let accel = this.grounded ? G.movement.groundAccel : G.movement.airAccel * this.def.numbers.stats.airControl;
     if (accelOverride !== undefined) accel = accelOverride;
+    if (this.grounded) accel *= this.match.hazards?.accelMult(this) ?? 1;
     const dx = tx - this.vel.x;
     const dz = tz - this.vel.z;
     const len = Math.hypot(dx, dz);
@@ -1016,6 +1017,7 @@ export class Fighter {
   }
 
   private applyFriction(dt: number, decel: number): void {
+    if (this.grounded) decel *= this.match.hazards?.accelMult(this) ?? 1;
     const sp = Math.hypot(this.vel.x, this.vel.z);
     if (sp > 0) {
       const ns = Math.max(0, sp - decel * dt);

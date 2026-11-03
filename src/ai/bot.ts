@@ -23,6 +23,9 @@ export class BotController implements Controller {
   readonly p: Params;
   private target: Fighter | null = null;
   private retargetT = 0;
+  private hazardT = 0;
+  private fleeT = 0;
+  private fleeDir = new THREE.Vector3();
   private decideT = 0;
   private strafe = 1;
   private strafeT = 0;
@@ -222,6 +225,18 @@ export class BotController implements Controller {
     }
     move.normalize();
     I.move.set(move.x, move.z);
+
+    // Step out of telegraphed stage hazards (vents, icicles, lightning).
+    this.hazardT -= dt;
+    if (this.hazardT <= 0) {
+      this.hazardT = this.p.reaction;
+      if (f.match.hazards.danger(f.pos, this.fleeDir) && chance(this.p.hazardSense)) this.fleeT = 0.6;
+    }
+    if (this.fleeT > 0) {
+      this.fleeT -= dt;
+      I.move.set(this.fleeDir.x, this.fleeDir.z);
+      I.sprint = true;
+    }
 
     // Close the gap with a dash sometimes
     if (canAct && dist > 6 && dist < 13 && f.cooldown('dash') <= 0 && chance(dt * this.p.aggression * 0.8) && this.safeDir(f, dirTo, 6)) {

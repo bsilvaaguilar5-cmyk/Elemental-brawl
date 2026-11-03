@@ -3,7 +3,7 @@ import { GLOBAL as G } from '../config/characters';
 import { ELEMENT_COLORS, impactFx } from '../render/vfx';
 import { clamp, forwardFromYaw, rand } from '../core/math';
 import type { Fighter } from './fighter';
-import type { HitResult, HitSpec, ReactionId } from './types';
+import type { HitResult, HitSpec, ReactionId, StatusId } from './types';
 import type { Match } from '../game/match';
 
 const _d = new THREE.Vector3();
@@ -106,6 +106,33 @@ export class CombatSystem {
     if (source && source !== tgt) return source;
     if (tgt.lastAttacker && this.match.time - tgt.lastAttackTime <= G.ko.creditWindow) return tgt.lastAttacker;
     return null;
+  }
+
+  /**
+   * A stage hazard hits a fighter: unblockable, no attacker (a KO is credited
+   * to whoever hit them last). Returns false if they could not be hit.
+   */
+  hazardHit(tgt: Fighter, o: { name: string; damage: number; from: THREE.Vector3; knockback: number; lift: number; color: number; status?: StatusId; statusTime?: number; stacks?: number }): boolean {
+    if (!this.canHit(tgt)) return false;
+    const lethal = this.damage(tgt, o.damage, null, o.color, true);
+    const d = _d.subVectors(tgt.pos, o.from).setY(0);
+    if (d.lengthSq() < 1e-4) d.set(rand(-1, 1), 0, rand(-1, 1));
+    d.normalize();
+    const vel = new THREE.Vector3(d.x * o.knockback, o.lift, d.z * o.knockback);
+    if (lethal) {
+      this.kill(tgt, this.creditFor(tgt, null), o.name, vel.setY(Math.max(vel.y, 9)));
+      return true;
+    }
+    if (o.status) tgt.addStatus(o.status, o.statusTime ?? G.status[o.status].duration, null, o.stacks ?? 1);
+    if (o.lift >= 10 || tgt.state === 'ragdoll') tgt.enterRagdoll(vel, 0.8);
+    else {
+      tgt.stun('hit', 0.45);
+      tgt.setVel(vel);
+    }
+    tgt.rig.flinch(0, 0.4, 0.8);
+    tgt.rig.squash(-1.2);
+    this.match.rumble(tgt, 0.7, 0.8, 200);
+    return true;
   }
 
   ringOut(f: Fighter): void {

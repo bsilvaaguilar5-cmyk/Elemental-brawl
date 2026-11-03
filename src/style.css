@@ -3566,3 +3566,74 @@ input[type='range'].nav-focus {
   font-size: 12px;
   opacity: 0.85;
 }
+
+/* ---- Stage picker (fighter select footer) ---- */
+.stage-pick {
+  display: flex;
+  align-items: stretch;
+  gap: 10px;
+  pointer-events: auto;
+}
+.stage-sel {
+  --sc: #ffa860;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 360px;
+  max-width: 460px;
+  padding: 6px 12px;
+  border: 3px solid var(--ink);
+  border-radius: 10px;
+  background: rgba(27, 28, 37, 0.9);
+  color: #fff;
+  cursor: pointer;
+  box-shadow: 0 5px 0 var(--ink);
+  transform: skewX(-8deg);
+  user-select: none;
+}
+.stage-sel:hover,
+.stage-sel.nav-focus {
+  outline: 3px solid var(--sc);
+  outline-offset: 2px;
+}
+.stage-sel > b {
+  color: var(--sc);
+  font-size: 20px;
+}
+.stage-thumb {
+  flex: 0 0 auto;
+  width: 64px;
+  height: 40px;
+  border-radius: 6px;
+  border: 2px solid var(--sc);
+}
+.stage-txt {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  line-height: 1.15;
+}
+.stage-name {
+  font-family: var(--font-heavy);
+  font-weight: 900;
+  font-style: italic;
+  font-size: 18px;
+  letter-spacing: 0.05em;
+  color: var(--sc);
+}
+.stage-sub {
+  font-size: 12px;
+  opacity: 0.85;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.btn.hazard-btn {
+  font-size: 15px;
+  padding: 6px 14px;
+  background: #ffd04a;
+}
+.btn.hazard-btn.off {
+  background: #b8b4ac;
+}
