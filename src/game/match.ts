@@ -11,6 +11,7 @@ import { Announcer } from './announcer';
 import { MatchMods, type MutatorId } from './mutators';
 import { ItemSystem, type ItemFreq } from './items';
 import { EMOTES, equippedEmote } from './shop';
+import type { PhotoMode } from './photo';
 import { VFX, ELEMENT_COLORS } from '../render/vfx';
 import { CameraRig } from '../render/cameraRig';
 import { CombatSystem } from '../combat/combat';
@@ -140,6 +141,8 @@ export class Match {
   readonly effects: Effect[] = [];
   readonly fighters: Fighter[] = [];
   player: Fighter | null = null;
+  /** Free camera while photo mode is open (the match is paused). */
+  photo: PhotoMode | null = null;
   /** Camera subject once the player is out of a Stock match. */
   spectate: Fighter | null = null;
   lockTarget: Fighter | null = null;
@@ -199,6 +202,7 @@ export class Match {
     this.vfx = new VFX(this.scene, q);
     this.props = new PropManager(this.scene, this.physics, this.vfx, q.chunksPerProp, stage.id);
     this.weather = new Weather(this.scene, stage.weather, q.particleScale);
+    app.audio.setMusicTheme(stage.id);
     this.props.onBreak = (_p, at) => {
       this.audio.play('crash', { pos: at });
       const focus = this.cameraFocus();
@@ -710,10 +714,12 @@ export class Match {
     }
     const lockPos = this.lockTarget && this.player?.alive ? this.lockTarget.pos : null;
     this.camRig.speedFx = this.player ? this.player.flightFx : 0;
-    this.camRig.update(rawDt, focus, lockPos, (o, d, max) => {
-      const h = this.physics.castRay(o, d, max, SOLID_QUERY);
-      return h ? h.dist : null;
-    });
+    if (this.photo) this.photo.update(rawDt);
+    else
+      this.camRig.update(rawDt, focus, lockPos, (o, d, max) => {
+        const h = this.physics.castRay(o, d, max, SOLID_QUERY);
+        return h ? h.dist : null;
+      });
     // Keep the shadow frustum centered on the action.
     const c = focus ?? _v.set(0, 0, 0);
     this.placeSun(c.x * 0.5, c.z * 0.5);
@@ -792,6 +798,8 @@ export class Match {
   }
 
   dispose(): void {
+    this.photo?.dispose();
+    this.photo = null;
     this.mode.dispose?.();
     for (const e of this.effects) e.dispose?.();
     this.projectiles.clear();

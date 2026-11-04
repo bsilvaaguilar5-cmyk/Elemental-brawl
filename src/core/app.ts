@@ -16,6 +16,7 @@ import type { Difficulty } from '../config/characters';
 import type { StageId } from '../world/stages';
 import { newArcadeRun, arcadeRank, type ArcadeRun } from '../game/arcade';
 import { progress, type Reward } from '../game/progress';
+import { PhotoMode } from '../game/photo';
 
 export interface AutoTest {
   mode: 'ffa' | 'duel' | 'training' | 'couch' | 'arcade' | 'survival' | 'versus';
@@ -245,8 +246,27 @@ export class App {
     this.updateOverlay();
   }
 
+  /** Pause-menu photo mode: free camera over the frozen match. */
+  enterPhoto(): void {
+    const m = this.match;
+    if (!m || this.state !== 'paused' || m.photo || m.locals.length > 1) return;
+    this.menus.hideAll();
+    this.hud.show(false);
+    m.photo = new PhotoMode(this, m);
+    m.photo.onExit = () => this.exitPhoto();
+  }
+
+  exitPhoto(): void {
+    const m = this.match;
+    if (!m?.photo) return;
+    m.photo.dispose();
+    m.photo = null;
+    this.menus.show('pause');
+  }
+
   resume(): void {
     if (!this.match) return;
+    if (this.match.photo) this.exitPhoto();
     this.menus.hideAll();
     this.hud.show(true);
     this.state = 'match';
@@ -304,6 +324,10 @@ export class App {
       return;
     }
     if (this.state === 'paused') {
+      if (this.match?.photo) {
+        this.exitPhoto();
+        return;
+      }
       if (this.menus.current === 'pause') this.resume();
       else this.menus.show('pause');
       return;

@@ -54,6 +54,37 @@ export type Sfx =
   | 'thud'
   | 'clack';
 
+/** A stage's battle music: tempo, key, progression and instrument colour. */
+export interface MusicTheme {
+  bpm: number;
+  /** Root note of the progression (Hz). */
+  root: number;
+  /** Per-bar semitone offsets (8 bars). */
+  prog: number[];
+  scale: number[];
+  lead: OscillatorType;
+  leadFilter: number;
+  bass: OscillatorType;
+  bassFilter: number;
+  /** Hi-hat every N steps. */
+  hats: 1 | 2;
+  /** Sustained pad chord at the start of each bar. */
+  pads?: boolean;
+  /** High chime notes on off-beats. */
+  bells?: boolean;
+  /** Low tom fill at the end of each bar. */
+  toms?: boolean;
+}
+
+export const MUSIC_THEMES: Record<string, MusicTheme> = {
+  plaza: { bpm: 132, root: 110, prog: [0, -4, 3, -2, 0, -4, 5, 7], scale: [0, 3, 7, 10, 12, 15, 19], lead: 'square', leadFilter: 2500, bass: 'sawtooth', bassFilter: 700, hats: 2 },
+  caldera: { bpm: 140, root: 73.42, prog: [0, 1, 0, -2, 0, 1, 3, 1], scale: [0, 1, 5, 7, 8, 12, 13], lead: 'sawtooth', leadFilter: 1700, bass: 'square', bassFilter: 480, hats: 2, toms: true },
+  frostfall: { bpm: 118, root: 82.41, prog: [0, -4, -2, -7, 0, -4, -5, -2], scale: [0, 2, 3, 7, 10, 12, 14], lead: 'triangle', leadFilter: 3200, bass: 'triangle', bassFilter: 600, hats: 2, pads: true, bells: true },
+  stormspire: { bpm: 150, root: 69.3, prog: [0, -1, -4, -2, 0, -1, -5, -4], scale: [0, 3, 5, 7, 10, 12, 15], lead: 'square', leadFilter: 3000, bass: 'sawtooth', bassFilter: 900, hats: 1 },
+  verdant: { bpm: 124, root: 98, prog: [0, 5, -3, 2, 0, 5, 7, 2], scale: [0, 2, 4, 7, 9, 12, 14], lead: 'triangle', leadFilter: 2800, bass: 'sine', bassFilter: 500, hats: 2, bells: true },
+  throne: { bpm: 136, root: 61.74, prog: [0, -4, -2, -5, 0, -4, 1, -1], scale: [0, 2, 3, 7, 8, 11, 12], lead: 'sawtooth', leadFilter: 1400, bass: 'square', bassFilter: 420, hats: 2, pads: true, toms: true },
+};
+
 export interface PlayOpts {
   pos?: THREE.Vector3;
   vol?: number;
@@ -465,6 +496,13 @@ export class Audio {
   // ------------------------------------------------------------------------
   // Procedural music
   // ------------------------------------------------------------------------
+  private theme: MusicTheme = MUSIC_THEMES.plaza;
+
+  /** Battle music for a stage (takes effect from the next step). */
+  setMusicTheme(stage: string): void {
+    this.theme = MUSIC_THEMES[stage] ?? MUSIC_THEMES.plaza;
+  }
+
   setMusic(mode: 'none' | 'menu' | 'battle'): void {
     if (this.musicMode === mode) return;
     this.musicMode = mode;
@@ -484,7 +522,7 @@ export class Audio {
     const ctx = this.ctx;
     if (!ctx || this.musicMode === 'none') return;
     const battle = this.musicMode === 'battle';
-    const bpm = battle ? 132 : 92;
+    const bpm = battle ? this.theme.bpm : 92;
     const stepDur = 60 / bpm / 4;
     while (this.nextNoteTime < ctx.currentTime + 0.15) {
       this.musicStep(this.step, this.nextNoteTime, battle);
@@ -534,10 +572,26 @@ export class Audio {
 
   private musicStep(step: number, t: number, battle: boolean): void {
     // A minor progression: Am - F - C - G (as semitone offsets from A2)
-    const prog = [0, -4, 3, -2, 0, -4, 5, 7];
-    const root = 110 * Math.pow(2, prog[this.bar] / 12);
-    const scale = [0, 3, 7, 10, 12, 15, 19];
+    const th = battle ? this.theme : MUSIC_THEMES.plaza;
+    const prog = th.prog;
+    const root = th.root * Math.pow(2, prog[this.bar] / 12);
+    const scale = th.scale;
     if (battle) {
+      if (th.pads && step === 0) for (const n of [0, scale[2], 12]) this.mnote('triangle', root * 2 * Math.pow(2, n / 12), t, 1.6, 0.035, 1400);
+      if (th.bells && step % 4 === 3) this.mnote('sine', root * 8 * Math.pow(2, scale[(step + this.bar) % scale.length] / 12), t, 0.35, 0.03);
+      if (th.toms && step >= 13 && this.bar % 2 === 1) {
+        const ctx = this.ctx!;
+        const o = ctx.createOscillator();
+        const g = ctx.createGain();
+        o.frequency.setValueAtTime(180 - (step - 13) * 30, t);
+        o.frequency.exponentialRampToValueAtTime(60, t + 0.15);
+        g.gain.setValueAtTime(0.45, t);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.18);
+        o.connect(g);
+        g.connect(this.music);
+        o.start(t);
+        o.stop(t + 0.2);
+      }
       if (step % 4 === 0) {
         // kick
         const ctx = this.ctx!;
@@ -553,13 +607,13 @@ export class Audio {
         o.stop(t + 0.2);
       }
       if (step === 4 || step === 12) this.mnoise(t, 0.16, 0.5, 'bandpass', 1800);
-      if (step % 2 === 0) this.mnoise(t, 0.04, 0.18, 'highpass', 7000);
+      if (step % th.hats === 0) this.mnoise(t, 0.04, th.hats === 1 ? 0.12 : 0.18, 'highpass', 7000);
       // Driving bass on eighths
-      if (step % 2 === 0) this.mnote('sawtooth', root * (step % 8 === 6 ? 1.5 : 1), t, 0.16, 0.22, 700);
+      if (step % 2 === 0) this.mnote(th.bass, root * (step % 8 === 6 ? 1.5 : 1), t, 0.16, th.bass === 'sine' || th.bass === 'triangle' ? 0.32 : 0.22, th.bassFilter);
       // Arp lead
       if (this.bar % 2 === 1 || step % 2 === 0) {
         const n = scale[(step * 3 + this.bar) % scale.length];
-        if (step % 3 !== 2) this.mnote('square', root * 4 * Math.pow(2, n / 12), t, 0.1, 0.05, 2500);
+        if (step % 3 !== 2) this.mnote(th.lead, root * 4 * Math.pow(2, n / 12), t, th.lead === 'triangle' ? 0.16 : 0.1, th.lead === 'triangle' ? 0.08 : 0.05, th.leadFilter);
       }
     } else {
       if (step === 0) {

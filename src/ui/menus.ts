@@ -385,7 +385,7 @@ export class Menus {
       case 'home':
         return [
           { title: 'ARCADE', desc: `Six fights, one final boss.${P.arcadeBestRank ? ` Best rank: ${P.arcadeBestRank}.` : ''}`, art: portrait(me), onSelect: () => this.goChars('arcade'), extra: (t) => t.appendChild(h('div', 'tile-chip', diffLabel())) },
-          { title: 'DAILY CHALLENGES', desc: '', art: portrait(ROSTER[(idx + 6) % ROSTER.length]), tall: true, onSelect: () => this.show('shop'), extra: (t) => this.dailyStrip(t) },
+          { title: `DAILY CHALLENGES · ◆ ${P.shards}`, desc: '', art: portrait(ROSTER[(idx + 6) % ROSTER.length]), tall: true, onSelect: () => this.show('shop'), extra: (t) => this.dailyStrip(t) },
           { title: 'QUICK FIGHT', desc: `Free-for-all brawl as ${shortName(me)}.`, art: portrait(a), tint: this.tint(a), onSelect: () => this.goChars('ffa') },
           { title: 'SURVIVAL', desc: P.survivalBest ? `Endless waves, one life. Best: ${P.survivalBest} waves cleared.` : 'Endless waves, one life. How long can you last?', art: portrait(b), tint: this.tint(b), onSelect: () => this.goChars('survival') },
           { title: 'TUTORIAL', desc: P.tutorialDone ? 'Run through the basics again.' : 'Learn to move, fight and combo in a few minutes.', art: portrait(c2), tint: this.tint(c2), onSelect: () => this.app.startTutorial(this.selectedChar) },
@@ -1354,6 +1354,7 @@ export class Menus {
         this.show('controls');
       }),
       this.button('COMBO LIST', () => this.openComboList(this.app.match?.player?.def.id, 'pause')),
+      this.button('PHOTO MODE', () => this.app.enterPhoto()),
       this.button('RESTART MATCH', () => this.app.restart()),
       this.button('QUIT TO MENU', () => this.app.quitToMenu()),
       this.button('QUIT GAME', () => {

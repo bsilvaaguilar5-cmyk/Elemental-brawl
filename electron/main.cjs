@@ -164,6 +164,20 @@ function createWindow() {
     return { action: 'deny' };
   });
   win.webContents.on('will-navigate', (e) => e.preventDefault());
+  // Photo mode saves straight into Pictures/Elemental Brawl, then shows the file.
+  win.webContents.session.on('will-download', (_e, item) => {
+    const dir = path.join(app.getPath('pictures'), 'Elemental Brawl');
+    try {
+      fs.mkdirSync(dir, { recursive: true });
+      const file = path.join(dir, item.getFilename());
+      item.setSavePath(file);
+      item.once('done', (_ev, state) => {
+        if (state === 'completed' && win) win.webContents.send('photo:saved', file);
+      });
+    } catch {
+      /* fall back to the default save dialog */
+    }
+  });
 
   win.on('closed', () => {
     win = null;
