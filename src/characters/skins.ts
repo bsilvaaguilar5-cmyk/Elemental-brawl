@@ -7,7 +7,7 @@ import type { Palette } from '../render/rig';
 // fighter's own. They unlock through play (see progress.ts).
 // ============================================================================
 
-export type SkinId = 'classic' | 'rival' | 'gold' | 'eclipse' | 'glacier' | 'magma' | 'wild' | 'storm' | 'prism';
+export type SkinId = 'classic' | 'rival' | 'gold' | 'eclipse' | 'glacier' | 'magma' | 'wild' | 'storm' | 'prism' | 'obsidian' | 'sakura' | 'neon' | 'abyss' | 'sunset' | 'mono';
 
 export interface SkinDef {
   id: SkinId;
@@ -16,6 +16,8 @@ export interface SkinDef {
   how: string;
   /** Swatch colours for menus. */
   swatch: [number, number, number];
+  /** Shop price in Shards (shop skins unlock by buying them). */
+  price?: number;
   apply?(p: Palette): Palette;
 }
 
@@ -82,6 +84,13 @@ export const SKINS: SkinDef[] = [
     swatch: [0xff6ac8, 0x7cf0ff, 0xfff27a],
     apply: (p) => ({ ...p, primary: tint(p.primary, 0.88, 0.75, 0.08), secondary: 0x7cf0ff, accent: 0xfff27a, dark: 0x2a1a40, glow: 0xff9ae8 }),
   },
+  // ---- Shop skins ----
+  { id: 'obsidian', name: 'Obsidian', how: 'Shop.', price: 400, swatch: [0x1a1a22, 0x5a5a6a, 0xff8a3a], apply: (p) => ({ ...p, primary: 0x1e1e26, secondary: 0x4a4a58, accent: 0xff8a3a, dark: 0x0c0c10, boots: 0x16161c, glow: 0xffa04a }) },
+  { id: 'sakura', name: 'Sakura', how: 'Shop.', price: 400, swatch: [0xffb0cc, 0xfff4f8, 0x8a3a5a], apply: (p) => ({ ...p, primary: 0xf4a0c0, secondary: 0xfff0f6, accent: 0xd8507a, dark: 0x5a2a3e, boots: 0x6a3a4a, glow: 0xffc8de }) },
+  { id: 'neon', name: 'Neon Rush', how: 'Shop.', price: 500, swatch: [0x1a1030, 0x3affd2, 0xff3ad0], apply: (p) => ({ ...p, primary: 0x1c1232, secondary: 0x3affd2, accent: 0xff3ad0, dark: 0x0a0618, boots: 0x140c24, glow: 0x3affd2 }) },
+  { id: 'abyss', name: 'Abyssal', how: 'Shop.', price: 450, swatch: [0x0c3a5a, 0x3ad8c8, 0x061626], apply: (p) => ({ ...p, primary: 0x0e3e5e, secondary: 0x3ad8c8, accent: 0x9affea, dark: 0x061626, boots: 0x0a2236, glow: 0x5affe0 }) },
+  { id: 'sunset', name: 'Sunset Run', how: 'Shop.', price: 350, swatch: [0xff7a3a, 0xffe07a, 0x7a2a5a], apply: (p) => ({ ...p, primary: 0xff7a3a, secondary: 0xffe07a, accent: 0xc8406a, dark: 0x5a1e3e, boots: 0x6a2a3a, glow: 0xffc06a }) },
+  { id: 'mono', name: 'Ink & Paper', how: 'Shop.', price: 300, swatch: [0xf4f0e8, 0x1a1a1a, 0x8a8a8a], apply: (p) => ({ ...p, primary: 0xf0ece4, secondary: 0x1c1c1c, accent: 0x8a8a8a, dark: 0x141414, boots: 0x222222, glow: 0xffffff }) },
 ];
 
 export function getSkin(id: SkinId | undefined): SkinDef {

@@ -419,6 +419,16 @@ export class Audio {
         case 'prism':
           [1046, 1318, 1568, 2093].forEach((f, i) => this.tone(out, 'sine', f, f, t + i * 0.02, 0.002, 0.14, 0.1 * k));
           break;
+        case 'metal':
+          // Anvil clang: inharmonic partials over a short thud.
+          [740, 1180, 1710].forEach((f, i) => this.tone(out, 'triangle', f, f * 0.97, t + i * 0.004, 0.001, 0.22 - i * 0.04, 0.16 * k));
+          this.tone(out, 'sine', 120, 70, t, 0.002, 0.1, 0.3 * k);
+          break;
+        case 'ink':
+          // Wet brush swish.
+          this.noiseBurst(out, t, 0.01, 0.16, 0.3 * k, 'bandpass', 900, 420, 0.9);
+          this.tone(out, 'sine', 300, 140, t, 0.004, 0.12, 0.18 * k);
+          break;
         case 'fire':
           this.noiseBurst(out, t, 0.005, 0.2, 0.35 * k, 'bandpass', 1800, 900, 0.7);
           break;

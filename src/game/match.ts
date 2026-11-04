@@ -10,6 +10,7 @@ import { StageHazards } from '../world/hazards';
 import { Announcer } from './announcer';
 import { MatchMods, type MutatorId } from './mutators';
 import { ItemSystem, type ItemFreq } from './items';
+import { EMOTES, equippedEmote } from './shop';
 import { VFX, ELEMENT_COLORS } from '../render/vfx';
 import { CameraRig } from '../render/cameraRig';
 import { CombatSystem } from '../combat/combat';
@@ -110,6 +111,7 @@ export interface FighterResult {
   wallKicks: number;
   pursuits: number;
   hazardKOs: number;
+  items: number;
 }
 
 export interface MatchResult {
@@ -380,7 +382,21 @@ export class Match {
     }
     if (this.lockTarget === victim) this.lockTarget = null;
     this.announcer.onKO(victim, killer);
+    // Bots sometimes taunt after a KO.
+    if (killer && killer !== victim && !killer.isPlayer && !this.locals.some((L) => L.fighter === killer) && Math.random() < 0.15) this.after(0.8, () => this.emote(killer));
     this.mode.onKO(victim, killer);
+  }
+
+  /** Play an emote (the equipped one for local players, a free one for bots). */
+  emote(f: Fighter, id?: string): void {
+    if (!f.alive || (f.state !== 'free' && !f.victory) || !f.grounded) return;
+    if (((f.kit.emoteAt as number) ?? -9) > this.time - 1.6) return;
+    f.kit.emoteAt = this.time;
+    const local = f.isPlayer || this.locals.some((L) => L.fighter === f);
+    const e = id ? (EMOTES.find((x) => x.id === id) ?? EMOTES[0]) : local ? equippedEmote() : EMOTES[Math.floor(Math.random() * EMOTES.length)];
+    f.playClip(e.clip);
+    this.hud.popup(e.say, f.pos.clone().setY(f.pos.y + 1.3), 0xffffff, 'small');
+    this.audio.play('uiClick', { pos: f.pos, vol: 0.5, pitch: 0.8 });
   }
 
   /**
@@ -404,6 +420,8 @@ export class Match {
       this.camRig.addTrauma(0.5);
     }
     this.announcer.priority('FINISH!', 0xffffff);
+    // The winner celebrates once the slow motion eases off.
+    if (killer && killer !== victim) this.after(0.35, () => this.emote(killer));
   }
 
   onAwaken(f: Fighter): void {
@@ -589,6 +607,17 @@ export class Match {
       const other = this.locals.find((o) => o !== L)?.fighter ?? null;
       L.lock = other && other.alive ? other : null;
     }
+    // Emotes
+    if (this.player && this.locals.length < 2 && kbmSource.buffered('emote')) {
+      kbmSource.consume('emote');
+      this.emote(this.player);
+    }
+    for (const L of this.locals) {
+      if (this.locals.length > 1 && L.source.buffered('emote')) {
+        L.source.consume('emote');
+        this.emote(L.fighter);
+      }
+    }
     // Lock-on toggle
     if (this.player && this.locals.length < 2 && kbmSource.buffered('lock')) {
       kbmSource.consume('lock');
@@ -758,6 +787,7 @@ export class Match {
         wallKicks: f.stats.wallKicks,
         pursuits: f.stats.pursuits,
         hazardKOs: f.stats.hazardKOs,
+        items: f.stats.items,
       }));
   }
 

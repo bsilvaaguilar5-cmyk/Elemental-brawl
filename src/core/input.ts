@@ -11,7 +11,8 @@ export type Action =
   | 'heavy'
   | 'grab'
   | 'awaken'
-  | 'lock';
+  | 'lock'
+  | 'emote';
 
 const KEY_ACTIONS: Record<string, Action> = {
   Space: 'jump',
@@ -24,6 +25,7 @@ const KEY_ACTIONS: Record<string, Action> = {
   KeyT: 'grab',
   KeyG: 'awaken',
   Tab: 'lock',
+  KeyB: 'emote',
   KeyE: 'm1', // trackpad-friendly alternative to left click
 };
 

@@ -163,6 +163,7 @@ const SHOULDER: [number, Action][] = [
   [PAD.r1, 'grab'],
   [PAD.r2, 'awaken'],
   [PAD.r3, 'lock'],
+  [PAD.up, 'emote'],
 ];
 /** L2 counts as held past this trigger depth. */
 const L2_HOLD = 0.35;

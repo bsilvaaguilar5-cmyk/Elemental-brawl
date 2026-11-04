@@ -1,6 +1,7 @@
 import { settings } from '../core/settings';
 import { STAGES, type StageId } from '../world/stages';
-import { SKINS, type SkinId } from '../characters/skins';
+import { SKINS, getSkin, type SkinId } from '../characters/skins';
+import { SHOP_TITLES, countChallenges, owns } from './shop';
 import type { PlayerProfile } from '../core/profileData';
 import { CUSTOM_IDS } from '../characters/custom/data';
 import type { MatchConfig, MatchResult, FighterResult } from './match';
@@ -38,6 +39,8 @@ export interface MatchFacts {
   arcadeRank: string | null;
   arcadeContinues: number;
   survivalCleared: number;
+  teams: number;
+  rule: string;
 }
 
 export interface AchievementDef {
@@ -86,6 +89,12 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   { id: 'tutorial', name: 'Fresh Recruit', desc: 'Finish the tutorial.', xp: 150, check: (p) => p.tutorialDone },
   { id: 'level_10', name: 'Seasoned', desc: 'Reach level 10.', xp: 0, title: 'veteran', check: (p) => levelOf(p.xp).level >= 10 },
   { id: 'level_25', name: 'Grandmaster', desc: 'Reach level 25.', xp: 0, title: 'grandmaster', check: (p) => levelOf(p.xp).level >= 25 },
+  { id: 'daily10', name: 'Daily Grind', desc: 'Complete 10 daily challenges.', xp: 300, title: 'grinder', check: (p) => p.challenges >= 10 },
+  { id: 'collector', name: 'Collector', desc: 'Own 5 shop items.', xp: 200, check: (p) => p.owned.length >= 5 },
+  { id: 'teamwin', name: 'Team Player', desc: 'Win a Team Battle, Team Stock or Team Hill match.', xp: 150, check: (_p, m) => !!m && m.won && m.teams > 0 },
+  { id: 'hill', name: 'King of the Hill', desc: 'Win a King of the Hill match.', xp: 150, check: (_p, m) => !!m && m.won && m.rule === 'koth' },
+  { id: 'items25', name: 'Scavenger', desc: 'Pick up 25 items.', xp: 150, check: (p) => p.items >= 25 },
+  { id: 'newblood', name: 'New Blood', desc: 'Win with Ferra and with Calla.', xp: 200, check: (p) => (p.charWins.ferra ?? 0) > 0 && (p.charWins.calla ?? 0) > 0 },
 ];
 
 export interface TitleDef {
@@ -115,6 +124,7 @@ function titleName(id: string): string {
       jack: 'Jack of All Elements',
       veteran: 'Veteran',
       grandmaster: 'Grandmaster',
+      grinder: 'The Grinder',
     } as Record<string, string>
   )[id] ?? id;
 }
@@ -138,6 +148,8 @@ export interface Reward {
   xpBefore: number;
   achievements: AchievementDef[];
   unlocks: string[];
+  shards: number;
+  challenges: { text: string; shards: number }[];
 }
 
 class Progress {
@@ -150,6 +162,7 @@ class Progress {
   }
 
   skinUnlocked(id: SkinId): boolean {
+    if (getSkin(id).price) return owns(`skin:${id}`);
     const rule = SKIN_RULES[id];
     return !rule || rule(this.p);
   }
@@ -168,12 +181,18 @@ class Progress {
   titleUnlocked(id: string): boolean {
     if (id === 'rookie') return true;
     if (id === 'brawler') return this.level >= 5;
+    if (SHOP_TITLES.some((t) => t.id === id)) return owns(`title:${id}`);
     const a = ACHIEVEMENTS.find((x) => x.title === id);
     return !!a && !!this.p.achievements[a.id];
   }
 
   titleName(id = this.p.title): string {
-    return TITLES.find((t) => t.id === id)?.name ?? 'Rookie';
+    return TITLES.find((t) => t.id === id)?.name ?? SHOP_TITLES.find((t) => t.id === id)?.name ?? 'Rookie';
+  }
+
+  /** Every title (achievement, level and shop ones). */
+  allTitles(): { id: string; name: string; how: string }[] {
+    return [...TITLES, ...SHOP_TITLES.map((t) => ({ id: t.id, name: t.name, how: `Shop: ${t.price} Shards` }))];
   }
 
   setTitle(id: string): void {
@@ -233,6 +252,7 @@ class Progress {
         p.wallKicks += me.wallKicks;
         p.pursuits += me.pursuits;
         p.hazardKOs += me.hazardKOs;
+        p.items += me.items;
       }
       // XP
       if (cfg.mode === 'couch') add('Local match', 60);
@@ -282,15 +302,22 @@ class Progress {
       arcadeRank: r.arcade?.rank ?? null,
       arcadeContinues: r.arcade?.continues ?? 0,
       survivalCleared: r.survival?.cleared ?? 0,
+      teams: cfg.rules?.teams ?? 0,
+      rule: cfg.rules?.rule ?? '',
     };
     const achievements = counted ? this.evaluate(facts) : cfg.mode === 'tutorial' ? this.evaluate(null) : [];
     for (const a of achievements) lines.push([`★ ${a.name}`, a.xp]);
     const after = levelOf(p.xp);
     // Level-ups can themselves unlock titles (level_10/25).
     if (after.level !== before.level) for (const a of this.evaluate(facts)) achievements.push(a);
+    // Shards: a share of the XP plus any daily challenges this match finished.
+    const shardsBefore = p.shards;
+    const challenges = counted ? countChallenges(r, cfg, stage, won) : [];
+    p.shards += Math.round((p.xp - xpBefore) / 6);
+    if (challenges.length) for (const a of this.evaluate(facts)) achievements.push(a);
     const unlocks = this.diffUnlocks(unlockedBefore);
     settings.touch();
-    return { xp: p.xp - xpBefore, lines, before, after: levelOf(p.xp), xpBefore, achievements, unlocks };
+    return { xp: p.xp - xpBefore, lines, before, after: levelOf(p.xp), xpBefore, achievements, unlocks, shards: p.shards - shardsBefore, challenges };
   }
 
   /** Unlock any achievements now met; adds their XP. */

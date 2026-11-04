@@ -4614,3 +4614,218 @@ input[type='range'].nav-focus {
   margin-right: 6px;
   vertical-align: middle;
 }
+
+/* ---- Daily challenges tile ---- */
+.tile-daily {
+  position: absolute;
+  left: 2.2vw;
+  right: 1.4vw;
+  top: 9vh;
+  display: flex;
+  flex-direction: column;
+  gap: 0.9vh;
+  font-family: var(--font);
+  font-style: normal;
+}
+.td-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.3vh 0.8vw;
+  padding: 0.6vh 0.7vw;
+  border-radius: 0.6vh;
+  background: rgba(27, 28, 37, 0.82);
+  color: #fff;
+}
+.td-row span {
+  font-size: 1.6vh;
+  font-weight: 800;
+}
+.td-row em {
+  font-size: 1.3vh;
+  font-style: normal;
+  color: var(--gold);
+  white-space: nowrap;
+}
+.td-row i {
+  grid-column: 1 / -1;
+  height: 0.6vh;
+  border-radius: 0.3vh;
+  background: rgba(255, 255, 255, 0.15);
+  overflow: hidden;
+}
+.td-row i b {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #ffd04a, #8fe870);
+}
+.td-row.done {
+  opacity: 0.75;
+}
+.td-row.done span {
+  color: #8fe870;
+}
+.td-shards {
+  font-size: 1.4vh;
+  font-weight: 800;
+  color: #1b1c25;
+}
+
+/* ---- Shop ---- */
+.shop-bal {
+  font-size: 0.5em;
+  color: var(--gold);
+  vertical-align: middle;
+  margin-left: 12px;
+  -webkit-text-stroke: 0;
+}
+.shop-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: min(1180px, 94vw);
+  flex: 1;
+  min-height: 0;
+  pointer-events: auto;
+  color: #fff;
+}
+.shop-daily {
+  padding: 10px 14px;
+  background: var(--panel);
+  border: 3px solid var(--ink);
+  border-radius: 12px;
+}
+.sd-row {
+  display: grid;
+  grid-template-columns: 1.4fr 1fr 110px 70px;
+  gap: 12px;
+  align-items: center;
+  padding: 4px 0;
+  font-size: 14px;
+}
+.sd-row i {
+  height: 8px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.15);
+  overflow: hidden;
+}
+.sd-row u {
+  display: block;
+  height: 100%;
+  text-decoration: none;
+  background: linear-gradient(90deg, #ffd04a, #8fe870);
+}
+.sd-row em {
+  font-style: normal;
+  font-size: 12px;
+  opacity: 0.85;
+}
+.sd-row span {
+  color: var(--gold);
+  font-weight: 800;
+}
+.sd-row.done b {
+  color: #8fe870;
+}
+.shop-grid {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: 10px;
+  padding: 10px 14px;
+  background: var(--panel);
+  border: 3px solid var(--ink);
+  border-radius: 12px;
+  align-content: start;
+}
+.shop-sec {
+  grid-column: 1 / -1;
+  font-family: var(--font-heavy);
+  font-weight: 900;
+  font-style: italic;
+  font-size: 18px;
+  letter-spacing: 0.06em;
+  margin-top: 4px;
+}
+.shop-sec em {
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 700;
+  opacity: 0.7;
+  margin-left: 8px;
+}
+.shop-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 10px 8px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 2px solid rgba(255, 255, 255, 0.14);
+  text-align: center;
+}
+.shop-card.owned {
+  border-color: rgba(143, 232, 112, 0.6);
+}
+.shop-card.equipped {
+  border-color: var(--gold);
+  background: rgba(255, 208, 74, 0.14);
+}
+.shop-card b {
+  font-size: 14px;
+}
+.shop-card span {
+  font-size: 11px;
+  opacity: 0.8;
+  min-height: 14px;
+}
+.shop-card .btn {
+  font-size: 14px;
+  padding: 4px 14px;
+  margin-top: 4px;
+}
+.shop-card .btn.locked {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.shop-card .btn.on {
+  background: #b8e8a8;
+}
+.sc-art {
+  height: 44px;
+  display: flex;
+  align-items: center;
+}
+.skin-sw.big {
+  display: inline-block;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: 3px solid var(--ink);
+}
+.sc-emote {
+  font-size: 30px;
+  font-style: normal;
+}
+.res-shards {
+  margin-top: 8px;
+  font-weight: 900;
+  font-size: 16px;
+  color: var(--gold);
+}
+.res-shards em {
+  font-style: normal;
+  font-size: 12px;
+  color: #fff;
+  opacity: 0.75;
+}
+.unlock-card.daily {
+  background: rgba(255, 208, 74, 0.14);
+  border-color: var(--gold);
+}
+.unlock-card.daily em {
+  font-style: normal;
+  color: var(--gold);
+}

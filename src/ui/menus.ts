@@ -24,9 +24,10 @@ import { progress, levelOf, ACHIEVEMENTS, TITLES, type Reward } from '../game/pr
 import { SKINS, type SkinId } from '../characters/skins';
 import { MUTATORS, type MutatorId } from '../game/mutators';
 import { TEAM_COLORS } from '../game/versus';
+import { EMOTES, SHOP_TITLES, buy, dailies, emoteUnlocked, equipEmote, equippedEmote, owns, shopItems } from '../game/shop';
 import type { ItemFreq } from '../game/items';
 
-type ScreenId = 'title' | 'chars' | 'settings' | 'controls' | 'pause' | 'results' | 'creator' | 'combos' | 'profile' | 'custom';
+type ScreenId = 'title' | 'chars' | 'settings' | 'controls' | 'pause' | 'results' | 'creator' | 'combos' | 'profile' | 'custom' | 'shop';
 type HubTab = 'home' | 'play' | 'versus' | 'fighters' | 'customise';
 
 /** Display first name ("Super Mateo Potato" goes by Mateo). */
@@ -50,6 +51,8 @@ const RESOURCE_DESC: Partial<Record<CharId, string>> = {
   sora: 'A beat ticks every 0.6 s. Abilities started on the beat hit 25% harder and refund a second.',
   magnus: 'A crystal coat that soaks 30% of physical damage (all of it inside Prism Aegis) and fuels Mirror Shards.',
   zephyrine: 'Builds from hits and widens her gravity: wells reach further and pull harder.',
+  ferra: 'Builds with every hit and drains when she backs off. Up to 8% harder hits; full Charge makes Lodestone Yank drag in a crowd.',
+  calla: 'Ability hits fill it. Full, the next ability hit is a Masterstroke: a seal bursts on the target for bonus damage and refunds half the cooldown.',
   mateo: 'The element wheel: Fire, Water, Lightning, Frost, Nature, Void. Each grants its own stance passive.',
 };
 
@@ -141,7 +144,7 @@ export class Menus {
   ) {
     this.root = h('div', 'menus');
     parent.appendChild(this.root);
-    for (const id of ['title', 'chars', 'settings', 'controls', 'pause', 'results', 'creator', 'combos', 'profile', 'custom'] as ScreenId[]) {
+    for (const id of ['title', 'chars', 'settings', 'controls', 'pause', 'results', 'creator', 'combos', 'profile', 'custom', 'shop'] as ScreenId[]) {
       const s = h('div', `screen screen-${id} hidden`);
       this.root.appendChild(s);
       this.screens[id] = s;
@@ -225,6 +228,7 @@ export class Menus {
     if (id === 'settings') this.refreshSettings();
     if (id === 'profile') this.fillProfile();
     if (id === 'custom') this.fillCustom();
+    if (id === 'shop') this.fillShop();
     if (id === 'title') {
       this.renderTab(prev === 'title');
       this.refreshPads();
@@ -274,6 +278,7 @@ export class Menus {
         return;
       case 'profile':
       case 'custom':
+      case 'shop':
         this.sfx('uiBack');
         this.show('title');
         return;
@@ -380,7 +385,7 @@ export class Menus {
       case 'home':
         return [
           { title: 'ARCADE', desc: `Six fights, one final boss.${P.arcadeBestRank ? ` Best rank: ${P.arcadeBestRank}.` : ''}`, art: portrait(me), onSelect: () => this.goChars('arcade'), extra: (t) => t.appendChild(h('div', 'tile-chip', diffLabel())) },
-          { title: spot[0].title, desc: spot[0].desc, art: spot[0].art, tall: true, slides: spot, onSelect: () => spot[0].onSelect() },
+          { title: 'DAILY CHALLENGES', desc: '', art: portrait(ROSTER[(idx + 6) % ROSTER.length]), tall: true, onSelect: () => this.show('shop'), extra: (t) => this.dailyStrip(t) },
           { title: 'QUICK FIGHT', desc: `Free-for-all brawl as ${shortName(me)}.`, art: portrait(a), tint: this.tint(a), onSelect: () => this.goChars('ffa') },
           { title: 'SURVIVAL', desc: P.survivalBest ? `Endless waves, one life. Best: ${P.survivalBest} waves cleared.` : 'Endless waves, one life. How long can you last?', art: portrait(b), tint: this.tint(b), onSelect: () => this.goChars('survival') },
           { title: 'TUTORIAL', desc: P.tutorialDone ? 'Run through the basics again.' : 'Learn to move, fight and combo in a few minutes.', art: portrait(c2), tint: this.tint(c2), onSelect: () => this.app.startTutorial(this.selectedChar) },
@@ -422,7 +427,7 @@ export class Menus {
       }
       case 'customise':
         return [
-          { title: 'FIGHTER CREATOR', desc: 'Build a fighter from scratch: name, element, body, look, gear, four abilities and an ultimate. Three save slots.', art: portrait(this.customOr(a)), onSelect: () => this.openCreator() },
+          { title: 'SHOP', desc: `Spend Shards on skins, emotes and titles. You have ${P.shards} Shards.`, art: portrait(this.customOr(a)), onSelect: () => this.show('shop'), extra: (t) => t.appendChild(h('div', 'tile-chip', `◆ ${P.shards}`)) },
           { title: 'SETTINGS', desc: 'Graphics, audio, camera and controller options.', art: portrait(a), onSelect: () => {
               this.returnTo = 'title';
               this.show('settings');
@@ -503,6 +508,15 @@ export class Menus {
     if (title) title.textContent = sl.title;
     if (desc) desc.textContent = sl.desc;
     st.el.querySelectorAll('.tile-dots i').forEach((d, i) => d.classList.toggle('on', i === st.idx));
+  }
+
+  /** Today's three challenges inside the hub tile. */
+  private dailyStrip(tile: HTMLElement): void {
+    const box = h('div', 'tile-daily');
+    box.innerHTML = dailies()
+      .map((c) => `<div class="td-row${c.done ? ' done' : ''}"><span>${c.done ? '✓ ' : ''}${c.def.text}</span><i><b style="width:${(c.progress / c.def.goal) * 100}%"></b></i><em>${c.done ? 'DONE' : `${Math.min(c.progress, c.def.goal)}/${c.def.goal}`} · ◆${c.def.shards}</em></div>`)
+      .join('') + `<div class="td-shards">◆ ${progress.p.shards} Shards · new challenges at midnight</div>`;
+    tile.appendChild(box);
   }
 
   private botStepper(tile: HTMLElement): void {
@@ -836,8 +850,8 @@ export class Menus {
     const titleSel = h('div', 'pf-title');
     titleSel.dataset.nav = '';
     titleSel.dataset.adjust = '';
-    const titles = () => TITLES.filter((t) => progress.titleUnlocked(t.id));
-    const renderTitle = () => (titleSel.innerHTML = `<small>TITLE</small><b>◂ ${progress.titleName().toUpperCase()} ▸</b><span>${titles().length} of ${TITLES.length} unlocked</span>`);
+    const titles = () => progress.allTitles().filter((t) => progress.titleUnlocked(t.id));
+    const renderTitle = () => (titleSel.innerHTML = `<small>TITLE</small><b>◂ ${progress.titleName().toUpperCase()} ▸</b><span>${titles().length} of ${progress.allTitles().length} unlocked</span>`);
     const stepTitle = (d: number) => {
       const list = titles();
       const i = list.findIndex((t) => t.id === P.title);
@@ -989,6 +1003,73 @@ export class Menus {
     );
     s.appendChild(foot);
     this.nav.ensureFocus(rows.firstElementChild as HTMLElement);
+  }
+
+  /** Shop: Shards balance, today's challenges, and skins / emotes / titles to buy or equip. */
+  private fillShop(): void {
+    const s = this.screens.shop;
+    s.innerHTML = '';
+    const P = progress.p;
+    const head = h('div', 'screen-title', `SHOP <span class="shop-bal">◆ ${P.shards}</span>`);
+    s.appendChild(head);
+    const wrap = h('div', 'shop-wrap');
+    s.appendChild(wrap);
+    // Daily challenges
+    const daily = h('div', 'shop-daily');
+    daily.innerHTML =
+      '<div class="pf-h">DAILY CHALLENGES <em>Earn Shards; new ones at midnight</em></div>' +
+      dailies()
+        .map((c) => `<div class="sd-row${c.done ? ' done' : ''}"><b>${c.done ? '✓ ' : ''}${c.def.text}</b><i><u style="width:${(c.progress / c.def.goal) * 100}%"></u></i><em>${c.done ? 'COMPLETE' : `${Math.min(c.progress, c.def.goal)} / ${c.def.goal}`}</em><span>◆ ${c.def.shards}</span></div>`)
+        .join('');
+    wrap.appendChild(daily);
+    const grid = h('div', 'shop-grid');
+    wrap.appendChild(grid);
+    const refresh = () => this.fillShop();
+    const card = (o: { title: string; sub: string; art: string; owned: boolean; equipped: boolean; price?: number; key?: string; equip?: () => void }) => {
+      const c = h('div', `shop-card${o.owned ? ' owned' : ''}${o.equipped ? ' equipped' : ''}`);
+      c.innerHTML = `<div class="sc-art">${o.art}</div><b>${o.title}</b><span>${o.sub}</span>`;
+      let btn: HTMLButtonElement;
+      if (!o.owned && o.price !== undefined && o.key) {
+        const afford = P.shards >= o.price;
+        btn = this.button(`◆ ${o.price}`, () => {
+          if (buy(o.key!)) {
+            this.app.audio.play('awaken', { vol: 0.5 });
+            refresh();
+          }
+        }, afford ? 'primary' : 'locked');
+        if (!afford) btn.title = 'Not enough Shards';
+      } else if (o.equip) {
+        btn = this.button(o.equipped ? 'EQUIPPED' : 'EQUIP', () => {
+          o.equip!();
+          refresh();
+        }, o.equipped ? 'on' : '');
+      } else {
+        btn = this.button(o.owned ? 'OWNED' : '—', () => undefined, 'on');
+      }
+      c.appendChild(btn);
+      return c;
+    };
+    const sw = (c: [number, number, number]) => `<i class="skin-sw big" style="background:linear-gradient(135deg, ${hexToCss(c[0])} 0 45%, ${hexToCss(c[1])} 45% 70%, ${hexToCss(c[2])} 70%)"></i>`;
+    const section = (title: string, note: string) => grid.appendChild(h('div', 'shop-sec', `${title} <em>${note}</em>`));
+    section('SKINS', 'Wear them on any fighter from fighter select');
+    for (const sk of SKINS.filter((k) => k.price)) {
+      grid.appendChild(card({ title: sk.name, sub: 'Skin', art: sw(sk.swatch), owned: owns(`skin:${sk.id}`), equipped: false, price: sk.price, key: `skin:${sk.id}` }));
+    }
+    section('EMOTES', 'Press B (D-pad up) in a match; plays after your wins');
+    const eq = equippedEmote().id;
+    for (const e of EMOTES) {
+      const open = emoteUnlocked(e.id);
+      grid.appendChild(card({ title: e.name, sub: `“${e.say}”`, art: '<i class="sc-emote">💬</i>', owned: open, equipped: eq === e.id, price: e.price, key: `emote:${e.id}`, equip: open ? () => equipEmote(e.id) : undefined }));
+    }
+    section('TITLES', 'Shown on your results and profile');
+    for (const t of SHOP_TITLES) {
+      const open = owns(`title:${t.id}`);
+      grid.appendChild(card({ title: t.name, sub: 'Title', art: '<i class="sc-emote">🏷</i>', owned: open, equipped: P.title === t.id, price: t.price, key: `title:${t.id}`, equip: open ? () => progress.setTitle(t.id) : undefined }));
+    }
+    void shopItems;
+    const foot = h('div', 'screen-foot');
+    foot.appendChild(this.button('BACK', () => this.show('title'), 'back'));
+    s.appendChild(foot);
   }
 
   private buildCombos(): void {
@@ -1195,6 +1276,7 @@ export class Menus {
       ['G', 'Awaken (meter full) · Ultimate (while awakened)'],
       ['Mouse', 'Camera'],
       ['Middle Click / Tab', 'Lock-on toggle / cycle target'],
+      ['B', 'Emote (pick yours in the Shop)'],
       ['Esc', 'Pause'],
       ['F11 / Ctrl+Cmd+F', 'Fullscreen'],
     ];
@@ -1237,6 +1319,7 @@ export class Menus {
       ${prow(padGlyph('r2'), 'Awaken · Ultimate')}
       ${prow(padGlyph('l3'), 'Sprint')}
       ${prow(padGlyph('r3'), 'Lock-on')}
+      ${prow(padGlyph('up'), 'Emote')}
       ${prow(padGlyph('down'), 'Crouch (downslam finisher) · fly down')}
       ${prow(padGlyph('options'), 'Pause')}
       ${prow(padGlyph('dpad'), 'Menu navigation')}
@@ -1388,9 +1471,11 @@ export class Menus {
         }, 750);
       } else finish();
     }, 350);
-    if (rw.achievements.length || rw.unlocks.length) {
+    if (rw.shards > 0) box.appendChild(h('div', 'res-shards', `◆ +${rw.shards} Shards <em>(${progress.p.shards} total)</em>`));
+    if (rw.achievements.length || rw.unlocks.length || rw.challenges.length) {
       const list = h('div', 'res-unlocks');
       list.innerHTML =
+        rw.challenges.map((c) => `<div class="unlock-card daily"><i>☀</i><b>Daily: ${c.text} <em>◆ +${c.shards}</em></b></div>`).join('') +
         rw.achievements.map((a) => `<div class="ach-card"><i>★</i><div><b>${a.name}</b><span>${a.desc}</span></div></div>`).join('') +
         rw.unlocks.map((u) => `<div class="unlock-card"><i>🔓</i><b>${u}</b></div>`).join('');
       box.appendChild(list);

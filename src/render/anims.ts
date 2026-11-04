@@ -69,7 +69,9 @@ export type AnimName =
   | 'axeFlip'
   | 'vaultKick';
 
-export type ClipName = 'dashF' | 'dashB' | 'dashL' | 'dashR' | 'airDash' | 'doubleJump' | 'doubleJumpB' | 'doubleJumpL' | 'doubleJumpR' | 'slide' | 'landRoll' | 'land' | 'escape' | 'kipUp' | 'wallKick' | 'flipJump' | 'pursuit';
+export type ClipName = 'dashF' | 'dashB' | 'dashL' | 'dashR' | 'airDash' | 'doubleJump' | 'doubleJumpB' | 'doubleJumpL' | 'doubleJumpR' | 'slide' | 'landRoll' | 'land' | 'escape' | 'kipUp' | 'wallKick' | 'flipJump' | 'pursuit' | EmoteClip;
+/** Emote clips (cosmetic, played from the emote key and after wins). */
+export type EmoteClip = 'emWave' | 'emBow' | 'emFlex' | 'emCheer' | 'emSpin' | 'emBeckon' | 'emLaugh' | 'emSalute' | 'emFlip' | 'emShrug';
 
 type Ease = (k: number) => number;
 const ease = {
@@ -510,6 +512,17 @@ const MOVE_CLIPS: Record<ClipName, MoveClip> = {
   land: { pose: { ...crouchLegs, ...both({ spine: [0.45, 0, 0] }, [-0.3, 0, 0.7], [-0.9, 0, 0]), hipsY: -0.4 } },
   escape: { pose: both({ spine: [-0.3, 0, 0], neck: [-0.4, 0, 0], hipL: [-0.2, 0, 0.4], hipR: [-0.2, 0, -0.4] }, [-1.2, 0, 1.4], [-0.1, 0, 0]), twist: TAU, hop: 0.5 },
   kipUp: { pose: { hips: [-1.3, 0, 0], ...tuck }, to: { ...crouchLegs, ...both({ spine: [0.3, 0, 0] }, [-0.8, 0, 0.5], [-1.2, 0, 0]) }, flip: 1.3, hop: 0.55, shape: 'full' },
+  // ---- Emotes ----
+  emWave: { pose: { shoulderR: [-2.7, 0, -0.55], elbowR: [-0.5, 0, 0], neck: [0, 0, 0.12] }, to: { shoulderR: [-2.7, 0, -0.05], elbowR: [-1.3, 0, 0], neck: [0, 0, -0.1] } },
+  emBow: { pose: { spine: [0.95, 0, 0], neck: [0.35, 0, 0], ...both({}, [0.15, 0, 0.12], [-0.3, 0, 0]), hipsY: -0.06 } },
+  emFlex: { pose: both({ spine: [-0.15, 0, 0], neck: [-0.15, 0, 0] }, [-0.25, 0, 1.45], [-2.1, 0, 0]), to: both({ spine: [0.1, 0, 0], neck: [0.1, 0, 0] }, [-0.6, 0, 1.2], [-2.4, 0, 0]) },
+  emCheer: { pose: both({ spine: [-0.2, 0, 0], neck: [-0.35, 0, 0] }, [-3.0, 0, 0.35], [-0.1, 0, 0]), to: both({ spine: [-0.1, 0, 0] }, [-2.7, 0, 0.7], [-0.3, 0, 0]), hop: 0.55 },
+  emSpin: { pose: { ...both({}, [-0.4, 0, 1.35], [-0.3, 0, 0]), hipL: [-0.3, 0, 0.15], kneeL: [0.6, 0, 0] }, twist: TAU, hop: 0.25, shape: 'full' },
+  emBeckon: { pose: { shoulderR: [-1.4, 0, -0.1], elbowR: [-1.6, 0, 0], spine: [-0.1, 0, 0], neck: [0, 0.2, 0] }, to: { shoulderR: [-1.4, 0, -0.1], elbowR: [-0.3, 0, 0], spine: [0.05, 0, 0] } },
+  emLaugh: { pose: both({ spine: [-0.4, 0, 0], neck: [-0.5, 0, 0] }, [-0.35, 0, 0.25], [-1.7, 0, 0]), to: both({ spine: [0.35, 0, 0], neck: [0.2, 0, 0] }, [-0.45, 0, 0.2], [-1.8, 0, 0]) },
+  emSalute: { pose: { shoulderR: [-1.95, 0, -0.95], elbowR: [-2.35, 0, 0], spine: [-0.08, 0, 0], neck: [-0.08, 0, 0] } },
+  emFlip: { pose: tuck, to: { ...both({ spine: [-0.15, 0, 0] }, [-3.0, 0, 0.4], [-0.1, 0, 0]), hipsY: 0 }, flip: -TAU, hop: 1.2, span: 'all' },
+  emShrug: { pose: both({ neck: [0, 0, 0.3] }, [-0.25, 0, 0.65], [-1.7, 0, 0]), to: both({ neck: [0, 0, -0.1] }, [-0.15, 0, 0.5], [-1.5, 0, 0]) },
 };
 
 /** Total duration of each movement clip (seconds). */
@@ -531,6 +544,16 @@ export const CLIP_DUR: Record<ClipName, number> = {
   land: 0.16,
   escape: 0.34,
   kipUp: 0.4,
+  emWave: 1.2,
+  emBow: 1.1,
+  emFlex: 1.2,
+  emCheer: 1.0,
+  emSpin: 0.9,
+  emBeckon: 1.1,
+  emLaugh: 1.3,
+  emSalute: 1.0,
+  emFlip: 0.9,
+  emShrug: 1.1,
 };
 
 export interface AnimInput {

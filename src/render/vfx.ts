@@ -834,7 +834,7 @@ export class VFX {
 // ---------------------------------------------------------------------------
 // Element-flavoured effect recipes shared by every character.
 // ---------------------------------------------------------------------------
-export type ElementId = 'fire' | 'water' | 'earth' | 'lightning' | 'wind' | 'frost' | 'shadow' | 'nature' | 'force' | 'plasma' | 'sound' | 'crystal' | 'void' | 'prism';
+export type ElementId = 'fire' | 'water' | 'earth' | 'lightning' | 'wind' | 'frost' | 'shadow' | 'nature' | 'force' | 'plasma' | 'sound' | 'crystal' | 'void' | 'prism' | 'metal' | 'ink';
 
 export const ELEMENT_COLORS: Record<ElementId | 'none', { main: number; light: number; dark: number }> = {
   fire: { main: 0xff5a1f, light: 0xffd04a, dark: 0x8a1a0a },
@@ -851,6 +851,8 @@ export const ELEMENT_COLORS: Record<ElementId | 'none', { main: number; light: n
   crystal: { main: 0x8ad8ff, light: 0xf0fbff, dark: 0x3a5a9a },
   void: { main: 0x5a2aff, light: 0xc8b8ff, dark: 0x0c0626 },
   prism: { main: 0xff7ab0, light: 0xfff6c8, dark: 0x5a3aa0 },
+  metal: { main: 0x9aa8bc, light: 0xeef4ff, dark: 0x3a4252 },
+  ink: { main: 0x4a3a6e, light: 0xff6a7a, dark: 0x120c1c },
   none: { main: 0xffffff, light: 0xffffff, dark: 0x888888 },
 };
 
@@ -915,6 +917,15 @@ export function impactFx(vfx: VFX, pos: THREE.Vector3, element: ElementId | 'non
       for (let i = 0; i < (heavy ? 7 : 4); i++) vfx.burst(pos, { count: 2, color: rainbow[i % 7], color2: 0xffffff, speed: [4, 10], life: [0.15, 0.35], size: [0.05, 0.09], shape: 'spark', stretch: 2.5 });
       break;
     }
+    case 'metal':
+      vfx.burst(pos, { count: heavy ? 16 : 8, color: 0xffffff, color2: 0xffb04a, speed: [6, 14], gravity: 18, life: [0.15, 0.35], size: [0.03, 0.06], shape: 'spark', stretch: 3 });
+      vfx.burst(pos, { count: heavy ? 8 : 4, color: 0xc8d0dc, color2: 0x6a7484, speed: [3, 8], gravity: 20, life: [0.4, 0.7], size: [0.06, 0.12], shape: 'tetra', additive: false, spin: 14 });
+      if (heavy) vfx.shockwave(pos, 0xd8e4ff, 2.4, 0.2, { normal: dir, r0: 0.2 });
+      break;
+    case 'ink':
+      vfx.burst(pos, { count: heavy ? 14 : 7, color: 0x1a1428, color2: 0x2a1e40, speed: [3, 8], gravity: 14, life: [0.3, 0.6], size: [0.1, 0.22], sizeEnd: 0.05, shape: 'puff', additive: false, drag: 2 });
+      vfx.burst(pos, { count: heavy ? 6 : 3, color: 0xff6a7a, color2: 0xd83a4a, speed: [4, 9], life: [0.12, 0.3], size: [0.04, 0.08], shape: 'spark', stretch: 2 });
+      break;
   }
 }
 
@@ -962,6 +973,13 @@ export function elementTrailFx(vfx: VFX, at: THREE.Vector3, element: ElementId |
       vfx.burst(at, { count: 2, color: rainbow[Math.floor(Math.random() * 7)], color2: 0xffffff, speed: [0.5, 2], life: [0.2, 0.4], size: [0.05, 0.09], shape: 'spark', dir: back, spread: 0.7 });
       break;
     }
+    case 'metal':
+      vfx.burst(at, { count: 1, color: 0xffffff, color2: 0xffb04a, speed: [1, 4], gravity: 10, life: [0.1, 0.25], size: [0.03, 0.05], shape: 'spark', stretch: 2.5 });
+      vfx.burst(at, { count: 1, color: 0xb8c4d4, color2: 0x6a7484, speed: [0.3, 1], gravity: 8, life: [0.3, 0.5], size: [0.05, 0.09], shape: 'tetra', additive: false, spin: 10 });
+      break;
+    case 'ink':
+      vfx.burst(at, { count: 2, color: 0x1a1428, color2: 0x2a1e40, speed: [0.3, 1.2], gravity: 6, life: [0.4, 0.7], size: [0.12, 0.22], sizeEnd: 0.04, shape: 'puff', additive: false, drag: 2, dir: back, spread: 0.5 });
+      break;
     default:
       vfx.burst(at, { count: 2, color: c.light, color2: c.main, speed: [0.5, 2], life: [0.15, 0.3], size: [0.05, 0.1], shape: 'spark', stretch: 2, dir: back, spread: 0.7 });
       break;

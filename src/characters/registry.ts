@@ -13,6 +13,8 @@ import { KAELEN } from './kaelen';
 import { SORA } from './sora';
 import { MAGNUS } from './magnus';
 import { ZEPHYRINE } from './zephyrine';
+import { FERRA } from './ferra';
+import { CALLA } from './calla';
 import { MATEO } from './mateo';
 import { makeDiveKick, makeSlideKick } from '../combat/common';
 import { makeHeavy, makeThrow } from '../combat/melee';
@@ -21,7 +23,7 @@ import { CUSTOM_IDS, type CustomFighterData } from './custom/data';
 
 // To add a character: create a folder with model.ts + index.ts that
 // exports a CharacterDef, add its numbers to config/characters.ts, and list it here.
-export const ROSTER: CharacterDef[] = [VESTA, NERISSA, GORRAN, JUNO, TAMSIN, HALVARD, VESPER, BRIAR, PARAGON, KAELEN, SORA, MAGNUS, ZEPHYRINE, MATEO];
+export const ROSTER: CharacterDef[] = [VESTA, NERISSA, GORRAN, JUNO, TAMSIN, HALVARD, VESPER, BRIAR, PARAGON, KAELEN, SORA, MAGNUS, ZEPHYRINE, FERRA, CALLA, MATEO];
 for (const c of ROSTER) {
   c.slideKick ??= makeSlideKick(c.element);
   c.diveKick ??= makeDiveKick(c.element);

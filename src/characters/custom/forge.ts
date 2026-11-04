@@ -32,6 +32,8 @@ export const EDGE: Record<ElementId, { status: StatusId; time: number }> = {
   crystal: { status: 'crystallized', time: 0.6 },
   void: { status: 'grounded', time: 1.5 },
   prism: { status: 'burn', time: 4 },
+  metal: { status: 'cracked', time: 4 },
+  ink: { status: 'hexed', time: 3 },
 };
 
 const SOUND: Record<ElementId, Sfx> = {
@@ -49,6 +51,8 @@ const SOUND: Record<ElementId, Sfx> = {
   crystal: 'shatter',
   void: 'teleport',
   prism: 'bloom',
+  metal: 'clack',
+  ink: 'whip',
 };
 
 /** Everything a Forge move needs to look and feel like its owner's element. */

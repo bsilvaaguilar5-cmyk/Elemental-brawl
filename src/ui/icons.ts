@@ -260,6 +260,56 @@ export function drawElementGlyph(g: CanvasRenderingContext2D, el: ElementId, fil
       g.stroke();
       return;
     }
+    case 'metal': {
+      // Horseshoe magnet with field lines.
+      g.lineWidth = lw * 3.2;
+      g.strokeStyle = stroke;
+      g.beginPath();
+      g.arc(0, -0.05, 0.5, Math.PI, 0, true);
+      g.moveTo(-0.5, -0.05);
+      g.lineTo(-0.5, -0.7);
+      g.moveTo(0.5, -0.05);
+      g.lineTo(0.5, -0.7);
+      g.stroke();
+      g.lineWidth = lw * 2;
+      g.strokeStyle = fill;
+      g.stroke();
+      for (const sx of [-1, 1]) {
+        g.fillStyle = sx < 0 ? '#ff5a4a' : fill;
+        g.fillRect(sx * 0.5 - 0.13, -0.85, 0.26, 0.22);
+        g.strokeStyle = stroke;
+        g.lineWidth = lw;
+        g.strokeRect(sx * 0.5 - 0.13, -0.85, 0.26, 0.22);
+      }
+      g.beginPath();
+      g.arc(0, -0.72, 0.28, Math.PI * 1.15, Math.PI * 1.85);
+      g.strokeStyle = fill;
+      g.lineWidth = lw * 0.8;
+      g.stroke();
+      return;
+    }
+    case 'ink': {
+      // A brush stroke ending in a drip, with a red seal dot.
+      g.beginPath();
+      g.moveTo(-0.8, 0.45);
+      g.quadraticCurveTo(-0.2, -0.7, 0.55, -0.45);
+      g.quadraticCurveTo(0.1, -0.2, -0.55, 0.62);
+      g.closePath();
+      g.fill();
+      g.stroke();
+      g.beginPath();
+      g.moveTo(0.45, -0.1);
+      g.quadraticCurveTo(0.72, 0.3, 0.45, 0.5);
+      g.quadraticCurveTo(0.18, 0.3, 0.45, -0.1);
+      g.fill();
+      g.stroke();
+      g.beginPath();
+      g.arc(-0.4, -0.5, 0.18, 0, Math.PI * 2);
+      g.fillStyle = '#d83a4a';
+      g.fill();
+      g.stroke();
+      return;
+    }
     case 'force': {
       for (let i = 0; i < 16; i++) {
         const a = (i / 16) * Math.PI * 2 - Math.PI / 2;

@@ -391,6 +391,34 @@ function flower(P: Pen, x: number, y: number, s: number, petal = '#ff9ad0', core
   P.circle(x, y, s * 0.32, core, 0.1);
 }
 
+/** Horseshoe magnet (opening points along `rot`, 0 = up). */
+function magnet(P: Pen, x: number, y: number, s: number, rot = 0, fill = W): void {
+  const t = T(x, y, s, rot);
+  const arc = curve(0, 0.1, 0.42, 0, Math.PI).map(([px, py]) => t(px, py));
+  P.stroke([t(-0.42, -0.55), ...arc.reverse(), t(0.42, -0.55)], fill, 0.24 * s);
+  P.ink([t(-0.55, -0.78), t(-0.29, -0.78), t(-0.29, -0.5), t(-0.55, -0.5)], '#ff5a4a', 0.08);
+  P.ink([t(0.29, -0.78), t(0.55, -0.78), t(0.55, -0.5), t(0.29, -0.5)], W, 0.08);
+}
+
+/** Calligraphy brush: handle with a pointed ink tip (pointing along `rot`, 0 = down). */
+function brush(P: Pen, x: number, y: number, s: number, rot = 0, tip = '#1a1428'): void {
+  const t = T(x, y, s, rot);
+  P.stroke([t(0, -0.9), t(0, 0.2)], '#8a3a2a', 0.12 * s + 0.02);
+  P.ink([t(-0.1, 0.2), t(0.1, 0.2), t(0.1, 0.3), t(-0.1, 0.3)], '#d8b04a', 0.06);
+  P.ink([t(-0.13, 0.3), t(0.13, 0.3), t(0, 0.85)], tip, 0.08);
+}
+
+/** A splat of ink. */
+function blot(P: Pen, x: number, y: number, s: number, fill = '#1a1428'): void {
+  const pts: Pt[] = [];
+  for (let i = 0; i < 14; i++) {
+    const a = (i / 14) * Math.PI * 2;
+    const r = s * (i % 2 ? 0.62 : 1) * (0.85 + ((i * 37) % 10) / 40);
+    pts.push([x + Math.cos(a) * r, y + Math.sin(a) * r]);
+  }
+  P.ink(pts, fill, 0.08);
+}
+
 /** Limb as [angle, bend]: 0 points down, +PI/2 points forward (+x). */
 type Limb = [number, number];
 interface Fig {
@@ -1116,6 +1144,110 @@ const ICONS: Record<BaseCharId, Partial<Record<IconSlot, Draw>>> = {
       for (let i = 0; i < 4; i++) P.circle(Math.cos(i * 1.57 + 0.4) * 0.84, Math.sin(i * 1.57 + 0.4) * 0.84, 0.08, W, 0.05);
     },
   },
+  ferra: {
+    skill1: (P) => {
+      // Lodestone Yank: a magnet reeling a figure in along a tether
+      magnet(P, -0.5, 0.05, 0.75, -Math.PI / 2, W);
+      P.stroke([[-0.05, 0.05], [0.25, -0.05], [0.45, 0.08]], P.accent, 0.06);
+      person(P, 0.6, 0.15, 0.42);
+      arrow(P, [0.75, -0.6], [0.05, -0.6], P.accent, 0.08, 0.2);
+    },
+    skill2: (P) => {
+      // Scrap Cyclone: bolts and plates whirling around a figure
+      P.ring(0, 0.05, 0.72, P.accent, 0.07, 0.2, Math.PI * 1.3);
+      P.ring(0, 0.05, 0.72, W, 0.05, Math.PI * 1.45, Math.PI * 1.95);
+      person(P, 0, 0.12, 0.5);
+      for (let i = 0; i < 5; i++) {
+        const a = (i / 5) * Math.PI * 2 + 0.4;
+        shard(P, Math.cos(a) * 0.72, 0.05 + Math.sin(a) * 0.72, 0.17, a, i % 2 ? W : '#c8d4e4');
+      }
+    },
+    skill3: (P) => {
+      // Repulsor Pulse: a shockwave pushing arrows outward from the magnet
+      P.ring(0, 0, 0.55, P.accent, 0.08);
+      P.ring(0, 0, 0.85, W, 0.05, 0.3, 2.8);
+      P.ring(0, 0, 0.85, W, 0.05, 3.4, 5.9);
+      magnet(P, 0, 0.1, 0.5, Math.PI, W);
+      for (let i = 0; i < 4; i++) {
+        const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+        arrow(P, [Math.cos(a) * 0.55, Math.sin(a) * 0.55], [Math.cos(a) * 0.92, Math.sin(a) * 0.92], W, 0.07, 0.16);
+      }
+    },
+    skill4: (P) => {
+      // Railspike Drop: a steel spike driven into the ground
+      ground(P, 0.82);
+      P.ink([[-0.14, -0.85], [0.14, -0.85], [0.14, 0.3], [0, 0.78], [-0.14, 0.3]], '#c8d4e4', 0.1);
+      P.detail([[0, -0.75], [0, 0.4]], 0.05);
+      crack(P, 0, 0.84, 0.6);
+      P.burst(0, 0.78, 0.12, 0.34, 7, P.accent);
+    },
+    ultimate: (P) => {
+      // Magnetar Crush: figures pulled together into a crushing core
+      P.circle(0, -0.1, 0.32, '#c8d4e4', 0.12);
+      P.burst(0, -0.1, 0.32, 0.55, 9, P.accent);
+      for (const [x, y, r] of [[-0.7, 0.45, 0.5], [0.7, 0.45, -0.5], [0, 0.85, 0]] as [number, number, number][]) {
+        person(P, x, y, 0.28);
+        arrow(P, [x * 0.8, y * 0.7], [x * 0.35, y * 0.2 - 0.05], W, 0.06, 0.14);
+        void r;
+      }
+    },
+    awaken: (P) => {
+      magnet(P, 0, 0.05, 0.75, 0, W);
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2;
+        shard(P, Math.cos(a) * 0.78, Math.sin(a) * 0.78, 0.14, a, P.accent);
+      }
+    },
+  },
+  calla: {
+    skill1: (P) => {
+      // Brush Dash: a figure streaking past with a painted stroke behind
+      P.stroke([[-0.9, 0.55], [-0.4, 0.4], [0.1, 0.48], [0.5, 0.35]], '#1a1428', 0.2);
+      for (const x of [-0.6, -0.1, 0.3]) P.circle(x, 0.43, 0.06, P.accent, 0.04);
+      person(P, 0.5, -0.05, 0.46);
+      P.speedLines(-0.35, -0.2, 0.5, 3, 0.18, Math.PI);
+    },
+    skill2: (P) => {
+      // Ink Serpent: a painted snake slithering toward a target
+      const pts: Pt[] = [];
+      for (let i = 0; i <= 26; i++) {
+        const k = i / 26;
+        pts.push([-0.85 + k * 1.5, Math.sin(k * Math.PI * 2.4) * 0.32 * (1 - k * 0.4)]);
+      }
+      P.stroke(pts, '#1a1428', 0.2);
+      P.circle(0.68, 0.0, 0.2, '#1a1428', 0.08);
+      P.circle(0.74, -0.06, 0.05, P.accent, 0.02);
+      P.ink([[0.86, 0.04], [0.98, -0.02], [0.92, 0.1]], P.accent, 0.04);
+    },
+    skill3: (P) => {
+      // Splash Canvas: a pool of ink with drops landing in it
+      ellipse(P, 0, 0.5, 0.8, 0.26, W, 0.06);
+      blot(P, 0, 0.5, 0.55);
+      for (const [x, y] of [[-0.45, -0.3], [0.1, -0.6], [0.5, -0.2]] as Pt[]) drop(P, x, y, 0.2, 0, '#1a1428');
+      P.circle(0.3, 0.45, 0.07, P.accent, 0.03);
+    },
+    skill4: (P) => {
+      // Grand Stroke: a rising brush arc launching a figure
+      P.stroke(curve(-0.1, 0.55, 0.9, Math.PI * 1.05, Math.PI * 1.55), '#1a1428', 0.22);
+      brush(P, -0.55, 0.1, 0.55, Math.PI * 0.85);
+      person(P, 0.45, -0.35, 0.34);
+      arrow(P, [0.75, 0.4], [0.75, -0.55], W, 0.08, 0.18);
+    },
+    ultimate: (P) => {
+      // Masterpiece: a great red seal stamped in a ring of ink
+      P.ring(0, 0, 0.88, '#1a1428', 0.14);
+      P.ink(rrect(T(0, 0, 1), -0.42, -0.42, 0.84, 0.84, 0.08), P.accent, 0.1);
+      P.detail([[-0.22, -0.22], [0.22, -0.22], [0.22, 0.22]], 0.08);
+      P.detail([[-0.22, 0.02], [0.05, 0.02], [0.05, 0.22], [-0.22, 0.22]], 0.08);
+    },
+    awaken: (P) => {
+      brush(P, 0, -0.05, 0.75, Math.PI * 0.2);
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2;
+        blot(P, Math.cos(a) * 0.76, Math.sin(a) * 0.76, 0.12, i % 2 ? P.accent : '#1a1428');
+      }
+    },
+  },
   mateo: {
     skill1: (P) => {
       // Rainbow Dash: a fist riding a rainbow
@@ -1366,6 +1498,50 @@ const FORGE_ICONS: Record<string, Draw> = {
 const GOLD = '#ffd24a';
 const RAINBOW6 = ['#ff4a4a', '#ff9a2a', '#ffe14a', '#5ae05a', '#4ab0ff', '#8a5aff'];
 const COMBO_ICONS: Record<string, Draw> = {
+  // Ferra
+  lodestarDrop: (P) => {
+    ground(P, 0.88);
+    P.stroke([[-0.85, -0.6], [-0.4, -0.75], [0.05, -0.55]], P.accent, 0.06);
+    acroFig(P, 0.2, -0.1, 0.5, 2.4, FIG.dive);
+    person(P, 0.35, 0.65, 0.28);
+    P.burst(0.35, 0.82, 0.08, 0.22, 6, W);
+  },
+  shrapnelNova: (P) => {
+    P.burst(0, 0.05, 0.28, 0.6, 8, P.accent);
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      shard(P, Math.cos(a) * 0.78, 0.05 + Math.sin(a) * 0.78, 0.15, a, W);
+    }
+    arrow(P, [0, 0.5], [0, -0.55], W, 0.08, 0.18);
+  },
+  recallStrike: (P) => {
+    magnet(P, 0.55, 0.05, 0.5, Math.PI / 2, W);
+    person(P, -0.2, 0.1, 0.45, P.accent);
+    P.speedLines(-0.6, -0.1, 0.4, 3, 0.2, Math.PI);
+  },
+  // Calla
+  upwardFlourish: (P) => {
+    swirl(P, 0, 0.1, 0.75, 1.6, '#1a1428');
+    acroFig(P, 0, -0.1, 0.42, 0.2, FIG.uppercut, P.accent);
+    arrow(P, [0.72, 0.6], [0.72, -0.6], W, 0.08, 0.18);
+  },
+  serpentPool: (P) => {
+    blot(P, 0, 0.45, 0.7);
+    const pts: Pt[] = [];
+    for (let i = 0; i <= 20; i++) {
+      const k = i / 20;
+      pts.push([-0.6 + k * 1.1, -0.55 + Math.sin(k * Math.PI * 2) * 0.18 + k * 0.6]);
+    }
+    P.stroke(pts, '#1a1428', 0.16);
+    P.circle(0.5, 0.05, 0.08, P.accent, 0.03);
+    person(P, 0.05, 0.25, 0.32, P.accent);
+  },
+  dragThePaint: (P) => {
+    P.stroke([[-0.95, 0.6], [-0.3, 0.5], [0.3, 0.6], [0.9, 0.45]], '#1a1428', 0.22);
+    P.stroke([[-0.85, 0.2], [-0.2, 0.1], [0.4, 0.2]], P.accent, 0.08);
+    person(P, 0.55, -0.15, 0.4);
+    P.speedLines(-0.4, -0.35, 0.45, 3, 0.16, Math.PI);
+  },
   // Vesta
   phoenixDrop: (P) => {
     ground(P, 0.88);
