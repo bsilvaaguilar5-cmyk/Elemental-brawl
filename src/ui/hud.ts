@@ -641,7 +641,7 @@ export class Hud {
       <div class="row"><span>Combo</span><b>${p.combo.hits} hits · ${Math.round(p.combo.damage)} dmg</b></div>
       <div class="row"><span>Best</span><b>${t.bestCombo} hits · ${Math.round(t.bestDamage)} dmg</b></div>
       ${fd}
-      <div class="keys"><b>Z</b> dummy mode · <b>X</b> reset · <b>C</b> refill meter · <b>V</b> change dummy</div>`;
+      <div class="keys"><b>Z</b> dummy mode · <b>X</b> reset · <b>C</b> refill meter · <b>V</b> change dummy · <b>H</b> hitboxes</div>`;
   }
 
   private updatePlates(): void {

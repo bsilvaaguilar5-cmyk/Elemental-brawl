@@ -16,6 +16,8 @@ export interface Settings {
   screenShake: number; // 0..1
   fullscreen: boolean;
   showFps: boolean;
+  /** Draw strike capsules and hurtboxes (debug view). */
+  showHitboxes: boolean;
   bloom: boolean;
   /** Controller vibration on hits and ultimates. */
   vibration: boolean;
@@ -42,6 +44,7 @@ export const DEFAULT_SETTINGS: Settings = {
   screenShake: 1,
   fullscreen: false,
   showFps: false,
+  showHitboxes: false,
   bloom: true,
   vibration: true,
   padSensitivity: 1,
@@ -93,6 +96,7 @@ class SettingsStore {
     merged.invertY = !!merged.invertY;
     merged.fullscreen = !!merged.fullscreen;
     merged.showFps = !!merged.showFps;
+    merged.showHitboxes = !!merged.showHitboxes;
     merged.bloom = merged.bloom !== false;
     merged.vibration = merged.vibration !== false;
     merged.announcer = merged.announcer !== false;

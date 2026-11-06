@@ -13,6 +13,7 @@ import { ItemSystem, type ItemFreq } from './items';
 import { EMOTES, equippedEmote } from './shop';
 import type { PhotoMode } from './photo';
 import { VFX, ELEMENT_COLORS } from '../render/vfx';
+import { DebugDraw } from '../render/debugDraw';
 import { CameraRig } from '../render/cameraRig';
 import { CombatSystem } from '../combat/combat';
 import { ProjectileSystem } from '../combat/projectiles';
@@ -133,6 +134,8 @@ export class Match {
   readonly scene = new THREE.Scene();
   readonly physics: Physics;
   readonly vfx: VFX;
+  /** Hitbox view (Settings → Show Hitboxes, or H in the Training Room). */
+  readonly debug: DebugDraw;
   readonly props: PropManager;
   readonly dome: Dome;
   readonly camRig: CameraRig;
@@ -200,6 +203,8 @@ export class Match {
     buildArena(this.scene, this.physics, stage);
     this.dome = new Dome(this.scene, this.physics, stage.dome);
     this.vfx = new VFX(this.scene, q);
+    this.debug = new DebugDraw(this.scene);
+    this.debug.enabled = settings.get('showHitboxes');
     this.props = new PropManager(this.scene, this.physics, this.vfx, q.chunksPerProp, stage.id);
     this.weather = new Weather(this.scene, stage.weather, q.particleScale);
     app.audio.setMusicTheme(stage.id);
@@ -684,6 +689,7 @@ export class Match {
   render(rawDt: number, renderer: THREE.WebGLRenderer, draw = true): void {
     const dt = this.paused ? 0 : Math.min(rawDt, 1 / 20) * this.timeScale;
     for (const f of this.fighters) f.syncVisual(dt);
+    this.debug.update(dt, this.fighters);
     if (!draw) return;
     this.vfx.update(dt);
     this.dome.update(dt, this.fighters);
@@ -799,6 +805,7 @@ export class Match {
 
   dispose(): void {
     this.photo?.dispose();
+    this.debug.dispose();
     this.photo = null;
     this.mode.dispose?.();
     for (const e of this.effects) e.dispose?.();

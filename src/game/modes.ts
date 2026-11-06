@@ -414,6 +414,9 @@ export class TrainingMode implements ModeRules {
     } else if (code === 'KeyV') {
       this.dummyIdx++;
       this.spawnDummy();
+    } else if (code === 'KeyH') {
+      m.debug.enabled = !m.debug.enabled;
+      m.hud.popup(m.debug.enabled ? 'HITBOXES ON' : 'HITBOXES OFF', m.player!.pos, 0x7ac8ff, 'small');
     }
   }
 

@@ -15,6 +15,17 @@ import type { AnimName } from '../render/anims';
 export const GLOBAL = {
   maxHealth: 100,
   capsule: { radius: 0.45, halfHeight: 0.55 },
+  /**
+   * Melee hitboxes. A strike is a capsule from the attacker's chest, aimed within the move's arc
+   * and up or down by at most `maxPitch` degrees toward the target, tested against the target's
+   * body capsule (hurtbox). The striking limb's own capsule and the attacker's path since the last
+   * frame are tested too, so fast lunges and wide swings can't pass through a body.
+   * `reachBonus` is added to a move's range (measured to the target's surface).
+   * `limbMax` ignores a limb further than that from the chest (the pose lags a teleport).
+   * `contact` is the gap between two bodies that always counts as a hit, whatever the facing.
+   * `heightSlack` widens each move's old vertical window, now that the capsules decide.
+   */
+  hitbox: { radius: 0.38, hurtPad: 0.06, maxPitch: 62, reachBonus: 0, limbRadius: 0.3, limbMax: 1.6, contact: 0.12, heightSlack: 0.6 },
   movement: {
     groundAccel: 92,
     airAccel: 28,

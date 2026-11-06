@@ -1244,6 +1244,10 @@ export class Menus {
     });
     seg<'on' | 'off'>('Bloom (glowing abilities)', [['on', 'ON'], ['off', 'OFF']], () => (settings.get('bloom') ? 'on' : 'off'), (v) => settings.set('bloom', v === 'on'));
     seg<'on' | 'off'>('Show FPS', [['off', 'OFF'], ['on', 'ON']], () => (settings.get('showFps') ? 'on' : 'off'), (v) => settings.set('showFps', v === 'on'));
+    seg<'on' | 'off'>('Show Hitboxes (strike capsules and hurtboxes)', [['off', 'OFF'], ['on', 'ON']], () => (settings.get('showHitboxes') ? 'on' : 'off'), (v) => {
+      settings.set('showHitboxes', v === 'on');
+      if (this.app.match) this.app.match.debug.enabled = v === 'on';
+    });
     b.appendChild(h('div', 'set-head', 'CONTROLLER'));
     seg<'on' | 'off'>('Vibration', [['on', 'ON'], ['off', 'OFF']], () => (settings.get('vibration') ? 'on' : 'off'), (v) => {
       settings.set('vibration', v === 'on');

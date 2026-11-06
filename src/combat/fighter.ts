@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { BuffId } from '../game/items';
 import { RAPIER, GROUP, groups, SOLID_QUERY } from '../world/physics';
 import { GLOBAL as G } from '../config/characters';
-import { BODY_HALF_HEIGHT, type Rig } from '../render/rig';
+import { BODY_HALF_HEIGHT, type JointName, type Rig } from '../render/rig';
 import { AnimController, CLIP_DUR, type AnimInput, type AnimName, type ClipName } from '../render/anims';
 import { Trail, ELEMENT_COLORS, elementTrailFx } from '../render/vfx';
 import { ContactShadow } from '../render/contact';
@@ -283,6 +283,31 @@ export class Fighter {
   }
   capsuleBottom(out: THREE.Vector3): THREE.Vector3 {
     return out.copy(this.pos).setY(this.pos.y - G.capsule.halfHeight);
+  }
+  /** The limb the current melee move strikes with (its capsule is part of the hitbox). */
+  strikeLimb(): JointName {
+    const a = this.move?.def.anim;
+    if (a && FOOT_ANIMS.has(a)) return 'footR';
+    return a === 'jabL' || a === 'hook' ? 'handL' : 'handR';
+  }
+  /**
+   * The body's hurtbox as a capsule a–b, returning its radius. It stands upright, tips over with the
+   * body while ragdolled (so a downed fighter is hit low and long), and grows with big bosses.
+   */
+  hurtbox(a: THREE.Vector3, b: THREE.Vector3): number {
+    const s = Math.max(1, this.rig.sizeMult);
+    const hh = G.capsule.halfHeight;
+    if (this.state === 'ragdoll') {
+      const r = this.body.rotation();
+      _q.set(r.x, r.y, r.z, r.w);
+      _v.set(0, hh * s, 0).applyQuaternion(_q);
+      a.copy(this.pos).sub(_v);
+      b.copy(this.pos).add(_v);
+    } else {
+      a.copy(this.pos).setY(this.pos.y - hh);
+      b.copy(this.pos).setY(this.pos.y - hh + 2 * hh * s);
+    }
+    return G.capsule.radius * s + G.hitbox.hurtPad;
   }
   hasStatus(id: StatusId): boolean {
     return this.statuses.has(id);
