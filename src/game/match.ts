@@ -486,6 +486,22 @@ export class Match {
     if (f.isPlayer) this.camRig.kickFov(6);
   }
 
+  /** The airborne enemy `f` is juggling right now (nearest), for the combo camera. */
+  juggledBy(f: Fighter): Fighter | null {
+    let best: Fighter | null = null;
+    let bd = 10;
+    for (const e of f.enemies()) {
+      if (!e.alive || e.grounded || (e.state !== 'stun' && e.state !== 'ragdoll')) continue;
+      if (e.lastAttacker !== f || this.time - e.lastAttackTime > 1.2) continue;
+      const d = e.pos.distanceTo(f.pos);
+      if (d < bd && e.pos.y > f.groundY + 1.6) {
+        bd = d;
+        best = e;
+      }
+    }
+    return best;
+  }
+
   /** Perfect Impact: a basic hit pressed right on the beat of the last one. */
   onPerfectImpact(f: Fighter, t: Fighter): void {
     f.stats.perfects++;
@@ -750,6 +766,7 @@ export class Match {
     }
     const lockPos = this.lockTarget && this.player?.alive ? this.lockTarget.pos : null;
     this.camRig.speedFx = this.player ? this.player.flightFx : 0;
+    this.camRig.comboTarget = this.player?.alive ? this.juggledBy(this.player)?.pos ?? null : null;
     if (this.photo) this.photo.update(rawDt);
     else
       this.camRig.update(rawDt, focus, lockPos, (o, d, max) => {

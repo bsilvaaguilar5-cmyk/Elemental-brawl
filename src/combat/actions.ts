@@ -131,6 +131,8 @@ export function meleeSweep(f: Fighter, m: ActiveMove, o: SweepOpts): Fighter[] {
     if (landed(r)) {
       m.connected = true;
       out.push(e);
+      // Air combat: an airborne attacker hangs beside an airborne target it just hit.
+      if (!f.grounded && !e.grounded && !o.spec.spike) f.comboHang(G.air.hang.time, false);
     }
     if (r === 'countered' || !f.alive || f.state !== 'move') break;
     if (o.max && out.length >= o.max) break;

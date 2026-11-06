@@ -9,6 +9,7 @@ const _pivot = new THREE.Vector3();
 const _want = new THREE.Vector3();
 const _look = new THREE.Vector3();
 const _d = new THREE.Vector3();
+const _v = new THREE.Vector3();
 
 /** Third-person over-the-shoulder camera with lock-on, collision, shake and orbit modes. */
 export class CameraRig {
@@ -33,6 +34,11 @@ export class CameraRig {
   private recoilV = new THREE.Vector3();
   private recoilPitch = 0;
   private recoilPitchV = 0;
+  /** Air combo framing: the juggled target (null when none). The camera pulls back, tilts toward it and shifts its focus a little its way. */
+  comboTarget: THREE.Vector3 | null = null;
+  private comboK = 0;
+  private comboPitch = 0;
+  private comboShift = new THREE.Vector3();
   /** 0..1 flight speed of the followed fighter: widens the FOV and pulls back. */
   speedFx = 0;
   private speedFxS = 0;
@@ -121,7 +127,17 @@ export class CameraRig {
       cam.lookAt(this.orbitCenter.x, this.orbitCenter.y + 1.5, this.orbitCenter.z);
     } else {
       if (this.focus.lengthSq() === 0) this.focus.copy(focus);
-      this.focus.lerp(focus, damp(18, dt));
+      // Air combo framing eases in and out.
+      const ct = this.comboTarget;
+      this.comboK += ((ct ? 1 : 0) - this.comboK) * damp(ct ? 5 : 2.5, dt);
+      if (ct) {
+        _d.subVectors(ct, focus);
+        const hd = Math.max(1, Math.hypot(_d.x, _d.z));
+        this.comboShift.lerp(_v.set(_d.x * 0.3, Math.max(0, _d.y) * 0.4, _d.z * 0.3), damp(6, dt));
+        const wantP = clamp(Math.atan2(ct.y - focus.y, hd) * 0.35, -0.05, 0.3);
+        this.comboPitch += (wantP - this.comboPitch) * damp(5, dt);
+      }
+      this.focus.lerp(_v.copy(focus).addScaledVector(this.comboShift, this.comboK), damp(18, dt));
       if (lockPos) {
         _d.subVectors(lockPos, this.focus);
         const hd = Math.hypot(_d.x, _d.z);
@@ -131,12 +147,13 @@ export class CameraRig {
           this.pitch += (wantPitch - this.pitch) * damp(4, dt);
         }
       }
-      _f.set(Math.sin(this.yaw) * Math.cos(this.pitch), Math.sin(this.pitch), Math.cos(this.yaw) * Math.cos(this.pitch));
+      const pitch = clamp(this.pitch + this.comboPitch * this.comboK, -1.2, 0.6);
+      _f.set(Math.sin(this.yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(this.yaw) * Math.cos(pitch));
       _r.set(-Math.cos(this.yaw), 0, Math.sin(this.yaw));
       _pivot.copy(this.focus).y += this.height;
       _pivot.addScaledVector(_r, this.shoulder);
       this.speedFxS += (this.speedFx - this.speedFxS) * damp(3, dt);
-      let want = this.distance + this.speedFxS * 1.6;
+      let want = this.distance + this.speedFxS * 1.6 + this.comboK * 1.6;
       if (raycast) {
         _d.copy(_f).multiplyScalar(-1);
         const hit = raycast(_pivot, _d, want + 0.4);

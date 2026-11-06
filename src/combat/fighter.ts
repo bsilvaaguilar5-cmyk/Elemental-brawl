@@ -58,6 +58,8 @@ export function newIntent(): Intent {
 
 export interface Controller {
   update(f: Fighter, dt: number): void;
+  /** Bots: their difficulty (Perfect Impact odds). */
+  readonly difficulty?: keyof typeof G.air.perfect.botChance;
 }
 
 export interface StatusInst {
@@ -181,6 +183,8 @@ export class Fighter {
   private savedVel: THREE.Vector3 | null = null;
   private savedAng: THREE.Vector3 | null = null;
   private pendingVel: THREE.Vector3 | null = null;
+  /** Set by freeze(): the next update checks whether a move set a velocity after the freeze. */
+  private freezeFresh = false;
   invuln = 0;
   /** Vanished (Veil): invisible and ignored by auto-targeting. */
   cloak = 0;
@@ -563,6 +567,7 @@ export class Fighter {
       this.savedAng = new THREE.Vector3(av.x, av.y, av.z);
     }
     this.hitstop = Math.min(G.hitstop.max, Math.max(this.hitstop, t));
+    this.freezeFresh = true;
     this.body.setGravityScale(0, true);
     this.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
     this.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
@@ -600,12 +605,14 @@ export class Fighter {
   }
 
   /** Attacker side of an air string: float a moment after an aerial hit lands. */
-  comboHang(t: number = G.air.hang.time): void {
+  comboHang(t: number = G.air.hang.time, stop = true): void {
     if (this.grounded || this.hovering || this.def.numbers.flight) return;
     this.comboHangT = Math.max(this.comboHangT, t);
-    // Stop beside the target: most of the lunge is shed, the fall is held.
+    // Stop beside the target: most of the lunge is shed, the fall is held. A soft hang
+    // (skills, which steer themselves) only breaks the fall.
     const v = this.liveVel(_v);
-    this.setVel(v.set(v.x * 0.2, clamp(v.y, -1, G.air.hang.maxVy), v.z * 0.2));
+    if (stop) this.setVel(v.set(v.x * 0.2, clamp(v.y, -1, G.air.hang.maxVy), v.z * 0.2));
+    else if (v.y < -1) this.setVel(v.setY(-1));
     if (this.hitstop <= 0) this.body.setGravityScale(this.gravityScale(), true);
   }
 
@@ -953,7 +960,12 @@ export class Fighter {
     const I = this.intent;
     // Perfect Impact timing: remember when M1 was pressed (even during hitstop).
     const m1Down = I.press.m1 > 0;
-    if (m1Down && !this.prevM1Press) this.m1PressAt = this.match.time;
+    if (m1Down && !this.prevM1Press) {
+      this.m1PressAt = this.match.time;
+      // Pressing again before the current basic hit has landed is mashing: no Perfect Impact off it.
+      const mv = this.move;
+      if (mv && mv.def.isM1 && mv.data.hitAt === undefined) mv.data.mashed = true;
+    }
     this.prevM1Press = m1Down;
     if (this.comboHangT > 0) {
       this.comboHangT -= dt;
@@ -974,6 +986,13 @@ export class Fighter {
     }
     if (this.hitstop > 0) {
       this.hitstop -= dt;
+      // A move that set this fighter's velocity right after its hit froze them (a self-lift,
+      // a rebound) meant it for after the freeze: keep it instead of the pre-hit velocity.
+      if (this.freezeFresh) {
+        this.freezeFresh = false;
+        const lv = this.body.linvel();
+        if (lv.x * lv.x + lv.y * lv.y + lv.z * lv.z > 2.25) this.pendingVel = new THREE.Vector3(lv.x, lv.y, lv.z);
+      }
       if (this.hitstop <= 0) this.unfreeze();
       else {
         this.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
@@ -1687,7 +1706,7 @@ export class Fighter {
       if (m.connected) {
         const dtp = this.m1PressAt - this.m1HitAt;
         const bot = !this.isPlayer && !this.isDummy;
-        this.perfectReady = bot ? Math.random() < P.botChance[this.match.cfg.difficulty] : dtp >= P.from && dtp <= P.to;
+        this.perfectReady = bot ? Math.random() < P.botChance[this.controller?.difficulty ?? this.match.cfg.difficulty] : !m.data.mashed && dtp >= P.from && dtp <= P.to;
       } else this.perfectReady = false;
     }
     // Burst Cancel: block + dash spends a quarter of the Ultimate meter to cut
@@ -1750,7 +1769,8 @@ export class Fighter {
       this.vel.x = 0;
       this.vel.z = 0;
     }
-    this.body.setLinvel({ x: this.vel.x, y: this.vel.y, z: this.vel.z }, true);
+    // A hit this frame froze us: hitstop holds the body still (and restores velocity after).
+    if (this.hitstop <= 0) this.body.setLinvel({ x: this.vel.x, y: this.vel.y, z: this.vel.z }, true);
 
     if (m.t >= m.startup + m.active + m.endlag) {
       this.move = null;

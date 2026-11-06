@@ -52,6 +52,11 @@ export class BotController implements Controller {
   private comboAt = 0;
   private launchSeen = -1;
   private diveAt = -1;
+  /** Air routes: when to Sky Chase (jump), when to throw the Rising Knee heavy out of a dash, how to end an air string. */
+  private chaseAt = -1;
+  private kneeAt = -1;
+  private airFinisher: 'spike' | 'launch' = 'spike';
+  private airStringSeen = false;
 
   constructor(readonly difficulty: Difficulty) {
     this.p = AI_DIFFICULTY[difficulty];
@@ -177,8 +182,37 @@ export class BotController implements Controller {
       I.m1Held = true;
     }
 
+    // Air string: both airborne with the target juggled — mash basic hits (they home in),
+    // end with a Meteor Spike or (sometimes) a Sky Launch, or hammer them down from above.
+    const juggled = !t.grounded && (t.state === 'stun' || t.state === 'ragdoll') && t.invuln <= 0;
+    const airString = !f.grounded && !f.def.numbers.flight && juggled && dist < 5 && (f.state === 'free' || f.state === 'move');
+    if (airString) {
+      if (!this.airStringSeen) {
+        this.airStringSeen = true;
+        this.airFinisher = chance(0.25 * this.p.techRate) ? 'launch' : 'spike';
+      }
+      const third = f.move?.def.isM1 && f.move.def.m1Index === 2;
+      if ((third || f.m1Index === 3) && this.airFinisher === 'launch') I.jumpHeld = true;
+      this.m1T -= dt;
+      if (this.m1T <= 0) {
+        this.m1T = rand(0.08, 0.15);
+        I.press.m1 = 0.15;
+      }
+      if (f.pos.y > t.pos.y + 0.8 && f.cooldown('heavy') <= 0 && f.m1Index === 0 && chance(dt * 1.5 * this.p.techRate)) I.press.heavy = 0.15;
+    } else if (f.grounded) this.airStringSeen = false;
+    // Dash-in Rising Knee: dash at a standing target and launch out of it.
+    if (canAct && f.grounded && dist > 3.5 && dist < 7 && t.state === 'free' && t.grounded && !t.blocking && f.cooldown('dash') <= 0 && f.cooldown('heavy') <= 0 && chance(dt * 0.35 * this.p.techRate) && this.safeDir(f, _w.set(_v.x, 0, _v.z).normalize(), 6)) {
+      I.move.set(_w.x, _w.z);
+      I.press.dash = 0.15;
+      this.kneeAt = this.time + rand(0.08, 0.14);
+    }
+    if (this.kneeAt > 0 && this.time >= this.kneeAt) {
+      I.press.heavy = 0.15;
+      this.kneeAt = -1;
+    }
+
     // M1 pressure when in range
-    if (dist < 2.7 && Math.abs(_v.y) < 1.8 && t.state !== 'getup' && t.invuln <= 0) {
+    if (!airString && dist < 2.7 && Math.abs(_v.y) < 1.8 && t.state !== 'getup' && t.invuln <= 0) {
       if (!this.comboing) {
         this.comboing = chance(this.p.aggression + 0.2);
         this.comboDropped = false;
@@ -293,15 +327,23 @@ export class BotController implements Controller {
         break;
       }
     }
-    // Pursuit: dash after an enemy just launched.
+    // After a launch: leap after them (Sky Chase) when they're above, else pursuit-dash.
     const L = f.launched;
     if (L && L.at !== this.launchSeen && f.match.time - L.at > 0.12) {
       this.launchSeen = L.at;
-      if (L.target.alive && chance(this.p.techRate) && f.cooldown('dash') <= 0) {
-        const d = _w.subVectors(L.target.pos, f.pos).setY(0).normalize();
-        I.move.set(d.x, d.z);
-        I.press.dash = 0.15;
+      const up = L.target.pos.y - f.pos.y;
+      if (L.target.alive && chance(this.p.techRate)) {
+        if (up > 1 && !f.def.numbers.flight && chance(0.65)) this.chaseAt = this.time + rand(0.04, 0.16);
+        else if (f.cooldown('dash') <= 0) {
+          const d = _w.subVectors(L.target.pos, f.pos).setY(0).normalize();
+          I.move.set(d.x, d.z);
+          I.press.dash = 0.15;
+        }
       }
+    }
+    if (this.chaseAt > 0 && this.time >= this.chaseAt) {
+      I.press.jump = 0.15;
+      this.chaseAt = -1;
     }
     // Dive kick: from above, air dash at the target and kick out of it.
     if (this.diveAt > 0 && this.time >= this.diveAt) {

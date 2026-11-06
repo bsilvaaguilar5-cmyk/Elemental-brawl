@@ -184,7 +184,7 @@ export function launcher(id: string, n: N, fl: Flavor, o: Common & { radial?: bo
       const selfLift = num(n, 'selfLift', 0);
       if (selfLift > 0 && (hits.length || o.radial) && !m.data.lifted) {
         m.data.lifted = true;
-        f.body.setLinvel({ x: f.vel.x * 0.3, y: selfLift * (f.awakened ? 1.1 : 1), z: f.vel.z * 0.3 }, true);
+        f.liftUp(selfLift * (f.awakened ? 1.1 : 1));
         f.airJumps = 0;
         f.airDashes = 0;
       }
