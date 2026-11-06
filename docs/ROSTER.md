@@ -174,3 +174,18 @@ Pause) shows them all with their keys.
 | Forge | Afterimage ▸ Surge Dash | **Phantom Surge** | Burst out of the afterimage into a Surge Dash that is untouchable and hits 20% harder. |
 | Forge | Vortex Snare ▸ Nova Pulse | **Implosion Nova** | Detonate a Nova Pulse in the middle of the gathered crowd that hits 35% harder. |
 | Forge | Element Bolt ▸ Flash Step | **Bolt Step** | Ride your own bolt: a Flash Step that starts at once and backfists 20% harder. |
+
+## Universal air moves (v4.0)
+
+Every fighter (Forge creations included) shares these, built from the basic string, the heavy and movement:
+
+| Move | Input | What it does |
+| --- | --- | --- |
+| **Uppercut** | Hold jump on the 4th basic hit | Launches the target and carries you up with them. A landed uppercut cancels into an air string. |
+| **Air String** | Basic hits in the air | Home in on a juggled target; both fighters float between hits. |
+| **Meteor Spike** | 4th basic hit in the air | Spikes the target off the floor; they bounce back up for a follow-up. |
+| **Sky Launch** | Hold jump on the 4th air hit | Sends the target higher; chase them with a Sky Chase. |
+| **Sky Chase** | Jump right after a launch | Homing leap up to the launched target (also a jump cancel out of any landed hit). |
+| **Rising Knee** | Heavy right out of a dash | Flying-knee launcher that lifts you with the target. Shares the heavy's cooldown. |
+| **Hammer Spike** | Heavy in the air | Dive with both fists and spike the target into the floor. Shares the heavy's cooldown. |
+| **Perfect Impact** | Basic hit pressed right as the last one lands | 1.6× damage, extra hit-stop and meter. Mashing doesn't count. |

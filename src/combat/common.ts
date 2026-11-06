@@ -99,7 +99,6 @@ export function makeM1Moves(n: CharacterNumbers, element: ElementId): MoveDef[] 
           s.damage *= G.air.perfect.damageMult;
           s.hitstop = G.air.perfect.hitstop;
           s.heavy = true;
-          s.name = 'Perfect Impact';
         }
         const hits = meleeSweep(f, m, { range: G.m1.range * ((f.kit.reachMult as number) ?? 1), arc, height: variant === 'downslam' || air ? 2.6 : undefined, spec: s });
         if (hits.length && m.data.hitAt === undefined) {

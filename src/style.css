@@ -1445,6 +1445,46 @@ input[type='range'] {
   font-size: 12px;
   opacity: 0.85;
 }
+.hud-training .trial {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 2px solid rgba(255, 255, 255, 0.1);
+}
+.hud-training .tr-name {
+  font-weight: 900;
+  color: var(--gold);
+}
+.hud-training .tr-ok {
+  font-size: 11px;
+  padding: 1px 6px;
+  margin-left: 4px;
+  border-radius: 6px;
+  background: #3fae6a;
+  color: #fff;
+}
+.hud-training .tr-desc {
+  font-size: 12px;
+  opacity: 0.85;
+  margin: 3px 0 4px;
+}
+.hud-training ol {
+  margin: 0;
+  padding-left: 22px;
+  font-size: 13px;
+}
+.hud-training li {
+  padding: 1px 0;
+  opacity: 0.6;
+}
+.hud-training li.cur {
+  opacity: 1;
+  font-weight: 900;
+}
+.hud-training li.done {
+  opacity: 1;
+  color: #7be89a;
+  text-decoration: line-through;
+}
 
 /* Nameplates */
 .hud-plates,

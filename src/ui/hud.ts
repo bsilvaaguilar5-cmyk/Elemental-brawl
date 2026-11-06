@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { TRIALS } from '../game/trials';
 import { elementIcon, statusIcon, buffIcon, STATUS_INFO, TYPE_COLORS } from './icons';
 import { BUFFS } from '../game/items';
 import { abilityIcon, comboIcon, heavyVariantIcon } from './abilityIcons';
@@ -644,13 +645,21 @@ export class Hud {
         <tr><td>Endlag</td><td>${mv.endlag}f</td><td>Total</td><td>${mv.startup + mv.active + mv.endlag}f</td></tr>
         <tr><td>Damage</td><td>${mv.damage ?? '-'}</td><td>Cooldown</td><td>${mv.cooldown ? mv.cooldown + 's' : '-'}</td></tr></table></div>`
       : '<div class="fd dim">Use a move to see its frame data</div>';
+    let trial = '';
+    if (t.trial >= 0) {
+      const T = TRIALS[t.trial];
+      const cleared = settings.data.profile.trials.includes(T.id);
+      trial = `<div class="trial"><div class="tr-name">TRIAL ${t.trial + 1}/${TRIALS.length} · ${T.name}${cleared ? ' <span class="tr-ok">CLEARED</span>' : ''}</div>
+        <div class="tr-desc">${T.desc}</div>
+        <ol>${T.steps.map((st, i) => `<li class="${i < t.trialStep ? 'done' : i === t.trialStep ? 'cur' : ''}">${st.label}</li>`).join('')}</ol></div>`;
+    }
     this.trainingEl.innerHTML = `
       <div class="t-title">TRAINING</div>
       <div class="row"><span>Dummy</span><b>${t.dummyMode.toUpperCase()}</b></div>
       <div class="row"><span>Combo</span><b>${p.combo.hits} hits · ${Math.round(p.combo.damage)} dmg</b></div>
       <div class="row"><span>Best</span><b>${t.bestCombo} hits · ${Math.round(t.bestDamage)} dmg</b></div>
-      ${fd}
-      <div class="keys"><b>Z</b> dummy mode · <b>X</b> reset · <b>C</b> refill meter · <b>V</b> change dummy · <b>H</b> hitboxes</div>`;
+      ${trial || fd}
+      <div class="keys"><b>Z</b> dummy mode · <b>X</b> reset · <b>C</b> refill meter · <b>V</b> change dummy · <b>H</b> hitboxes · <b>N</b> combo trials</div>`;
   }
 
   private updatePlates(): void {

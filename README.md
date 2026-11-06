@@ -1,8 +1,10 @@
 # Elemental Brawl
 
 A fast, close-range 3D battlegrounds brawler with elemental powers. Fights are built on acrobatic combo
-strings, flips, dive kicks, wall kicks and pursuit dashes, blocking, grabs, air juggles, skill combinations that
-unleash special variants, and big knockback finishers that slam rivals into the floor and the arena dome. Sixteen original fighters battle across six arenas, from a sunset sky plaza to a lava caldera and a storm-wracked tower, with stage hazards and items, an Arcade ladder with a final boss, endless Survival, Team Battle, King of the Hill and Stock modes, a Custom Match screen with mutators, a guided tutorial, photo mode, and a progression system with levels, achievements, titles, skins, emotes, daily challenges and a shop.
+strings and high-speed air combat: uppercut a rival into the sky, leap after them, juggle them with aerial
+strings and Meteor Spike them off the floor, with Perfect Impacts for players who hit on the beat. Add flips,
+dive kicks, wall kicks and pursuit dashes, blocking, grabs, skill combinations that unleash special variants,
+and big knockback finishers that slam rivals into the floor and the arena dome. Sixteen original fighters battle across six arenas, from a sunset sky plaza to a lava caldera and a storm-wracked tower, with stage hazards and items, an Arcade ladder with a final boss, endless Survival, Team Battle, King of the Hill and Stock modes, a Custom Match screen with mutators, a guided tutorial, photo mode, and a progression system with levels, achievements, titles, skins, emotes, daily challenges and a shop.
 Every model, texture, icon and sound is generated in code; the project needs zero asset downloads.
 
 Built with **Vite + TypeScript + Three.js + Rapier**, wrapped as a native macOS app with **Electron**.
@@ -47,6 +49,10 @@ architectures, `@electron/universal` merges them (needs `lipo` or `llvm-lipo`), 
 | Q in the air, then left click | ○ in the air, then □ | **Dive Kick** |
 | Q right after a launch | ○ right after a launch | **Pursuit Dash** after the launched enemy |
 | Space during a landed ability | ✕ during a landed ability | **Jump Cancel**: backflip out of the recovery |
+| Space right after a launch | ✕ right after a launch | **Sky Chase**: leap up after the enemy you launched |
+| Q, then R | ○, then △ | **Rising Knee**: a launcher out of a dash that lifts you with the target |
+| R in the air | △ in the air | **Hammer Spike**: dive and hammer the target into the floor |
+| Left click on the beat | □ on the beat | **Perfect Impact**: press each hit right as the last one lands |
 | Space next to the dome in mid-air | ✕ next to the dome in mid-air | **Wall Kick** (twice per jump) |
 | G | R2 | Awaken when the meter is full; press again while awakened for the Ultimate |
 | Shift (or W + W) | L3 | Sprint |
@@ -56,8 +62,37 @@ architectures, `@electron/universal` merges them (needs `lipo` or `llvm-lipo`), 
 | Esc | Options | Pause |
 
 **Finishers:** the 4th hit of the combo knocks back by default. Hold jump for an **uppercut** that launches
-the target and carries you up after them, or hold crouch (or attack from the air) for a **downslam** that
-spikes them into the floor. A landed basic hit cancels straight into heavy, grab or any ready ability.
+the target and carries you up with them, or hold crouch for a **downslam** that spikes them into the floor.
+In the air the 4th hit is a **Meteor Spike** (or, holding jump, a **Sky Launch**). A landed basic hit cancels
+straight into heavy, grab or any ready ability.
+
+### Air combat
+
+The core loop is launch, chase, juggle, spike:
+
+- **Launch:** the uppercut finisher, Heavy, Rising Knee (heavy out of a dash) and launcher abilities send the
+  target up. The uppercut and Rising Knee carry you up alongside them.
+- **Chase:** press jump right after a launch for a **Sky Chase**, a homing leap up to the target (it also works
+  as a jump cancel out of any hit that landed). Dashing instead still gives the Pursuit Dash.
+- **Juggle:** basic hits in the air home in on a juggled target and keep you both floating between hits, so a
+  full four-hit string fits in the air; a landed uppercut cancels straight into it. Abilities that hit an
+  airborne target while you're airborne hold you up too.
+- **Spike:** the 4th air hit is a **Meteor Spike** that slams the target off the floor so they bounce back up
+  for more; **Hammer Spike** (heavy in the air) does the same from above. Hold jump on the 4th air hit for a
+  **Sky Launch** instead and go again.
+- **Perfect Impact:** press each basic hit right as the last one lands (a rhythm, not mashing: a press before
+  the current hit lands doesn't count) for a heavy, meter-building blow with its own flash and sound.
+
+Juggles stay fair: air hangs run out after nine air hits, combo scaling cuts damage and hitstun on long
+strings, and the target can always Evasive out. Bots use every part of the loop.
+
+**Hitboxes** are capsules: a strike reaches from the attacker's chest along the move's arc, tilting up or down
+toward an airborne or downed target, plus the striking limb itself, tested against each fighter's body capsule
+(which tips over with a ragdolled body and grows with big bosses). Fast lunges are swept between frames. Turn on
+**Settings → Show Hitboxes** (or press **H** in the Training Room) to see them.
+
+The **combo camera** pulls back, tilts up and leans toward the target while you juggle, so both fighters stay
+in frame.
 
 Plug in a DualSense (USB or Bluetooth) and press any button: menus, the HUD and the controls page switch to
 PlayStation glyphs automatically and back to keys when you touch the keyboard. The controller vibrates on hits
@@ -289,10 +324,13 @@ settings.
   Regeneration, Meter Rush, Giants, Big Heads, Hazard Frenzy).
 - **Free-for-All**: you vs up to 7 bots, first to 10 KOs.
 - **1v1 Duel**: best of 3 rounds.
-- **Training Room**: infinite-health dummy (idle / block / attack), combo damage and frame data.
+- **Training Room**: infinite-health dummy (idle / block / attack), combo damage, frame data, the hitbox view
+  (**H**) and seven **combo trials** (**N** to cycle): Launch & Follow, Meteor Drop, Sky Chase, Knee Lift, Skill
+  Juggle, Perfect Rhythm and Stairway. Each lists its route and ticks steps off as they land; clears are saved.
 - **Local 1v1**: two players on one screen, split down the middle, best of 3 rounds.
-- **Tutorial**: twelve guided steps on a practice dummy (movement, attacks, heavy and grab, abilities, a
-  skill combination, blocking, Awakening and the Ultimate), with the real key or button names.
+- **Tutorial**: fifteen guided steps on a practice dummy (movement, attacks, heavy, launching and air
+  strings, spikes, Perfect Impact, grab, abilities, a skill combination, blocking, Awakening and the
+  Ultimate), with the real key or button names.
 
 **Items** drop onto the arena in Versus matches (and Custom Match lets you set how often): Health Orbs, Element
 Cores (+50 meter), Swift Boots (haste), Power Gauntlets (+30% damage), Aegis Shells (half damage taken),
@@ -327,7 +365,7 @@ way), and a KO it causes counts for whoever hit the victim last.
 
 ## Progression
 
-Your profile (Customise → Profile) keeps lifetime stats, XP and level, 33 achievements, titles and skins.
+Your profile (Customise → Profile) keeps lifetime stats, XP and level, 46 achievements, titles and skins.
 Every match pays XP for playing, winning, KOs, damage, reactions, skill combinations and long combos, plus
 Arcade score and Survival waves; the results screen shows each line, the level bar filling and anything
 new you unlocked. Achievements award titles (shown on results) and skins: nine colour schemes (Classic,

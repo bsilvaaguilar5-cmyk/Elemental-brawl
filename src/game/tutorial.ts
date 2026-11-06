@@ -8,6 +8,7 @@ import type { Fighter } from '../combat/fighter';
 import type { MoveDef } from '../combat/types';
 import type { CharacterDef, ComboDef } from '../characters/types';
 import type { HudLine, ModeRules } from './modes';
+import type { TechId } from './trials';
 
 // ============================================================================
 // Tutorial: a guided run on a practice dummy. Each step names its controls
@@ -61,6 +62,11 @@ export class TutorialMode implements ModeRules {
   private refillT = 0;
   private combo: ComboDef | null = null;
   private dummyHeals = true;
+  /** Air-combat lesson trackers. */
+  private airHits = 0;
+  private spikes = 0;
+  private perfects = 0;
+  private stepT = 0;
 
   constructor(
     private m: Match,
@@ -127,6 +133,27 @@ export class TutorialMode implements ModeRules {
         text: (K) => `Press ${k(K.heavy)} for a heavy attack. It cracks guards and sends people flying.`,
         progress: () => this.heavies,
         enter: () => (this.heavies = 0),
+      },
+      {
+        title: 'Launch',
+        text: (K) => `Basic hits again, but on the fourth hold ${k(K.jump)} to uppercut the dummy into the air. You rise with it: keep pressing ${k(K.m1)} to hit it in the air twice.`,
+        progress: () => this.airHits / 2,
+        enter: () => (this.airHits = 0),
+      },
+      {
+        title: 'Spike',
+        text: (K) => `Finish an air string: the fourth hit in the air is a Meteor Spike that slams them off the floor. ${k(K.heavy)} in the air does it too (Hammer Spike).`,
+        progress: () => this.spikes,
+        enter: () => (this.spikes = 0),
+      },
+      {
+        title: 'Perfect Impact',
+        text: (K) => `Timing beats mashing: press ${k(K.m1)} once per hit, right as the last one lands, for a Perfect Impact (more damage, more meter).`,
+        progress: () => (this.perfects > 0 || this.m.time - this.stepT > 40 ? 1 : 0),
+        enter: () => {
+          this.perfects = 0;
+          this.stepT = this.m.time;
+        },
       },
       {
         title: 'Grab',
@@ -196,6 +223,13 @@ export class TutorialMode implements ModeRules {
         },
       },
     ];
+  }
+
+  onTech(f: Fighter, tech: TechId): void {
+    if (f !== this.player) return;
+    if (tech === 'airHit') this.airHits++;
+    else if (tech === 'meteor' || tech === 'hammer') this.spikes++;
+    else if (tech === 'perfect') this.perfects++;
   }
 
   private enter(i: number): void {

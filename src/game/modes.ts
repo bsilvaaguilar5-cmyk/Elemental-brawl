@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { TRIALS, stepMatches, type TechId } from './trials';
+import { progress } from './progress';
 import { ROSTER, BOT_POOL, getChar, randomChar } from '../characters/registry';
 import { BotController, DummyController, type DummyMode } from '../ai/bot';
 import { pick, rand, TAU } from '../core/math';
@@ -36,6 +38,8 @@ export interface ModeRules {
   onSkillCombo?(f: Fighter, c: ComboDef): void;
   /** A Perfect Impact landed (combo trials and the tutorial watch for it). */
   onPerfect?(f: Fighter, t: Fighter): void;
+  /** An air-combat event (combo trials and the tutorial watch these). */
+  onTech?(f: Fighter, tech: TechId): void;
   onKey?(code: string): void;
   /** False once the round/match is decided, so stray KOs don't count. */
   countsKO?(): boolean;
@@ -364,6 +368,10 @@ export class TrainingMode implements ModeRules {
   lastMove: MoveDef | null = null;
   bestCombo = 0;
   bestDamage = 0;
+  /** Combo trial in progress (-1: none), the next step to land, and a short pause after a clear. */
+  trial = -1;
+  trialStep = 0;
+  trialClearT = 0;
   constructor(
     private m: Match,
     private cfg: MatchConfig,
@@ -419,11 +427,44 @@ export class TrainingMode implements ModeRules {
     } else if (code === 'KeyH') {
       m.debug.enabled = !m.debug.enabled;
       m.hud.popup(m.debug.enabled ? 'HITBOXES ON' : 'HITBOXES OFF', m.player!.pos, 0x7ac8ff, 'small');
+    } else if (code === 'KeyN') {
+      // Cycle the combo trials (and back to free training).
+      this.trial = this.trial + 1 >= TRIALS.length ? -1 : this.trial + 1;
+      this.trialStep = 0;
+      this.trialClearT = 0;
+      this.onKey('KeyX');
+      m.player!.cooldowns.clear();
+      m.hud.banner(this.trial < 0 ? 'FREE TRAINING' : `TRIAL ${this.trial + 1}: ${TRIALS[this.trial].name.toUpperCase()}`, 0xffd04a, 1.4);
+    }
+  }
+
+  onTech(f: Fighter, tech: TechId): void {
+    if (!f.isPlayer || this.trial < 0 || this.trialClearT > 0) return;
+    const T = TRIALS[this.trial];
+    const step = T.steps[this.trialStep];
+    if (!step || !stepMatches(step, tech)) return;
+    const m = this.m;
+    this.trialStep++;
+    m.audio.play('uiClick', { vol: 0.8, pitch: 1 + this.trialStep * 0.08 });
+    if (this.trialStep >= T.steps.length) {
+      this.trialClearT = 2;
+      m.hud.banner('TRIAL CLEAR!', 0xffd04a, 1.8);
+      m.audio.play('victory', { vol: 0.6 });
+      const got = progress.clearTrial(T.id);
+      for (const a of got) m.hud.popup(`ACHIEVEMENT: ${a.name.toUpperCase()}`, f.pos, 0xffd04a, 'big');
     }
   }
 
   update(dt: number): void {
     const p = this.m.player!;
+    // Trials: dropping the combo restarts the route; a clear shows for a moment, then resets.
+    if (this.trialClearT > 0) {
+      this.trialClearT -= dt;
+      if (this.trialClearT <= 0) this.trialStep = 0;
+    } else if (this.trial >= 0 && this.trialStep > 0 && p.combo.hits === 0 && this.dummy.state !== 'stun' && this.dummy.state !== 'ragdoll') {
+      this.trialStep = 0;
+      this.m.hud.popup('DROPPED', p.pos, 0xff8a6a, 'small');
+    }
     if (p.combo.hits > this.bestCombo) this.bestCombo = p.combo.hits;
     if (p.combo.damage > this.bestDamage) this.bestDamage = p.combo.damage;
     for (const f of this.m.fighters) {

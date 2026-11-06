@@ -1155,9 +1155,21 @@ export class Menus {
     const dash = glyph('Q', 'circle');
     const m1 = glyph('E', 'square');
     const jump = glyph('Space', 'cross');
+    const heavy = glyph('R', 'triangle');
     const tech = (keys: string, name: string, desc: string) => `<div class="tech-row"><div class="tk">${keys}</div><div><b>${name}</b><span>${desc}</span></div></div>`;
     this.comboBodyEl.innerHTML = `<div class="combo-howto">Use the first skill, then the second while the first is recovering or within a second after it. The second skill's slot glows <b>gold</b> while its combo is ready, and the combo takes over that slot's cooldown.</div>
       <div class="combo-section">SKILL COMBINATIONS</div>${rows}
+      <div class="combo-section">AIR COMBAT · EVERY FIGHTER</div>
+      <div class="tech-list">
+        ${tech(`${m1} ×3, hold ${jump} + ${m1}`, 'Uppercut', 'The fourth basic hit launches the target and carries you up with them. Keep pressing to start an air string.')}
+        ${tech(`${m1} in the air`, 'Air String', 'Basic hits in the air home in on a juggled target and keep you both floating between hits.')}
+        ${tech(`4th ${m1} in the air`, 'Meteor Spike', 'Ends an air string by slamming the target off the floor so they bounce back up for more.')}
+        ${tech(`hold ${jump} on the 4th air ${m1}`, 'Sky Launch', 'Sends the target even higher instead: jump after them and go again.')}
+        ${tech(`${jump} right after a launch`, 'Sky Chase', 'Leap up after the enemy you just launched (also a jump cancel out of any hit that landed).')}
+        ${tech(`${dash}, then ${heavy}`, 'Rising Knee', 'Heavy straight out of a dash: a flying knee that launches the target and lifts you with them.')}
+        ${tech(`${heavy} in the air`, 'Hammer Spike', 'Dive with both fists and hammer the target into the floor.')}
+        ${tech(`${m1} right as a hit lands`, 'Perfect Impact', 'Press each basic hit on the beat of the last one (no mashing) for a heavy, meter-building blow.')}
+      </div>
       <div class="combo-section">ACROBATICS · EVERY FIGHTER</div>
       <div class="tech-list">
         ${tech(`${dash} in the air, then ${m1}`, 'Dive Kick', 'Dive heel-first at the target: spikes airborne enemies, knocks grounded ones down and bounces you back up with your air jump and air dash restored.')}
@@ -1276,6 +1288,12 @@ export class Menus {
       ['Q in the air, then Left Click', 'Dive Kick: spike or knock down the target and bounce back up'],
       ['Q right after a launch', 'Pursuit Dash: home in on the enemy you just launched'],
       ['Space during a landed skill', 'Jump Cancel: backflip out of the recovery'],
+      ['Hold Space on the 4th hit', 'Uppercut: launch them and rise with them, then keep hitting in the air'],
+      ['4th hit in the air', 'Meteor Spike (hold Space instead for a Sky Launch)'],
+      ['Space right after a launch', 'Sky Chase: leap up after the enemy you launched'],
+      ['Q, then R', 'Rising Knee: a launcher straight out of a dash'],
+      ['R in the air', 'Hammer Spike: dive and hammer them into the floor'],
+      ['Left Click on the beat', 'Perfect Impact: press each hit right as the last one lands'],
       ['Space at the dome wall', 'Wall Kick (in mid-air, twice per jump)'],
       ['G', 'Awaken (meter full) · Ultimate (while awakened)'],
       ['Mouse', 'Camera'],
@@ -1319,7 +1337,8 @@ export class Menus {
       ${prow(padGlyph('l2') + ' + ' + padGlyph('square') + padGlyph('triangle') + padGlyph('circle') + padGlyph('cross'), 'Abilities 1-4')}
       ${prow(padGlyph('circle') + ' ▸ ' + padGlyph('square'), 'In the air: Dive Kick')}
       ${prow(padGlyph('circle'), 'Right after a launch: Pursuit Dash')}
-      ${prow(padGlyph('cross'), 'During a landed ability: Jump Cancel · at the dome: Wall Kick')}
+      ${prow(padGlyph('cross'), 'During a landed ability: Jump Cancel · at the dome: Wall Kick · after a launch: Sky Chase')}
+      ${prow(padGlyph('circle') + ' ▸ ' + padGlyph('triangle') + ' · ' + padGlyph('triangle') + ' in the air', 'Rising Knee · Hammer Spike')}
       ${prow(padGlyph('r2'), 'Awaken · Ultimate')}
       ${prow(padGlyph('l3'), 'Sprint')}
       ${prow(padGlyph('r3'), 'Lock-on')}

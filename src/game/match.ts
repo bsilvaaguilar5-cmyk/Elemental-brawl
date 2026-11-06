@@ -25,11 +25,12 @@ import { PlayerController, type LocalPlayer } from './player';
 import { BotController } from '../ai/bot';
 import { getSource, kbmSource, type InputKind, type KeyLabels } from '../core/sources';
 import { createMode, type ModeRules } from './modes';
+import type { TechId } from './trials';
 import type { App } from '../core/app';
 import type { ArcadeFight } from './arcade';
 import { setRigSkin, type SkinId } from '../characters/skins';
 import type { CharacterDef, ComboDef } from '../characters/types';
-import type { MoveDef, CharId } from '../combat/types';
+import type { MoveDef, CharId, HitSpec } from '../combat/types';
 import { GLOBAL, type Difficulty } from '../config/characters';
 import { clamp } from '../core/math';
 import type { Hud } from '../ui/hud';
@@ -114,6 +115,10 @@ export interface FighterResult {
   pursuits: number;
   hazardKOs: number;
   items: number;
+  perfects: number;
+  spikes: number;
+  skyChases: number;
+  airHits: number;
 }
 
 export interface MatchResult {
@@ -482,8 +487,27 @@ export class Match {
       this.vfx.shockwave(f.pos.clone().setY(f.pos.y - 0.8), ec.light, 2.4, 0.25, { opacity: 0.8 });
       this.vfx.burst(f.pos.clone().setY(f.pos.y - 0.8), { count: 10, color: ec.light, color2: 0xffffff, speed: [2, 5], life: [0.2, 0.4], size: [0.06, 0.12], shape: 'spark', flat: true });
       if (f.isPlayer) this.hud.popup('SKY CHASE', f.pos, ec.light, 'small');
+      this.tech(f, 'skyChase');
     } else this.vfx.shockwave(f.chest(), ec.light, 2, 0.2, { normal: f.forward(new THREE.Vector3()) });
     if (f.isPlayer) this.camRig.kickFov(6);
+  }
+
+  /** An air-combat event for the mode (trials, tutorial). */
+  tech(f: Fighter, id: TechId): void {
+    this.mode.onTech?.(f, id);
+  }
+
+  /** A hit landed: name the air-combat tech it was. Airborne flags are from just before the hit. */
+  onHitLanded(att: Fighter, _tgt: Fighter, spec: HitSpec, tgtAir: boolean, attAir: boolean): void {
+    if (!this.mode.onTech) return;
+    const named: Record<string, TechId> = { Uppercut: 'uppercut', 'Sky Launch': 'skyLaunch', 'Meteor Spike': 'meteor', 'Hammer Spike': 'hammer', 'Rising Knee': 'risingKnee' };
+    const n = named[spec.name];
+    if (n) this.tech(att, n);
+    else if (spec.isM1) this.tech(att, attAir && tgtAir ? 'airHit' : 'm1');
+    else {
+      if (spec.type === 'LAUNCHER') this.tech(att, 'launcher');
+      if (attAir && tgtAir && spec.name !== 'Dive Kick') this.tech(att, 'airSkill');
+    }
   }
 
   /** The airborne enemy `f` is juggling right now (nearest), for the combo camera. */
@@ -524,6 +548,7 @@ export class Match {
     if (f.isPlayer) this.hud.flash(0xfff2c0, 0.12);
     this.rumble(f, 0.8, 1, 200);
     this.mode.onPerfect?.(f, t);
+    this.tech(f, 'perfect');
   }
 
   onCounterWhiff(f: Fighter): void {
@@ -629,6 +654,7 @@ export class Match {
     this.audio.play('land', { pos: at, vol: 1 });
     if (f.isPlayer || f.lastAttacker?.isPlayer) this.camRig.addTrauma(clamp(speed / 55, 0.2, 0.6));
     this.props.breakInRadius(at, 1.6 * k, speed * 0.6);
+    if (f.lastAttacker && this.time - f.lastAttackTime < 2) this.tech(f.lastAttacker, 'bounce');
     if (f.alive) {
       const dmg = Math.min(GI.damageMax, GI.damage + (speed - GI.minSpeed) * GI.damagePerSpeed);
       this.combat.dot(f, dmg, f.lastAttacker, 'Ground Slam', true);
@@ -847,6 +873,10 @@ export class Match {
         pursuits: f.stats.pursuits,
         hazardKOs: f.stats.hazardKOs,
         items: f.stats.items,
+        perfects: f.stats.perfects,
+        spikes: f.stats.spikes,
+        skyChases: f.stats.skyChases,
+        airHits: f.stats.airHits,
       }));
   }
 

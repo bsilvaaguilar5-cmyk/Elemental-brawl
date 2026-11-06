@@ -47,6 +47,12 @@ export interface PlayerProfile {
   /** Lifetime counters added in 3.0. */
   items: number;
   challenges: number;
+  /** Air combat (4.0): Perfect Impacts, spikes, Sky Chases, air hits, cleared combo trial ids. */
+  perfects: number;
+  spikes: number;
+  skyChases: number;
+  airHits: number;
+  trials: string[];
 }
 
 export const DEFAULT_PROFILE: PlayerProfile = {
@@ -82,9 +88,14 @@ export const DEFAULT_PROFILE: PlayerProfile = {
   daily: { day: '', ids: [], progress: [], done: [] },
   items: 0,
   challenges: 0,
+  perfects: 0,
+  spikes: 0,
+  skyChases: 0,
+  airHits: 0,
+  trials: [],
 };
 
-const COUNTERS = ['xp', 'matches', 'wins', 'kos', 'deaths', 'damage', 'bestCombo', 'ringOuts', 'counters', 'reactions', 'skillCombos', 'ultimates', 'wallKicks', 'pursuits', 'hazardKOs', 'arcadeClears', 'arcadeBestScore', 'survivalBest', 'shards', 'items', 'challenges'] as const;
+const COUNTERS = ['xp', 'matches', 'wins', 'kos', 'deaths', 'damage', 'bestCombo', 'ringOuts', 'counters', 'reactions', 'skillCombos', 'ultimates', 'wallKicks', 'pursuits', 'hazardKOs', 'arcadeClears', 'arcadeBestScore', 'survivalBest', 'shards', 'items', 'challenges', 'perfects', 'spikes', 'skyChases', 'airHits'] as const;
 
 function count(v: unknown): number {
   return typeof v === 'number' && isFinite(v) && v > 0 ? Math.floor(v) : 0;
@@ -104,7 +115,7 @@ function strMap(v: unknown): Record<string, string> {
 
 export function sanitizeProfile(raw: unknown): PlayerProfile {
   const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
-  const p: PlayerProfile = { ...DEFAULT_PROFILE, charPlays: {}, charWins: {}, stageWins: {}, achievements: {}, skins: {}, owned: [], daily: { day: '', ids: [], progress: [], done: [] } };
+  const p: PlayerProfile = { ...DEFAULT_PROFILE, charPlays: {}, charWins: {}, stageWins: {}, achievements: {}, skins: {}, owned: [], trials: [], daily: { day: '', ids: [], progress: [], done: [] } };
   for (const k of COUNTERS) p[k] = count(r[k]);
   p.charPlays = numMap(r.charPlays);
   p.charWins = numMap(r.charWins);
@@ -115,6 +126,7 @@ export function sanitizeProfile(raw: unknown): PlayerProfile {
   p.title = typeof r.title === 'string' && /^[\w-]{1,24}$/.test(r.title) ? r.title : 'rookie';
   p.tutorialDone = r.tutorialDone === true;
   const id = (v: unknown) => typeof v === 'string' && /^[\w:-]{1,40}$/.test(v);
+  p.trials = Array.isArray(r.trials) ? [...new Set((r.trials as unknown[]).filter((x): x is string => typeof x === 'string' && /^[a-z]{1,20}$/.test(x)))].slice(0, 40) : [];
   p.owned = Array.isArray(r.owned) ? [...new Set((r.owned as unknown[]).filter(id) as string[])].slice(0, 200) : [];
   p.emote = id(r.emote) ? (r.emote as string) : 'wave';
   const d = (r.daily && typeof r.daily === 'object' ? r.daily : {}) as Record<string, unknown>;

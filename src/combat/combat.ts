@@ -212,6 +212,8 @@ export class CombatSystem {
     }
 
     // ---- Damage --------------------------------------------------------------
+    const tgtAir = !tgt.grounded && !tgt.hovering;
+    const attAir = !att.grounded && !att.hovering;
     tgt.hitWhileFrozen = tgt.state === 'stun' && tgt.stunKind === 'frozen';
     let dmg = spec.damage * att.damageMult();
     // Variant moves (skill combos) hit harder or softer than their base move.
@@ -402,6 +404,7 @@ export class CombatSystem {
     if (reaction) this.triggerReaction(reaction, att, tgt);
     if (live) live.def.onHitTarget?.(att, tgt, spec);
     att.def.onHitDealt?.(att, tgt, spec);
+    m.onHitLanded(att, tgt, spec, tgtAir, attAir);
     return armored ? 'armored' : 'hit';
   }
 

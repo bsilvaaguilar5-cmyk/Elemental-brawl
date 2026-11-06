@@ -1,4 +1,5 @@
 import { settings } from '../core/settings';
+import { TRIALS } from './trials';
 import { STAGES, type StageId } from '../world/stages';
 import { SKINS, getSkin, type SkinId } from '../characters/skins';
 import { SHOP_TITLES, countChallenges, owns } from './shop';
@@ -95,6 +96,13 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   { id: 'hill', name: 'King of the Hill', desc: 'Win a King of the Hill match.', xp: 150, check: (_p, m) => !!m && m.won && m.rule === 'koth' },
   { id: 'items25', name: 'Scavenger', desc: 'Pick up 25 items.', xp: 150, check: (p) => p.items >= 25 },
   { id: 'newblood', name: 'New Blood', desc: 'Win with Ferra and with Calla.', xp: 200, check: (p) => (p.charWins.ferra ?? 0) > 0 && (p.charWins.calla ?? 0) > 0 },
+  { id: 'perfect_1', name: 'On the Beat', desc: 'Land a Perfect Impact in a match.', xp: 100, check: (p) => p.perfects >= 1 },
+  { id: 'perfect_50', name: 'Metronome', desc: 'Land 50 Perfect Impacts.', xp: 400, title: 'metronome', check: (p) => p.perfects >= 50 },
+  { id: 'spike_25', name: 'Meteor Shower', desc: 'Spike 25 foes into the floor.', xp: 250, check: (p) => p.spikes >= 25 },
+  { id: 'skychase_20', name: 'Skybound', desc: 'Sky Chase 20 launched foes.', xp: 200, check: (p) => p.skyChases >= 20 },
+  { id: 'air_200', name: 'Cloud Walker', desc: 'Land 200 basic hits in the air.', xp: 300, title: 'aerialist', check: (p) => p.airHits >= 200 },
+  { id: 'trials_3', name: 'Student of the Air', desc: 'Clear 3 combo trials in the Training Room.', xp: 150, check: (p) => p.trials.length >= 3 },
+  { id: 'trials_all', name: 'Combo Scholar', desc: 'Clear every combo trial in the Training Room.', xp: 500, title: 'scholar', check: (p) => TRIALS.every((t) => p.trials.includes(t.id)) },
 ];
 
 export interface TitleDef {
@@ -125,6 +133,9 @@ function titleName(id: string): string {
       veteran: 'Veteran',
       grandmaster: 'Grandmaster',
       grinder: 'The Grinder',
+      metronome: 'The Metronome',
+      aerialist: 'Aerialist',
+      scholar: 'Combo Scholar',
     } as Record<string, string>
   )[id] ?? id;
 }
@@ -213,6 +224,14 @@ class Progress {
     return got;
   }
 
+  /** A combo trial was cleared (Training Room); returns achievements it unlocked. */
+  clearTrial(id: string): AchievementDef[] {
+    if (!this.p.trials.includes(id)) this.p.trials.push(id);
+    const got = this.evaluate(null);
+    settings.touch();
+    return got;
+  }
+
   /** Fold a finished match into the profile; returns what it earned. */
   record(r: MatchResult, cfg: MatchConfig, stage: StageId): Reward {
     const p = this.p;
@@ -253,6 +272,10 @@ class Progress {
         p.pursuits += me.pursuits;
         p.hazardKOs += me.hazardKOs;
         p.items += me.items;
+        p.perfects += me.perfects;
+        p.spikes += me.spikes;
+        p.skyChases += me.skyChases;
+        p.airHits += me.airHits;
       }
       // XP
       if (cfg.mode === 'couch') add('Local match', 60);
