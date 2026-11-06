@@ -2,7 +2,7 @@
 
 A fast, close-range 3D battlegrounds brawler with elemental powers. Fights are built on acrobatic combo
 strings, flips, dive kicks, wall kicks and pursuit dashes, blocking, grabs, air juggles, skill combinations that
-unleash special variants, and big knockback finishers that slam rivals into the floor and the arena dome. Fourteen original fighters battle across six arenas, from a sunset sky plaza to a lava caldera and a storm-wracked tower, with stage hazards, an Arcade ladder with a final boss, endless Survival, a guided tutorial and a progression system with levels, achievements, titles and unlockable skins.
+unleash special variants, and big knockback finishers that slam rivals into the floor and the arena dome. Sixteen original fighters battle across six arenas, from a sunset sky plaza to a lava caldera and a storm-wracked tower, with stage hazards and items, an Arcade ladder with a final boss, endless Survival, Team Battle, King of the Hill and Stock modes, a Custom Match screen with mutators, a guided tutorial, photo mode, and a progression system with levels, achievements, titles, skins, emotes, daily challenges and a shop.
 Every model, texture, icon and sound is generated in code; the project needs zero asset downloads.
 
 Built with **Vite + TypeScript + Three.js + Rapier**, wrapped as a native macOS app with **Electron**.
@@ -51,6 +51,7 @@ architectures, `@electron/universal` merges them (needs `lipo` or `llvm-lipo`), 
 | G | R2 | Awaken when the meter is full; press again while awakened for the Ultimate |
 | Shift (or W + W) | L3 | Sprint |
 | Middle click / Tab | R3 | Lock-on |
+| B | D-pad ↑ | Emote (equip yours in the Shop) |
 | C or Ctrl | D-pad ↓ | Crouch (downslam finisher) · fly down as Orion |
 | Esc | Options | Pause |
 
@@ -104,6 +105,8 @@ mechanic; no two abilities work the same way. The full design sheet, with each a
 | Sora Vance, *The Resonant* | Sound | Disruptor | Tempo (beat) | Sonic Somersault, Silence Shriek, Resonant Strike, Doppler Dash | Crescendo |
 | Magnus Golem, *The Prism Bastion* | Crystal | Juggernaut | Crystal Integrity | Prism Aegis, Geode Cannonball, Mirror Shards, Crystal Lance | Titanform |
 | Zephyrine Nightshade, *The Gravity Weaver* | Void | Technical | Void | Gravity Well, Void Dive, Orbit Kick, Rift Recall | Collapse |
+| Ferra Calloway, *The Lodestar* | Metal | Grappler | Charge | Lodestone Yank, Scrap Cyclone, Repulsor Pulse, Railspike Drop | Magnetar Crush |
+| Calla Inkwright, *The Calligrapher* | Ink | Zoner | Inspiration → Masterstroke | Brush Dash, Ink Serpent, Splash Canvas, Grand Stroke | Masterpiece |
 | Orion Vance, *The Paragon* | Force | **Overpowered** | Solar | Rocket Punch, Searing Gaze, Piston Barrage, Planet Breaker | Worldbreaker |
 | Super Mateo Potato, *The Spectrum* | Prism (all) | **Overpowered** | Element wheel | Rainbow Dash, Rainbow Rave, Element Shift, Spud Meteor | Infinite Spectrum |
 
@@ -190,6 +193,12 @@ the shared acrobatics. Bots use combos, pursuit dashes and dive kicks too.
 | Zephyrine | Gravity Well ▸ Orbit Kick | **Accretion Disc** |
 | Zephyrine | Orbit Kick ▸ Void Dive | **Slingshot Meteor** |
 | Zephyrine | Rift Recall ▸ Orbit Kick | **Rift Orbit** |
+| Ferra | Lodestone Yank ▸ Railspike Drop | **Lodestar Drop** |
+| Ferra | Scrap Cyclone ▸ Repulsor Pulse | **Shrapnel Nova** |
+| Ferra | Railspike Drop ▸ Lodestone Yank | **Recall Strike** |
+| Calla | Brush Dash ▸ Grand Stroke | **Upward Flourish** |
+| Calla | Ink Serpent ▸ Splash Canvas | **Serpent Pool** |
+| Calla | Splash Canvas ▸ Brush Dash | **Drag the Paint** |
 | Mateo | Rainbow Dash ▸ Rainbow Rave | **Double Rainbow** |
 | Mateo | Element Shift ▸ Rainbow Dash | **Prism Shift Dash** |
 | Mateo | Rainbow Rave ▸ Spud Meteor | **Spud Spike** |
@@ -270,12 +279,28 @@ settings.
   final rank (S to D). The ladder ramps up from the difficulty you pick.
 - **Survival**: endless waves with one life. A breather and some health between waves, an Elite boss every
   fifth wave, and foes that hit harder the longer you last. Your best wave is saved.
+- **Team Battle**: three on three with bot teammates (no friendly fire), first team to 15 KOs.
+- **King of the Hill**: stand in the glowing zone to score; it moves every 30 seconds, and a contested hill
+  scores for nobody. Bots play the objective.
+- **Stock Battle**: three lives each, last fighter (or team) standing wins; once you are out you spectate a
+  teammate.
+- **Custom Match**: every Versus rule in one screen: KOs, lives or the hill; up to four teams; 2–8 fighters;
+  goal; time limit; bot difficulty; item frequency; and eight mutators (Low Gravity, Turbo, Glass Cannon,
+  Regeneration, Meter Rush, Giants, Big Heads, Hazard Frenzy).
 - **Free-for-All**: you vs up to 7 bots, first to 10 KOs.
 - **1v1 Duel**: best of 3 rounds.
 - **Training Room**: infinite-health dummy (idle / block / attack), combo damage and frame data.
 - **Local 1v1**: two players on one screen, split down the middle, best of 3 rounds.
 - **Tutorial**: twelve guided steps on a practice dummy (movement, attacks, heavy and grab, abilities, a
   skill combination, blocking, Awakening and the Ultimate), with the real key or button names.
+
+**Items** drop onto the arena in Versus matches (and Custom Match lets you set how often): Health Orbs, Element
+Cores (+50 meter), Swift Boots (haste), Power Gauntlets (+30% damage), Aegis Shells (half damage taken),
+Hourglasses (reset cooldowns) and Storm Charms (lightning on the nearest foes). Timed power-ups show next to
+your status icons.
+
+**Photo mode** (pause menu) freezes the match under a free camera: drag to look, WASD / Q / E to fly, scroll
+to zoom, six filters, and **P** saves a PNG (into Pictures/Elemental Brawl in the desktop app).
 
 The KO that decides a match plays out in slow motion with an orbiting camera shot, and an announcer calls
 out first blood, multi-KOs, KO streaks, revenge, shutdowns and long combos (on screen, and spoken with the
@@ -295,6 +320,8 @@ hazards. Pick one (or Random) in the fighter-select footer, and switch hazards o
 | **Verdant Ruins** | Fireflies | Bounce mushrooms fling you skyward; healing blossoms bloom |
 | **Eclipse Throne** | Violet motes | None (unlocks when you clear Arcade) |
 
+Each stage has its own battle music: tempo, key, chord progression and instruments.
+
 Every hazard is telegraphed before it hits, hits everyone (bots on higher difficulties step out of the
 way), and a KO it causes counts for whoever hit the victim last.
 
@@ -306,6 +333,10 @@ Arcade score and Survival waves; the results screen shows each line, the level b
 new you unlocked. Achievements award titles (shown on results) and skins: nine colour schemes (Classic,
 Rival, Champion Gold, Eclipse, Glacier, Magma, Wildgrowth, Stormcaller, Prism) that any fighter can wear,
 picked under the preview in fighter select.
+
+Every match also pays **Shards**. Three **daily challenges** (new ones at local midnight) pay extra, and the
+**Shop** (Customise tab) sells six more skins, eight emotes and titles. Equip an emote there and press **B**
+(D-pad ↑) in a match; your fighter also plays it after the winning KO.
 
 The main menu is a tabbed hub (Home, Play, Fighters, Customise) over a live, blurred arena brawl. It works
 with the mouse, the keyboard (arrows / Enter / Esc, Q and E for tabs) or a controller (D-pad / ✕ / ○, L1 and

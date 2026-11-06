@@ -540,7 +540,7 @@ export const CHARACTERS = {
   // --------------------------------------------------------------------------
   // Super Mateo Potato: Orion's equal, every element in one. Player-only.
   ferra: {
-    stats: { walkSpeed: 7.3, jump: 12, weight: 1.12, airControl: 0.95, dashCooldown: 1.4, maxHealth: 100 },
+    stats: { walkSpeed: 7.3, jump: 12, weight: 1.12, airControl: 0.95, dashCooldown: 1.4, maxHealth: 104 },
     m1: {
       damage: [2.8, 2.8, 3.2, 5],
       startup: [5, 5, 6, 8],
@@ -551,7 +551,7 @@ export const CHARACTERS = {
       launchLift: 10,
     },
     skills: {
-      lodestoneYank: { name: 'Lodestone Yank', type: 'BEAM', desc: 'Fire a magnetic tether at the target and reel them in to point-blank range, Cracked and stunned for a follow-up. A full Charge also drags in everyone near them.', damage: 4, cooldown: 10.5, startup: 10, active: 3, endlag: 15, range: 13, pull: 21, lift: 4, sweep: 5, hitstun: 0.45 },
+      lodestoneYank: { name: 'Lodestone Yank', type: 'BEAM', desc: 'Fire a magnetic tether at the target and reel them in to point-blank range, Cracked and stunned for a follow-up. A full Charge also drags in everyone near them.', damage: 4, cooldown: 10.5, startup: 10, active: 3, endlag: 15, range: 13, pull: 21, lift: 4, sweep: 5, hitstun: 0.52 },
       scrapCyclone: { name: 'Scrap Cyclone', type: 'FLURRY', desc: 'Whip a storm of steel scrap around yourself, shredding everyone close, then fling it outward.', damage: 1, cooldown: 12.5, startup: 6, active: 30, endlag: 15, radius: 2.8, hitInterval: 0.08, finisherDamage: 5, knockback: 17, lift: 9 },
       repulsorPulse: { name: 'Repulsor Pulse', type: 'SHIELD', desc: 'Reverse your polarity: an armored burst that blasts everyone away and sends projectiles back at their owners.', damage: 6, cooldown: 11, startup: 4, active: 4, endlag: 14, radius: 4.2, knockback: 22, lift: 7, reflect: 0.7 },
       railspike: { name: 'Railspike Drop', type: 'SLAM', desc: 'Leap onto the target riding a steel spike and drive it into the floor, Cracking everyone in the crater.', damage: 9, cooldown: 11, startup: 13, active: 8, endlag: 15, range: 11, radius: 2.7, knockback: 6, lift: 13 },
@@ -565,7 +565,7 @@ export const CHARACTERS = {
     ultimate: { name: 'Magnetar Crush', type: 'BEAM', desc: 'Seize every enemy around you with a magnetic storm, crush them together in the air, then hammer them into the ground.', damage: 1.5, cooldown: 0, startup: 14, active: 48, endlag: 20, range: 14, finalDamage: 18, knockback: 6, spikeSpeed: 26 },
   },
   calla: {
-    stats: { walkSpeed: 7.7, jump: 12.8, weight: 0.92, airControl: 1.1, dashCooldown: 1.3, maxHealth: 95 },
+    stats: { walkSpeed: 7.7, jump: 12.8, weight: 0.92, airControl: 1.1, dashCooldown: 1.3, maxHealth: 92 },
     m1: {
       damage: [2.4, 2.4, 2.8, 4.4],
       startup: [4, 4, 5, 7],
@@ -576,10 +576,10 @@ export const CHARACTERS = {
       launchLift: 10,
     },
     skills: {
-      brushDash: { name: 'Brush Dash', type: 'RUSH', desc: 'Dash through the target with your brush. The stroke you paint along the way bursts a moment later, hitting everyone on it.', damage: 6, cooldown: 8, startup: 6, active: 12, endlag: 14, speed: 28, range: 2.0, knockback: 10, lift: 5, strokeDamage: 4, strokeDelay: 0.45 },
-      inkSerpent: { name: 'Ink Serpent', type: 'PROJECTILE', desc: 'Paint a serpent that slithers through the air after the target and bites, Inking them (halved meter gain).', damage: 6, cooldown: 10, startup: 9, active: 3, endlag: 15, speed: 17, radius: 0.6, homing: 2, life: 1.6, knockback: 9, lift: 7 },
+      brushDash: { name: 'Brush Dash', type: 'RUSH', desc: 'Dash through the target with your brush. The stroke you paint along the way bursts a moment later, hitting everyone on it.', damage: 6, cooldown: 8, startup: 6, active: 12, endlag: 14, speed: 28, range: 2.0, knockback: 10, lift: 5, strokeDamage: 3.5, strokeDelay: 0.45 },
+      inkSerpent: { name: 'Ink Serpent', type: 'PROJECTILE', desc: 'Paint a serpent that slithers through the air after the target and bites, Inking them (halved meter gain).', damage: 5, cooldown: 10.5, startup: 9, active: 3, endlag: 15, speed: 17, radius: 0.6, homing: 2, life: 1.6, knockback: 9, lift: 7 },
       splashCanvas: { name: 'Splash Canvas', type: 'BEAM', desc: 'Fling a wide pool of ink at the aimed spot. Enemies in it are slowed and take damage over time.', damage: 1, cooldown: 13, startup: 8, active: 3, endlag: 13, range: 12, radius: 3.2, life: 3, tick: 0.4 },
-      grandStroke: { name: 'Grand Stroke', type: 'LAUNCHER', desc: 'Reversal: an invulnerable sweeping upward brushstroke that launches the target and lifts you after them.', damage: 8, cooldown: 13, startup: 6, active: 8, endlag: 20, range: 2.8, knockback: 4, lift: 18, selfLift: 12 },
+      grandStroke: { name: 'Grand Stroke', type: 'LAUNCHER', desc: 'Reversal: an invulnerable sweeping upward brushstroke that launches the target and lifts you after them.', damage: 8, cooldown: 14, startup: 6, active: 8, endlag: 20, range: 2.8, knockback: 4, lift: 18, selfLift: 12 },
     },
     combos: {
       upwardFlourish: { name: 'Upward Flourish', type: 'LAUNCHER', desc: 'Turn the dash into a spiralling rising stroke that launches everyone around you.', damage: 9, cooldown: 12, startup: 4, active: 10, endlag: 18, radius: 3, knockback: 4, lift: 19, selfLift: 13 },

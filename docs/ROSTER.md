@@ -94,6 +94,16 @@ No two abilities share a mechanic. The role tag says what each one is for.
 | Zephyrine | Orbit Kick | Orbit flurry | Circles the target kicking from every side, then spikes them Grounded |
 | Zephyrine | Rift Recall | Recall | Opens a rift; press again to snap back to it |
 | Zephyrine | **Collapse** (ult) | Black hole | A singularity swallows the arena's centre and erupts |
+| Ferra | Lodestone Yank | Pull | Magnetic tether reels the target to point-blank range, Cracked; full Charge drags in everyone near them |
+| Ferra | Scrap Cyclone | Radial flurry | Orbiting steel scrap shreds everyone close, then flings outward |
+| Ferra | Repulsor Pulse | Armored repel | Armored burst that blasts everyone away and reflects projectiles |
+| Ferra | Railspike Drop | Leaping slam | Rides a steel spike onto the target and Cracks the crater |
+| Ferra | **Magnetar Crush** (ult) | Mass grab | Seizes every enemy nearby, crushes them together overhead, then hammers them down |
+| Calla | Brush Dash | Delayed line | Dash through the target; the painted stroke bursts a beat later along its length |
+| Calla | Ink Serpent | Homing projectile | A painted serpent chases the target and Hexes it (three while awakened) |
+| Calla | Splash Canvas | Zone control | Ink pool at the aimed spot slows and wears down everyone inside |
+| Calla | Grand Stroke | Reversal launcher | Invulnerable rising brushstroke that launches and lifts her after them |
+| Calla | **Masterpiece** (ult) | Area stamp | Paints a giant seal around her, then stamps it for a huge launch |
 | Mateo | Rainbow Dash | Element-cycling gap-closer | Rainbow dash that inflicts the current element's status |
 | Mateo | Rainbow Rave | Spinning flurry | Rainbow kick storm; the last kick inflicts the current element's status |
 | Mateo | Element Shift | Stance | Rotates his element and grants its passive |
@@ -147,6 +157,12 @@ Pause) shows them all with their keys.
 | Zephyrine | Gravity Well ▸ Orbit Kick | **Accretion Disc** | Spin at the heart of your gravity like a disc of debris, dragging everyone within 6 m into a whirl of kicks that ends Grounding them. |
 | Zephyrine | Orbit Kick ▸ Void Dive | **Slingshot Meteor** | Slingshot out of orbit high into the sky and come straight back down on the same enemy as a meteor, Grounding everyone in the crater. |
 | Zephyrine | Rift Recall ▸ Orbit Kick | **Rift Orbit** | Step through a rift onto the nearest enemy within 14 m and fall straight into an orbit of kicks that hits 15% harder. |
+| Ferra | Lodestone Yank ▸ Railspike Drop | **Lodestar Drop** | Ride the tether in after the reeled-in target, flip over them and spike them into the floor. |
+| Ferra | Scrap Cyclone ▸ Repulsor Pulse | **Shrapnel Nova** | Detonate the cyclone outward: a ring of shrapnel that launches everyone around you while you rise after them. |
+| Ferra | Railspike Drop ▸ Lodestone Yank | **Recall Strike** | Magnetize yourself to the nearest foe and rocket into them shoulder-first out of the crater. |
+| Calla | Brush Dash ▸ Grand Stroke | **Upward Flourish** | Turn the dash into a spiralling rising stroke that launches everyone around you. |
+| Calla | Ink Serpent ▸ Splash Canvas | **Serpent Pool** | The serpent bursts into a huge pool under its target that roots them for a moment, then slows and wears down everyone inside. |
+| Calla | Splash Canvas ▸ Brush Dash | **Drag the Paint** | Skate across your own ink in a long, fast slash that leaves a second stroke behind. |
 | Mateo | Rainbow Dash ▸ Rainbow Rave | **Double Rainbow** | Ride the rainbow straight into a rave that hits 40% harder and leaves both your current element and the next one on the target. |
 | Mateo | Element Shift ▸ Rainbow Dash | **Prism Shift Dash** | Dash out in the freshly shifted element: 25% harder, with its status lasting twice as long. |
 | Mateo | Rainbow Rave ▸ Spud Meteor | **Spud Spike** | Heel-drop the juggled target into the floor, then call the golden potato down right on top of them. |

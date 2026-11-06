@@ -56,7 +56,7 @@ jobs:
 
             ### Controls
             WASD move · Shift or W+W sprint · Space jump · Left click or E light attack (4-hit combo) · R heavy · T grab · Q dash (Q while comboed = Evasive) ·
-            F block · 1–4 abilities · G awaken / ultimate · Tab or middle click lock-on · Esc pause · F11 / Ctrl+Cmd+F fullscreen. PS5 DualSense supported.
+            F block · 1–4 abilities · G awaken / ultimate · Tab or middle click lock-on · B emote · Esc pause · F11 / Ctrl+Cmd+F fullscreen. PS5 DualSense supported.
 
             Built and smoke-tested on macOS by CI: the packaged app was launched and full bot matches were played before publishing.
 
