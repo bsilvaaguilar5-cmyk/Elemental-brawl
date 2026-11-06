@@ -95,6 +95,9 @@ export interface CharacterDef {
   slideKick?: MoveDef;
   /** Attack out of an air dash: a diving kick (built for everyone in the registry). */
   diveKick?: MoveDef;
+  /** Heavy out of a ground dash (a launcher) and heavy in the air (a spike), built in the registry. */
+  risingKnee?: MoveDef;
+  hammerSpike?: MoveDef;
   /** Skill combinations (special variants unlocked by chaining two skills). */
   combos?: ComboDef[];
   awakening: AwakeningDef;

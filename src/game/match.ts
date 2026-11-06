@@ -473,11 +473,41 @@ export class Match {
   }
 
   /** Pursuit dash toward a launched enemy. */
-  onPursuit(f: Fighter, _t: Fighter): void {
+  onPursuit(f: Fighter, _t: Fighter, sky = false): void {
     f.stats.pursuits++;
     const ec = ELEMENT_COLORS[f.def.element];
-    this.vfx.shockwave(f.chest(), ec.light, 2, 0.2, { normal: f.forward(new THREE.Vector3()) });
+    if (sky) {
+      // Sky Chase: a ring kicked off the floor (or the air) under the leap.
+      f.stats.skyChases++;
+      this.vfx.shockwave(f.pos.clone().setY(f.pos.y - 0.8), ec.light, 2.4, 0.25, { opacity: 0.8 });
+      this.vfx.burst(f.pos.clone().setY(f.pos.y - 0.8), { count: 10, color: ec.light, color2: 0xffffff, speed: [2, 5], life: [0.2, 0.4], size: [0.06, 0.12], shape: 'spark', flat: true });
+      if (f.isPlayer) this.hud.popup('SKY CHASE', f.pos, ec.light, 'small');
+    } else this.vfx.shockwave(f.chest(), ec.light, 2, 0.2, { normal: f.forward(new THREE.Vector3()) });
     if (f.isPlayer) this.camRig.kickFov(6);
+  }
+
+  /** Perfect Impact: a basic hit pressed right on the beat of the last one. */
+  onPerfectImpact(f: Fighter, t: Fighter): void {
+    f.stats.perfects++;
+    f.gainMeter(GLOBAL.air.perfect.meter);
+    const ec = ELEMENT_COLORS[f.def.element];
+    const at = t.chest();
+    const dir = at.clone().sub(f.chest()).normalize();
+    this.vfx.flash(at, 0xffffff, 4.2, 0.16);
+    this.vfx.shockwave(at, 0xfff2c0, 3.4, 0.3, { normal: dir });
+    this.vfx.shockwave(at, ec.light, 2.2, 0.22, { normal: dir, r0: 0.4 });
+    this.vfx.burst(at, { count: 26, color: 0xfff6d8, color2: ec.light, speed: [6, 15], dir, spread: 0.55, life: [0.12, 0.3], size: [0.03, 0.07], shape: 'spark', stretch: 5 });
+    this.vfx.burst(at, { count: 10, color: ec.main, color2: 0xffffff, speed: [2, 6], life: [0.25, 0.5], size: [0.12, 0.22], shape: 'tetra' });
+    this.audio.play('hitHeavy', { pos: at, element: f.def.element, vol: 1.3, pitch: 1.25 });
+    this.audio.play('guardbreak', { pos: at, vol: 0.55, pitch: 1.6 });
+    this.hud.popup('PERFECT IMPACT', t.pos, 0xffe27a, 'big');
+    if (f.isPlayer || t.isPlayer) {
+      this.camRig.addTrauma(0.45);
+      this.camRig.kickFov(7);
+    }
+    if (f.isPlayer) this.hud.flash(0xfff2c0, 0.12);
+    this.rumble(f, 0.8, 1, 200);
+    this.mode.onPerfect?.(f, t);
   }
 
   onCounterWhiff(f: Fighter): void {

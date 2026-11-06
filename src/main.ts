@@ -33,7 +33,7 @@ function parseAutoTest(): AutoTest | null {
 /** Debug view: every ability icon in one grid (open with ?iconsheet). */
 async function iconSheet(): Promise<void> {
   const { ROSTER } = await import('./characters/registry');
-  const { abilityIcon, comboIcon, comboIconIn } = await import('./ui/abilityIcons');
+  const { abilityIcon, comboIcon, comboIconIn, heavyVariantIcon } = await import('./ui/abilityIcons');
   const { forgeCombos } = await import('./characters/custom/forge');
   document.getElementById('loading')?.remove();
   const root = document.getElementById('root')!;
@@ -50,6 +50,12 @@ async function iconSheet(): Promise<void> {
       cell.innerHTML = `<img width="80" height="80" src="${abilityIcon(c, sl)}"/><span>${names[i]}</span>`;
       row.appendChild(cell);
     });
+    for (const id of ['risingKnee', 'hammerSpike'] as const) {
+      const cell = document.createElement('div');
+      cell.style.cssText = 'display:flex;flex-direction:column;align-items:center;width:96px;text-align:center';
+      cell.innerHTML = `<img width="80" height="80" src="${heavyVariantIcon(c, id)}"/><span>${id === 'risingKnee' ? 'Rising Knee' : 'Hammer Spike'}</span>`;
+      row.appendChild(cell);
+    }
     for (const cb of c.combos ?? []) {
       const cell = document.createElement('div');
       cell.style.cssText = 'display:flex;flex-direction:column;align-items:center;width:96px;text-align:center;color:#ffd24a';

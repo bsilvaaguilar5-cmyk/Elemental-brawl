@@ -486,6 +486,24 @@ const heavyIcon: Draw = (P) => {
   P.burst(0.38, -0.72, 0.1, 0.24, 6, W);
 };
 
+/** Rising Knee: a flying knee driving up under a target, launch arrow above. */
+const risingKneeIcon: Draw = (P) => {
+  acroFig(P, -0.2, 0.25, 0.85, -0.35, { armL: [-0.9, -0.6], armR: [-2.4, 0.2], legL: [0.1, 0.4], legR: [1.9, -2.0] });
+  P.burst(0.3, -0.12, 0.08, 0.22, 6, P.accent);
+  arrow(P, [0.55, 0.1], [0.55, -0.82], P.accent, 0.12, 0.26);
+  P.speedLines(-0.55, 0.75, 0.4, 3, 0.18, Math.PI / 2);
+};
+
+/** Hammer Spike: two clasped fists swung down, a crater below. */
+const hammerSpikeIcon: Draw = (P) => {
+  fist(P, -0.12, -0.38, 0.48, Math.PI / 2 + 0.25, W);
+  fist(P, 0.18, -0.3, 0.48, Math.PI / 2 - 0.15, P.accent);
+  arrow(P, [0.05, 0.05], [0.05, 0.62], P.accent, 0.12, 0.26);
+  ground(P, 0.78);
+  crack(P, 0.05, 0.8, 0.5);
+  P.burst(0.05, 0.72, 0.1, 0.26, 7, W);
+};
+
 /** Grab: an open hand reaching to seize. */
 const grabIcon: Draw = (P) => {
   P.ink(rrect(T(0, 0.1, 1), -0.42, -0.05, 0.84, 0.72, 0.2), W);
@@ -1891,6 +1909,11 @@ export function abilityIcon(def: CharacterDef, slot: IconSlot, size = 96): strin
   const draw =
     slot === 'dash' ? dashIcon : slot === 'heavy' ? heavyIcon : slot === 'grab' ? grabIcon : slot === 'evasive' ? evasiveIcon : from ? (from.char === 'forge' ? FORGE_ICONS[from.slot] : ICONS[from.char]?.[from.slot]) : ICONS[def.id as BaseCharId]?.[slot];
   return renderIcon(`${def.id}-${def.rev ?? 0}-${slot}-${size}`, def.element, slot, typeOf(def, slot), draw, size, from?.char === 'forge');
+}
+
+/** Context variants of the heavy slot: Rising Knee (after a dash) and Hammer Spike (in the air). */
+export function heavyVariantIcon(def: CharacterDef, id: 'risingKnee' | 'hammerSpike', size = 96): string {
+  return renderIcon(`${def.id}-${def.rev ?? 0}-${id}-${size}`, def.element, 'heavy', id === 'risingKnee' ? 'LAUNCHER' : 'SLAM', id === 'risingKnee' ? risingKneeIcon : hammerSpikeIcon, size);
 }
 
 /** Icon for a Forge ability by move id, drawn in an element (ability library). */

@@ -1,5 +1,5 @@
 import { CHARACTERS, GLOBAL as G, type CharacterNumbers } from '../../config/characters';
-import { makeDiveKick, makeM1Moves, makeSlideKick } from '../../combat/common';
+import { makeDiveKick, makeHammerSpike, makeM1Moves, makeRisingKnee, makeSlideKick } from '../../combat/common';
 import { makeHeavy, makeThrow } from '../../combat/melee';
 import { emitFrom } from '../shared';
 import { ELEMENT_COLORS } from '../../render/vfx';
@@ -110,6 +110,8 @@ export function buildCustomDef(d: CustomFighterData, id: CustomCharId, rev: numb
     slideKick: makeSlideKick(d.element),
     diveKick: makeDiveKick(d.element),
     heavy: makeHeavy(d.element),
+    risingKnee: makeRisingKnee(d.element),
+    hammerSpike: makeHammerSpike(d.element),
     grab: makeThrow(d.element),
     awakening: { name: 'Ascension', desc: numbers.awakening.desc, speedMult: 1.15 },
     mods: {

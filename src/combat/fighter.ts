@@ -18,7 +18,7 @@ const ITEM_BUFF = { haste: 1.3, power: 1.3, aegis: 0.5 } as const;
 
 export type FState = 'free' | 'move' | 'dash' | 'stun' | 'ragdoll' | 'getup' | 'dead';
 export type StunKind = 'hit' | 'block' | 'guardbreak' | 'frozen' | 'trapped' | 'counter' | 'shock' | 'grabbed';
-export type DashKind = 'fwd' | 'side' | 'back' | 'air' | 'slide' | 'recover' | 'pursuit';
+export type DashKind = 'fwd' | 'side' | 'back' | 'air' | 'slide' | 'recover' | 'pursuit' | 'chase';
 export type PressAction = 'm1' | 'heavy' | 'grab' | 'jump' | 'dash' | 'skill1' | 'skill2' | 'skill3' | 'skill4' | 'awaken' | 'lock';
 
 export interface Intent {
@@ -139,8 +139,18 @@ export class Fighter {
   airDashes = 0;
   /** Dome wall kicks used since leaving the ground. */
   private wallKicks = 0;
-  /** The last enemy this fighter launched: a dash soon after chases them (pursuit). */
+  /** The last enemy this fighter launched: a dash soon after chases them (pursuit), a jump leaps after them (Sky Chase). */
   launched: { target: Fighter; at: number } | null = null;
+  /** Seconds left floating after an aerial hit landed (the attacker's side of an air string). */
+  comboHangT = 0;
+  /** When the last basic hit landed and when M1 was last pressed (Perfect Impact timing). */
+  m1HitAt = -9;
+  private m1PressAt = -9;
+  private prevM1Press = false;
+  /** The next basic hit is a Perfect Impact. */
+  perfectReady = false;
+  /** Last frame spent in a ground dash or slide (heavy right after = Rising Knee). */
+  private lastGroundDashT = -9;
   private pursuitTarget: Fighter | null = null;
   /** The hit being resolved landed while this fighter was frozen solid (shatter effects). */
   hitWhileFrozen = false;
@@ -195,7 +205,7 @@ export class Fighter {
   private tiltT = 0;
   private ragdollYaw = 0;
 
-  readonly stats = { kos: 0, deaths: 0, damage: 0, taken: 0, reactions: 0, counters: 0, maxCombo: 0, skillCombos: 0, blocks: 0, items: 0, ringOuts: 0, ultimates: 0, wallKicks: 0, pursuits: 0, hazardKOs: 0 };
+  readonly stats = { kos: 0, deaths: 0, damage: 0, taken: 0, reactions: 0, counters: 0, maxCombo: 0, skillCombos: 0, blocks: 0, items: 0, ringOuts: 0, ultimates: 0, wallKicks: 0, pursuits: 0, hazardKOs: 0, skyChases: 0, perfects: 0, spikes: 0, airHits: 0 };
   readonly combo = { hits: 0, damage: 0, timer: 0 };
   /** Unique resource meter value (see CharacterDef.resource). */
   res = 0;
@@ -562,7 +572,10 @@ export class Fighter {
     this.hitstop = 0;
     this.body.setGravityScale(this.gravityScale(), true);
     const v = this.pendingVel || this.savedVel;
-    if (v) this.body.setLinvel({ x: v.x, y: v.y, z: v.z }, true);
+    if (v) {
+      this.body.setLinvel({ x: v.x, y: v.y, z: v.z }, true);
+      this.vel.copy(v);
+    }
     if (this.savedAng && this.state === 'ragdoll') this.body.setAngvel({ x: this.savedAng.x, y: this.savedAng.y, z: this.savedAng.z }, true);
     this.pendingVel = this.savedVel = this.savedAng = null;
   }
@@ -571,6 +584,7 @@ export class Fighter {
     if (this.frozenBody) return 0;
     if (this.state === 'dash') return 0;
     if (this.hangT > 0 && this.state === 'stun') return G.airCombo.gravity;
+    if (this.comboHangT > 0 && (this.state === 'move' || this.state === 'free') && !this.grounded) return G.air.hang.gravity;
     if (this.hasStatus('grounded')) return G.status.grounded.gravity;
     if (this.hovering) return this.def.numbers.flight ? 0.02 : 0.12;
     return this.match.mods.gravity;
@@ -583,6 +597,39 @@ export class Fighter {
     if (this.airHits > G.airCombo.maxHits) return;
     this.hangT = Math.max(this.hangT, t);
     this.body.setGravityScale(this.gravityScale(), true);
+  }
+
+  /** Attacker side of an air string: float a moment after an aerial hit lands. */
+  comboHang(t: number = G.air.hang.time): void {
+    if (this.grounded || this.hovering || this.def.numbers.flight) return;
+    this.comboHangT = Math.max(this.comboHangT, t);
+    // Stop beside the target: most of the lunge is shed, the fall is held.
+    const v = this.liveVel(_v);
+    this.setVel(v.set(v.x * 0.2, clamp(v.y, -1, G.air.hang.maxVy), v.z * 0.2));
+    if (this.hitstop <= 0) this.body.setGravityScale(this.gravityScale(), true);
+  }
+
+  /** Bounce back up off a target after a spike, with the air dash ready again. */
+  reboundUp(vy: number): void {
+    const v = this.liveVel(_v);
+    this.setVel(v.set(v.x * 0.3, vy, v.z * 0.3));
+    this.airDashes = 0;
+  }
+
+  /** Launch straight up (uppercut follow-through), keeping a little drift. Survives hitstop. */
+  liftUp(vy: number): void {
+    const v = this.liveVel(_v);
+    this.setVel(v.set(v.x * 0.3, vy, v.z * 0.3));
+  }
+
+  /** Current velocity, or the one hitstop will restore. */
+  private liveVel(out: THREE.Vector3): THREE.Vector3 {
+    if (this.hitstop > 0) {
+      const v = this.pendingVel ?? this.savedVel;
+      return v ? out.copy(v) : out.set(0, 0, 0);
+    }
+    const lv = this.body.linvel();
+    return out.set(lv.x, lv.y, lv.z);
   }
 
   /** Displace the body directly (used by pulls and vortexes). */
@@ -743,7 +790,7 @@ export class Fighter {
     this.lastDashTime = this.match.time;
     const chill = this.hasStatus('chilled') ? G.status.chilled.dashMult : 1;
     this.dashVel.copy(dir);
-    if (kind !== 'pursuit') this.dashVel.setY(0);
+    if (kind !== 'pursuit' && kind !== 'chase') this.dashVel.setY(0);
     this.dashVel.normalize().multiplyScalar(speed * chill);
     this.dashTime = duration;
     this.dashDur = duration;
@@ -752,6 +799,10 @@ export class Fighter {
       this.cooldowns.set('slide', G.slide.cooldown);
       this.playClip('slide');
       this.match.audio.play('dash', { pos: this.pos, pitch: 0.7 });
+    } else if (kind === 'chase') {
+      this.playClip('flipJump');
+      this.match.audio.play('jump', { pos: this.pos, pitch: 0.85 });
+      this.match.audio.play('dash', { pos: this.pos, pitch: 1.2, vol: 0.6 });
     } else if (kind !== 'recover') {
       const cd = this.def.numbers.stats.dashCooldown * G.acro.dashCooldownMult * this.match.mods.cooldown;
       this.cooldowns.set('dash', cd);
@@ -781,6 +832,7 @@ export class Fighter {
       this.cooldownMax.set(slot, cd);
     }
     this.blocking = false;
+    if (!def.isM1) this.perfectReady = false;
     this.setState('move');
     // Skills open a combo window; combo moves themselves don't chain further.
     if (slot?.startsWith('skill')) this.comboSrc = def.combo ? null : { id: def.id, until: Infinity };
@@ -899,6 +951,17 @@ export class Fighter {
   // ------------------------------------------------------------------------
   update(dt: number): void {
     const I = this.intent;
+    // Perfect Impact timing: remember when M1 was pressed (even during hitstop).
+    const m1Down = I.press.m1 > 0;
+    if (m1Down && !this.prevM1Press) this.m1PressAt = this.match.time;
+    this.prevM1Press = m1Down;
+    if (this.comboHangT > 0) {
+      this.comboHangT -= dt;
+      if (this.comboHangT <= 0 || this.grounded) {
+        this.comboHangT = 0;
+        if (this.hitstop <= 0) this.body.setGravityScale(this.gravityScale(), true);
+      }
+    }
     if (this.state === 'dead') {
       this.deathTime += dt;
       if (this.deathTime > 2.2 && this.visual.visible) {
@@ -925,7 +988,10 @@ export class Fighter {
     for (const [k, v] of this.cooldowns) if (v > 0) this.cooldowns.set(k, v - dt * cdRate);
     this.m1Cooldown -= dt * cdRate;
     this.m1ChainTimer -= dt;
-    if (this.m1ChainTimer <= 0 && this.state !== 'move') this.m1Index = 0;
+    if (this.m1ChainTimer <= 0 && this.state !== 'move') {
+      this.m1Index = 0;
+      this.perfectReady = false;
+    }
     if (this.invuln > 0) this.invuln -= dt;
     if (this.cloak > 0) this.cloak -= dt;
     if (this.armorTimer > 0) this.armorTimer -= dt;
@@ -1125,6 +1191,11 @@ export class Fighter {
       this.body.setGravityScale(this.gravityScale(), true);
     }
 
+    // Sky Chase: jump right after a launch to leap after the target.
+    if (p.jump > 0 && this.trySkyChase()) {
+      this.consume('jump');
+      return;
+    }
     // Jump
     const canJump = (this.grounded || this.match.time - this.lastGroundTime < G.movement.coyoteTime) && !this.hasStatus('grounded');
     if (p.jump > 0 && this.hasStatus('grounded')) {
@@ -1353,7 +1424,7 @@ export class Fighter {
     // Heavy is the guard-breaking launcher, grab the unblockable throw.
     if (p.heavy > 0 && this.cooldown('heavy') <= 0 && this.def.heavy) {
       this.consume('heavy');
-      this.startMove(this.def.heavy, 'heavy');
+      this.startMove(this.heavyMove()!, 'heavy');
       return true;
     }
     if (p.grab > 0 && this.cooldown('grab') <= 0 && this.def.grab && this.grounded) {
@@ -1498,6 +1569,36 @@ export class Fighter {
     this.match.onWallKick(this, n);
   }
 
+  /** The heavy this fighter would throw right now: Hammer Spike in the air, Rising Knee out of a dash. */
+  heavyMove(): MoveDef | undefined {
+    const airborne = !this.grounded && !this.hovering && !this.def.numbers.flight;
+    if (airborne && this.def.hammerSpike) return this.def.hammerSpike;
+    const fromDash = this.state === 'dash' || this.match.time - this.lastGroundDashT < G.air.risingKnee.window;
+    if (!airborne && fromDash && this.def.risingKnee) return this.def.risingKnee;
+    return this.def.heavy;
+  }
+
+  /** Jump right after launching someone: leap up after them (homes in like a pursuit). */
+  private trySkyChase(dryRun = false): boolean {
+    const L = this.launched;
+    const S = G.air.skyChase;
+    if (!L || this.match.time - L.at > S.window || this.def.numbers.flight) return false;
+    if (this.hasStatus('rooted') || this.hasStatus('grounded') || this.hasStatus('winded')) return false;
+    const t = L.target;
+    const airborne = !t.grounded && (t.state === 'ragdoll' || t.state === 'stun');
+    if (!t.alive || !airborne || t.invuln > 0) return false;
+    const to = _v3.subVectors(t.chest(), this.chest());
+    const d = to.length();
+    if (d > S.range || d < 1.4 || to.y < S.minRise) return false;
+    if (dryRun) return true;
+    this.launched = null;
+    this.pursuitTarget = t;
+    this.startDash(to, G.acro.pursuit.speed, S.maxTime, 'chase');
+    this.facing = yawOf(to.x, to.z);
+    this.match.onPursuit(this, t, true);
+    return true;
+  }
+
   /** Dash right after launching someone: chase them through the air. */
   private tryPursuit(dir: THREE.Vector3): boolean {
     const L = this.launched;
@@ -1581,6 +1682,13 @@ export class Fighter {
     if (def.isM1 && this.intent.press.m1 > 0 && (m.def.m1Index ?? 0) < 3) {
       m.queuedM1 = true;
       this.intent.press.m1 = 0;
+      // Perfect Impact: the press landed just as the last hit connected.
+      const P = G.air.perfect;
+      if (m.connected) {
+        const dtp = this.m1PressAt - this.m1HitAt;
+        const bot = !this.isPlayer && !this.isDummy;
+        this.perfectReady = bot ? Math.random() < P.botChance[this.match.cfg.difficulty] : dtp >= P.from && dtp <= P.to;
+      } else this.perfectReady = false;
     }
     // Burst Cancel: block + dash spends a quarter of the Ultimate meter to cut
     // any move's recovery short (not ultimates or grabs in progress).
@@ -1590,11 +1698,13 @@ export class Fighter {
     }
     // Skill combos: the next skill of a combo cancels this one's recovery.
     if (m.slot?.startsWith('skill') && m.phase === 'endlag' && (!def.noCancel || !!m.data.finished) && this.tryComboCancel()) return;
-    // Jump cancel: a landed ability's recovery flips straight into a jump.
-    if (m.connected && m.phase === 'endlag' && !def.isM1 && !def.noCancel && !def.isUltimate && this.intent.press.jump > 0 && this.canFlipJump()) {
+    // Jump cancel: a landed hit's recovery flips straight into a jump, or leaps after a
+    // launched target (Sky Chase). Basic hits only when the next hit isn't already queued.
+    const jumpCancel = m.connected && m.phase === 'endlag' && !def.noCancel && !def.isUltimate && this.intent.press.jump > 0 && (!def.isM1 || (!m.queuedM1 && this.intent.press.m1 <= 0));
+    if (jumpCancel && (this.trySkyChase(true) || this.canFlipJump())) {
       this.consume('jump');
       this.endMoveEarly();
-      this.flipJump();
+      if (!this.trySkyChase()) this.flipJump();
       return;
     }
     // Cancel windows: basic hits can be dashed or blocked out of once they land,
@@ -1613,6 +1723,14 @@ export class Fighter {
         }
         return;
       }
+    }
+    // Air string: a landed uppercut (or Sky Launch) cancels into an aerial basic hit once airborne.
+    if (def.isM1 && m.connected && m.phase === 'endlag' && m.data.variant === 'uppercut' && !this.grounded && m.t > m.startup + m.active + 0.06 && this.intent.press.m1 > 0) {
+      this.consume('m1');
+      this.endMoveEarly();
+      this.m1Cooldown = 0;
+      this.startM1();
+      return;
     }
     // Combo routes: a landed basic hit cancels straight into heavy, grab or a ready skill.
     if (def.isM1 && m.connected && m.phase !== 'startup' && this.comboRoutePressed()) {
@@ -1644,7 +1762,7 @@ export class Fighter {
         const idx = def.m1Index ?? 0;
         if (idx >= 3) {
           this.m1Index = 0;
-          this.m1Cooldown = G.m1.resetCooldown;
+          this.m1Cooldown = m.connected && m.data.variant === 'uppercut' ? G.air.launchReset : G.m1.resetCooldown;
         } else {
           this.m1Index = idx + 1;
           this.m1ChainTimer = G.m1.chainWindow;
@@ -1694,7 +1812,7 @@ export class Fighter {
       const idx = m.def.m1Index ?? 0;
       if (idx >= 3) {
         this.m1Index = 0;
-        this.m1Cooldown = G.m1.resetCooldown;
+        this.m1Cooldown = m.connected && m.data.variant === 'uppercut' ? G.air.launchReset : G.m1.resetCooldown;
       } else {
         this.m1Index = idx + 1;
         this.m1ChainTimer = G.m1.chainWindow;
@@ -1705,6 +1823,7 @@ export class Fighter {
   private updateDash(dt: number): void {
     this.dashTime -= dt;
     if (this.dashKind === 'slide') {
+      this.lastGroundDashT = this.match.time;
       // Slide: grounded, speed bleeds off; attack out of it for a slide kick.
       const k = 1 - this.dashTime / this.dashDur;
       const sp = G.slide.speed + (G.slide.endSpeed - G.slide.speed) * k;
@@ -1722,10 +1841,11 @@ export class Fighter {
       if (this.dashTime <= 0 || !this.grounded) this.setState('free');
       return;
     }
-    if (this.dashKind === 'pursuit') {
+    if (this.dashKind === 'pursuit' || this.dashKind === 'chase') {
       this.updatePursuit();
       return;
     }
+    if (this.dashKind === 'fwd' || this.dashKind === 'side' || this.dashKind === 'back') this.lastGroundDashT = this.match.time;
     // Air dash + attack: a diving kick at the target.
     if (this.dashKind === 'air' && this.def.diveKick && this.intent.press.m1 > 0 && this.dashDur - this.dashTime > 0.03) {
       this.consume('m1');

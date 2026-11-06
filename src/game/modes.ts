@@ -34,6 +34,8 @@ export interface ModeRules {
   onKO(victim: Fighter, killer: Fighter | null): void;
   onMoveStart?(f: Fighter, def: MoveDef): void;
   onSkillCombo?(f: Fighter, c: ComboDef): void;
+  /** A Perfect Impact landed (combo trials and the tutorial watch for it). */
+  onPerfect?(f: Fighter, t: Fighter): void;
   onKey?(code: string): void;
   /** False once the round/match is decided, so stray KOs don't count. */
   countsKO?(): boolean;

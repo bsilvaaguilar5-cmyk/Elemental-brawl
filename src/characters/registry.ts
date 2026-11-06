@@ -16,7 +16,7 @@ import { ZEPHYRINE } from './zephyrine';
 import { FERRA } from './ferra';
 import { CALLA } from './calla';
 import { MATEO } from './mateo';
-import { makeDiveKick, makeSlideKick } from '../combat/common';
+import { makeDiveKick, makeHammerSpike, makeRisingKnee, makeSlideKick } from '../combat/common';
 import { makeHeavy, makeThrow } from '../combat/melee';
 import { buildCustomDef } from './custom';
 import { CUSTOM_IDS, type CustomFighterData } from './custom/data';
@@ -28,6 +28,8 @@ for (const c of ROSTER) {
   c.slideKick ??= makeSlideKick(c.element);
   c.diveKick ??= makeDiveKick(c.element);
   c.heavy ??= makeHeavy(c.element);
+  c.risingKnee ??= makeRisingKnee(c.element);
+  c.hammerSpike ??= makeHammerSpike(c.element);
   c.grab ??= makeThrow(c.element);
 }
 

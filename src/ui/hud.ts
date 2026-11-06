@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { elementIcon, statusIcon, buffIcon, STATUS_INFO, TYPE_COLORS } from './icons';
 import { BUFFS } from '../game/items';
-import { abilityIcon, comboIcon } from './abilityIcons';
+import { abilityIcon, comboIcon, heavyVariantIcon } from './abilityIcons';
 import { hexToCss, clamp } from '../core/math';
 import { settings } from '../core/settings';
 import { GLOBAL as G } from '../config/characters';
@@ -231,6 +231,15 @@ class LocalHud {
         max = p.cooldownMax.get(s.slot) || 1;
         ready = rem <= 0;
         s.txt.textContent = rem > 0 ? (rem < 1 ? rem.toFixed(1) : String(Math.ceil(rem))) : '';
+        // The heavy slot shows the variant it would throw right now (air / out of a dash).
+        if (s.slot === 'heavy') {
+          const hv = p.heavyMove();
+          const id = hv && (hv.id === 'risingKnee' || hv.id === 'hammerSpike') ? hv.id : null;
+          const want = id ? heavyVariantIcon(p.def, id) : s.icon;
+          if (s.img.src !== want) s.img.src = want;
+          const name = id ? hv!.name : s.name;
+          if (s.label.textContent !== name) s.label.textContent = name;
+        }
         // A ready skill combination turns the slot into its special variant.
         if (s.slot.startsWith('skill')) {
           const c = ready ? p.comboFor(Number(s.slot.slice(5)) - 1) : null;

@@ -122,6 +122,29 @@ export const GLOBAL = {
   /** Reduced gravity on a juggled target so air combos can continue. */
   airCombo: { gravity: 0.35, maxHits: 9 },
   /**
+   * Aerial combat.
+   *  - skyChase: jump within `window` s of launching someone to leap after them (homing, like a pursuit).
+   *  - hang: an attacker whose aerial hit lands floats at `gravity` for `time` s so the string goes on.
+   *  - homing: aerial basic hits lunge toward an airborne target within `range` at up to `speed`.
+   *  - meteorSpike / skyLaunch: the fourth basic hit in the air (crouch or neutral = spike, jump = launch).
+   *  - risingKnee: heavy straight out of a dash, a launcher that carries the attacker up with the target.
+   *  - hammerSpike: heavy in the air, a two-fisted spike that bounces the target off the floor.
+   *  - perfect: Perfect Impact — press the next basic hit `from`–`to` s after the last one lands.
+   */
+  air: {
+    skyChase: { window: 1.0, speed: 27, maxTime: 0.5, stopDist: 1.6, range: 14, minRise: 0.8 },
+    hang: { time: 0.36, gravity: 0.2, maxVy: 1.2 },
+    /** Rise speed after an uppercut, as a share of the target's launch speed; M1 recharge after a landed launcher finisher. */
+    carry: 0.93,
+    launchReset: 0.1,
+    homing: { range: 5.5, speed: 13 },
+    meteorSpike: { lift: -31, knockback: 2.5, ragdollTime: 1.0, damageMult: 1.2 },
+    skyLaunch: { lift: 13, knockback: 1.2, hitstun: 0.95, hang: 0.45, selfLift: 11 },
+    risingKnee: { name: 'Rising Knee', desc: 'Heavy out of a dash: a flying knee that launches the target and carries you up after them.', damage: 7, startup: 6, active: 7, endlag: 16, range: 2.4, knockback: 2, lift: 19, hitstun: 1.0, hang: 0.6, selfLift: 13, window: 0.3 },
+    hammerSpike: { name: 'Hammer Spike', desc: 'Heavy in the air: dive at the target and hammer them into the floor so they bounce.', damage: 8, startup: 8, active: 10, endlag: 16, range: 2.5, knockback: 3, lift: -33, dive: 15, ragdollTime: 1.1 },
+    perfect: { from: 0.03, to: 0.16, damageMult: 1.6, hitstop: 0.17, meter: 8, botChance: { easy: 0, medium: 0.08, hard: 0.2 } },
+  },
+  /**
    * Acrobatic movement: kick off the dome wall in mid-air, chase a launched
    * enemy with a homing dash, jump out of a landed skill, and dive-kick out of
    * an air dash. Dashes also recharge a little faster than their listed cooldown.
