@@ -15,6 +15,10 @@ on:
         description: Release tag to create (e.g. v1.0.0)
         required: true
         default: v1.0.0
+      linux_publish:
+        description: Publish the Linux cross-built DMG from linux-cross (use when macOS runners are unavailable)
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -88,6 +92,31 @@ jobs:
           name: dmg-linux-cross
           path: release/*.dmg
           if-no-files-found: error
+      # Fallback when macOS runners cannot start: publish the cross-built DMG (the same
+      # universal, ad-hoc signed build the verify-cross job normally checks on a Mac).
+      - name: Publish GitHub Release (Linux cross-build)
+        if: github.event_name == 'workflow_dispatch' && inputs.linux_publish
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.version }}
+          target_commitish: ${{ github.sha }}
+          name: Elemental Brawl ${{ inputs.version }}
+          make_latest: true
+          files: release/*.dmg
+          body: |
+            **Elemental Brawl** is a physics-driven elemental arena brawler for macOS (universal: Apple Silicon + Intel).
+
+            ### Install
+            1. Download `Elemental-Brawl-*-universal.dmg` below and open it.
+            2. Drag **Elemental Brawl** onto **Applications**.
+            3. The app is ad-hoc signed but not notarized. The first time, right-click the app in Applications → **Open** → **Open**.
+               On macOS 15+, if there is no Open button: System Settings → Privacy & Security → **Open Anyway**.
+
+            ### Controls
+            WASD move · Shift or W+W sprint · Space jump · Left click or E light attack (4-hit combo) · R heavy · T grab · Q dash (Q while comboed = Evasive) ·
+            F block · 1–4 abilities · G awaken / ultimate · Tab or middle click lock-on · B emote · Esc pause · F11 / Ctrl+Cmd+F fullscreen. PS5 DualSense supported.
+
+            Cross-built on Linux by CI with the same universal DMG pipeline; macOS runners were unavailable, so this build was not smoke-tested on a Mac in CI.
 
   verify-cross:
     needs: linux-cross
