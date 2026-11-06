@@ -520,7 +520,7 @@ export const CHARACTERS = {
   },
   // --------------------------------------------------------------------------
   magnus: {
-    stats: { walkSpeed: 6.2, jump: 10.6, weight: 1.6, airControl: 0.7, dashCooldown: 1.65, maxHealth: 120 },
+    stats: { walkSpeed: 6.2, jump: 10.6, weight: 1.6, airControl: 0.7, dashCooldown: 1.65, maxHealth: 112 },
     m1: {
       damage: [3.8, 3.8, 4.4, 7],
       startup: [6, 6, 7, 10],

@@ -62,6 +62,11 @@ jobs:
             WASD move · Shift or W+W sprint · Space jump · Left click or E light attack (4-hit combo) · R heavy · T grab · Q dash (Q while comboed = Evasive) ·
             F block · 1–4 abilities · G awaken / ultimate · Tab or middle click lock-on · B emote · Esc pause · F11 / Ctrl+Cmd+F fullscreen. PS5 DualSense supported.
 
+            ### Air combat
+            Hold Space on the 4th hit to uppercut and rise with the target · keep attacking in the air for an air string · the 4th air hit is a Meteor Spike ·
+            Space right after a launch = Sky Chase · Q then R = Rising Knee · R in the air = Hammer Spike · press each hit right as the last one lands for a Perfect Impact.
+            Combo trials in the Training Room (N), hitbox view (H or Settings).
+
             Built and smoke-tested on macOS by CI: the packaged app was launched and full bot matches were played before publishing.
 
   linux-cross:
@@ -115,6 +120,11 @@ jobs:
             ### Controls
             WASD move · Shift or W+W sprint · Space jump · Left click or E light attack (4-hit combo) · R heavy · T grab · Q dash (Q while comboed = Evasive) ·
             F block · 1–4 abilities · G awaken / ultimate · Tab or middle click lock-on · B emote · Esc pause · F11 / Ctrl+Cmd+F fullscreen. PS5 DualSense supported.
+
+            ### Air combat
+            Hold Space on the 4th hit to uppercut and rise with the target · keep attacking in the air for an air string · the 4th air hit is a Meteor Spike ·
+            Space right after a launch = Sky Chase · Q then R = Rising Knee · R in the air = Hammer Spike · press each hit right as the last one lands for a Perfect Impact.
+            Combo trials in the Training Room (N), hitbox view (H or Settings).
 
             Cross-built on Linux by CI with the same universal DMG pipeline; macOS runners were unavailable, so this build was not smoke-tested on a Mac in CI.
 
