@@ -11,8 +11,9 @@ Built with **Vite + TypeScript + Three.js + Rapier**, wrapped as a native macOS 
 
 ## Download
 
-Grab the universal macOS installer (`Elemental-Brawl-<version>-universal.dmg`) from the
-[Releases](../../releases) page, open it and drag **Elemental Brawl** to Applications.
+Grab the universal macOS build from the [Releases](../../releases) page: a
+`Elemental-Brawl-<version>-mac-universal.zip` (double-click it to unzip) or, when it was built on a Mac, a
+`Elemental-Brawl-<version>-universal.dmg` (open it). Drag **Elemental Brawl** to Applications.
 The app is ad-hoc signed but not notarized, so the first launch needs right-click → **Open**
 (on macOS 15+: System Settings → Privacy & Security → **Open Anyway**).
 
@@ -22,14 +23,15 @@ The app is ad-hoc signed but not notarized, so the first launch needs right-clic
 | --- | --- |
 | `npm run dev` | Run in the browser with hot reload (http://localhost:5173) |
 | `npm run app` | Build and run inside Electron |
-| `npm run dist` | Build the universal macOS `.dmg` into `release/` |
+| `npm run dist` | Build the universal macOS app into `release/` (a `.dmg` on macOS, a `.zip` on Linux) |
 | `npm run typecheck` | TypeScript check |
 | `npm run icon` | Regenerate `build/icon.png` + `build/icon.icns` from code |
 
 `npm run dist` uses electron-builder directly on macOS. On Linux it cross-builds: electron-builder makes both
 architectures, `@electron/universal` merges them (needs `lipo` or `llvm-lipo`), `rcodesign` ad-hoc signs, and
-`xorriso` + [libdmg-hfsplus](https://github.com/fanquake/libdmg-hfsplus) produce the compressed DMG.
-`.github/workflows/release.yml` (run it manually with a `version` input, or push a `v*` tag) builds the DMG on a macOS runner and publishes it as a GitHub Release.
+`zip -y` packs the app with its symlinks and permissions. (Linux no longer makes a DMG: the only way there is an
+ISO 9660 image, and recent macOS fails to copy apps out of those with Finder error -36.)
+`.github/workflows/release.yml` (run it manually with a `version` input, or push a `v*` tag) builds the DMG on a macOS runner and publishes it as a GitHub Release; with `linux_publish` it publishes the Linux-built zip instead (for when macOS runners are unavailable).
 
 ## Controls
 
@@ -413,7 +415,7 @@ src/
   world/                   physics, stages, arena, props, hazards, weather
   ai/  game/  ui/  core/   bots, modes/match/arcade/tutorial/progress, menus/HUD, app/input/audio/settings
 electron/                  main process + preload (settings persistence, fullscreen, quit)
-scripts/                   icon generator and DMG build pipeline
+scripts/                   icon generator and macOS build pipeline (DMG / zip)
 ```
 
 To add another character, copy a character folder, give it numbers in `characters.ts` and list it in `registry.ts`.

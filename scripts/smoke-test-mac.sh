@@ -1,18 +1,23 @@
 #!/bin/bash
-# Smoke-tests a built Elemental Brawl .dmg on macOS:
-#   verifies + mounts the image, checks architectures and the code signature,
-#   then launches the packaged app and plays full bot-driven matches.
-# Usage: scripts/smoke-test-mac.sh path/to/Elemental-Brawl.dmg
+# Smoke-tests a built Elemental Brawl .dmg or .zip on macOS:
+#   verifies + mounts the image (or unpacks the zip the way Archive Utility does),
+#   checks architectures and the code signature, then launches the packaged app
+#   and plays full bot-driven matches.
+# Usage: scripts/smoke-test-mac.sh path/to/Elemental-Brawl.dmg|.zip
 set -euo pipefail
-DMG="$1"
-MNT="$(mktemp -d)/eb"
+PKG="$1"
 APP_DIR="$(mktemp -d)"
 
-hdiutil verify "$DMG"
-hdiutil attach -nobrowse -readonly -mountpoint "$MNT" "$DMG"
-ls -la "$MNT"
-cp -R "$MNT/Elemental Brawl.app" "$APP_DIR/"
-hdiutil detach "$MNT"
+if [[ "$PKG" == *.zip ]]; then
+  ditto -x -k "$PKG" "$APP_DIR"
+else
+  MNT="$(mktemp -d)/eb"
+  hdiutil verify "$PKG"
+  hdiutil attach -nobrowse -readonly -mountpoint "$MNT" "$PKG"
+  ls -la "$MNT"
+  cp -R "$MNT/Elemental Brawl.app" "$APP_DIR/"
+  hdiutil detach "$MNT"
+fi
 
 APP="$APP_DIR/Elemental Brawl.app"
 BIN="$APP/Contents/MacOS/Elemental Brawl"

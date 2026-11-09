@@ -4,8 +4,9 @@ name: Build macOS DMG
 # macOS, smoke-tests it by launching the packaged app and playing full bot
 # matches, and attaches it to a GitHub Release when a version tag (v*) is pushed
 # or the workflow is run manually with a version.
-# A second pipeline cross-builds the same DMG on Linux (as `npm run dist` does
-# there) and verifies it on a real Mac too.
+# A second pipeline cross-builds the same universal app on Linux (as `npm run dist`
+# does there) as a .zip, and verifies it on a real Mac too. Linux makes a zip, not a
+# DMG: Linux-made (ISO 9660) DMGs fail to copy on recent macOS (Finder error -36).
 on:
   push:
     tags: ['v*']
@@ -16,7 +17,7 @@ on:
         required: true
         default: v1.0.0
       linux_publish:
-        description: Publish the Linux cross-built DMG from linux-cross (use when macOS runners are unavailable)
+        description: Publish the Linux cross-built zip from linux-cross (use when macOS runners are unavailable)
         type: boolean
         default: false
 
@@ -80,24 +81,24 @@ jobs:
       - name: Install cross-build tools
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq llvm xorriso cmake zlib1g-dev libssl-dev libbz2-dev
-          git clone --depth 1 https://github.com/fanquake/libdmg-hfsplus.git /tmp/libdmg
-          cmake -S /tmp/libdmg -B /tmp/libdmg/build -DCMAKE_BUILD_TYPE=Release
-          make -C /tmp/libdmg/build -j4 dmg-bin
-          sudo cp /tmp/libdmg/build/dmg/dmg /usr/local/bin/dmg
+          sudo apt-get install -y -qq llvm zip
           curl -sSL -o /tmp/rcs.tgz "https://github.com/indygreg/apple-platform-rs/releases/download/apple-codesign%2F0.29.0/apple-codesign-0.29.0-x86_64-unknown-linux-musl.tar.gz"
           tar -xzf /tmp/rcs.tgz -C /tmp
           sudo cp /tmp/apple-codesign-0.29.0-x86_64-unknown-linux-musl/rcodesign /usr/local/bin/
       - run: npm ci
-      - name: Cross-build universal DMG
+      - name: Cross-build universal app (.zip)
         run: npm run dist
+      - name: Check the zip (symlinks kept, entries intact)
+        run: |
+          unzip -tq release/*.zip
+          unzip -Z release/*.zip | grep -c '^l' | tee /dev/stderr | grep -qv '^0$'
       - uses: actions/upload-artifact@v4
         continue-on-error: true
         with:
-          name: dmg-linux-cross
-          path: release/*.dmg
+          name: zip-linux-cross
+          path: release/*.zip
           if-no-files-found: error
-      # Fallback when macOS runners cannot start: publish the cross-built DMG (the same
+      # Fallback when macOS runners cannot start: publish the cross-built zip (the same
       # universal, ad-hoc signed build the verify-cross job normally checks on a Mac).
       - name: Publish GitHub Release (Linux cross-build)
         if: github.event_name == 'workflow_dispatch' && inputs.linux_publish
@@ -107,13 +108,13 @@ jobs:
           target_commitish: ${{ github.sha }}
           name: Elemental Brawl ${{ inputs.version }}
           make_latest: true
-          files: release/*.dmg
+          files: release/*.zip
           body: |
             **Elemental Brawl** is a physics-driven elemental arena brawler for macOS (universal: Apple Silicon + Intel).
 
             ### Install
-            1. Download `Elemental-Brawl-*-universal.dmg` below and open it.
-            2. Drag **Elemental Brawl** onto **Applications**.
+            1. Download `Elemental-Brawl-*-mac-universal.zip` below and double-click it (in Downloads) to unzip it.
+            2. Drag **Elemental Brawl** onto your **Applications** folder.
             3. The app is ad-hoc signed but not notarized. The first time, right-click the app in Applications → **Open** → **Open**.
                On macOS 15+, if there is no Open button: System Settings → Privacy & Security → **Open Anyway**.
 
@@ -126,7 +127,8 @@ jobs:
             Space right after a launch = Sky Chase · Q then R = Rising Knee · R in the air = Hammer Spike · press each hit right as the last one lands for a Perfect Impact.
             Combo trials in the Training Room (N), hitbox view (H or Settings).
 
-            Cross-built on Linux by CI with the same universal DMG pipeline; macOS runners were unavailable, so this build was not smoke-tested on a Mac in CI.
+            Cross-built on Linux by CI. This build ships as a .zip instead of a .dmg: the Linux-made DMG of 3.0.0 and 4.0.0 could fail to copy on recent macOS (Finder error -36).
+            macOS runners were unavailable, so this build was not smoke-tested on a Mac in CI.
 
   verify-cross:
     needs: linux-cross
@@ -136,8 +138,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          name: dmg-linux-cross
+          name: zip-linux-cross
           path: cross
-      - name: Smoke test the Linux-built DMG on macOS
-        run: scripts/smoke-test-mac.sh cross/*.dmg
+      - name: Smoke test the Linux-built zip on macOS
+        run: scripts/smoke-test-mac.sh cross/*.zip
 

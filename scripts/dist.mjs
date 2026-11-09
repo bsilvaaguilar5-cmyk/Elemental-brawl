@@ -1,11 +1,16 @@
-// Builds the universal (Apple Silicon + Intel) macOS .dmg into ./release.
+// Builds the universal (Apple Silicon + Intel) macOS app into ./release.
 //
-// On macOS this simply runs electron-builder (native hdiutil, ad-hoc signing).
+// On macOS this simply runs electron-builder (native hdiutil .dmg, ad-hoc signing).
 // On Linux it cross-builds: electron-builder makes the x64 and arm64 .app
 // bundles, @electron/universal merges them with lipo, rcodesign ad-hoc signs the
-// result, and xorriso + libdmg-hfsplus produce a compressed UDIF .dmg.
+// result, and the app is packed into a .zip (symlinks and permissions kept).
+//
+// Linux does not build a .dmg: the only way to make one there is an ISO 9660
+// image wrapped as UDIF (xorriso + libdmg-hfsplus), and recent macOS fails to
+// copy the app out of such images (Finder error -36). A zip is what Electron
+// itself ships for macOS, and macOS unpacks it with Archive Utility.
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, rmSync, symlinkSync, writeFileSync, readFileSync, statSync, readdirSync } from 'node:fs';
+import { existsSync, mkdirSync, rmSync, symlinkSync, readFileSync, statSync, readdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
@@ -17,7 +22,7 @@ const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
 const PRODUCT = pkg.productName;
 const VERSION = pkg.version;
 const RELEASE = join(ROOT, 'release');
-const DMG_NAME = `Elemental-Brawl-${VERSION}-universal.dmg`;
+const ZIP_NAME = `Elemental-Brawl-${VERSION}-mac-universal.zip`;
 const BUILDER = join(ROOT, 'node_modules', '.bin', 'electron-builder');
 
 function run(cmd, args, opts = {}) {
@@ -91,41 +96,14 @@ if (rcodesign) {
   console.warn('\nWARNING: rcodesign not found; the app will not be re-signed. Install apple-codesign (rcodesign) for a valid ad-hoc signature.');
 }
 
-// 4) Stage the DMG contents: the app, an /Applications shortcut and a help note.
-const stage = join(WORK, 'dmg');
-mkdirSync(stage, { recursive: true });
-run('cp', ['-a', uniApp, stage]);
-symlinkSync('/Applications', join(stage, 'Applications'));
-writeFileSync(
-  join(stage, 'How to open.txt'),
-  [
-    'ELEMENTAL BRAWL',
-    '',
-    '1. Drag "Elemental Brawl" onto the Applications folder.',
-    '2. The app is not notarized by Apple, so the first time you open it:',
-    '   right-click (or Control-click) the app in Applications and choose "Open",',
-    '   then click "Open" in the dialog.',
-    '   On macOS 15+, if there is no "Open" button: open System Settings > Privacy & Security,',
-    '   scroll down and click "Open Anyway" next to Elemental Brawl.',
-    '',
-    'Controls: WASD move, Space jump, Left click M1, Q dash, F block, 1-4 skills, R special,',
-    'G awaken / ultimate, Tab or middle click lock-on, Esc pause, F11 or Ctrl+Cmd+F fullscreen.',
-    '',
-  ].join('\n'),
-);
-
-// 5) ISO9660 + Rock Ridge image (keeps symlinks & permissions), then compress to UDIF.
-need('xorrisofs', 'On Ubuntu: apt-get install xorriso');
-const dmgTool = need('dmg', 'Build libdmg-hfsplus (https://github.com/fanquake/libdmg-hfsplus) and put its `dmg` binary on PATH.');
-const iso = join(WORK, 'uncompressed.iso');
-run('xorrisofs', ['-quiet', '-D', '-l', '-V', PRODUCT, '-no-pad', '-r', '-dir-mode', '0755', '-o', iso, stage]);
-const out = join(RELEASE, DMG_NAME);
+// 4) Zip the signed app. -y stores symlinks as links (the framework's Versions/Current
+//    layout and the code signature depend on them); unix permissions are kept.
+need('zip', 'On Ubuntu: apt-get install zip');
+const out = join(RELEASE, ZIP_NAME);
 rmSync(out, { force: true });
-run(dmgTool, [iso, out]);
+run('zip', ['-q', '-r', '-y', '-9', out, `${PRODUCT}.app`], { cwd: dirname(uniApp) });
 
-// 6) Clean up intermediates but keep the universal .app for inspection.
-rmSync(iso, { force: true });
-rmSync(stage, { recursive: true, force: true });
+// 5) Clean up intermediates but keep the universal .app for inspection.
 rmSync(join(WORK, 'mac'), { recursive: true, force: true });
 rmSync(join(WORK, 'mac-arm64'), { recursive: true, force: true });
 const mb = (statSync(out).size / 1048576).toFixed(1);
