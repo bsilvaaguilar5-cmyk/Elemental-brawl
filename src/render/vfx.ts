@@ -2,9 +2,15 @@ import * as THREE from 'three';
 import { toonMaterial } from './toon';
 import { clamp, rand, randomUnit, TAU } from '../core/math';
 import type { QualityProfile } from '../core/settings';
-import { GpuParticlePool, type ParticleSpawn } from './gpuParticles';
+import { GpuParticlePool, type ParticleLook, type ParticleShape, type ParticleSpawn } from './gpuParticles';
+import { Decals, ImpactStars, Slashes, fxTime, type DecalKind, type SlashKind } from './fx2';
 
-export type Shape = 'cube' | 'tetra' | 'spark' | 'puff';
+/**
+ * Particle shapes: cube / tetra (glowing or toon-lit debris), shard (crystal splinters),
+ * spark (soft streaks along their motion), puff (soft glow when additive, noise smoke when not)
+ * and glow (soft embers and energy motes).
+ */
+export type Shape = ParticleShape;
 
 export interface BurstOpts {
   count: number;
@@ -43,7 +49,7 @@ interface Ring {
 
 interface Sphere {
   mesh: THREE.Mesh;
-  mat: THREE.MeshBasicMaterial;
+  mat: THREE.ShaderMaterial;
   t: number;
   life: number;
   r0: number;
@@ -115,6 +121,59 @@ function ringTexture(): THREE.Texture {
   return new THREE.CanvasTexture(c);
 }
 
+// Soft ribbon: color falls off across the width, with a thin white-hot core line.
+const TRAIL_VERT = /* glsl */ `
+  attribute vec3 aCol;
+  attribute float aSide;
+  varying vec3 vCol;
+  varying float vSide;
+  void main() {
+    vCol = aCol;
+    vSide = aSide;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  }
+`;
+const TRAIL_FRAG = /* glsl */ `
+  uniform float uGlow;
+  varying vec3 vCol;
+  varying float vSide;
+  void main() {
+    float x = abs(vSide);
+    float soft = pow(1.0 - x, 1.3);
+    float core = pow(1.0 - x, 8.0);
+    float lum = clamp(dot(vCol, vec3(0.4)), 0.0, 1.0);
+    gl_FragColor = vec4((vCol * soft * 1.25 + vec3(core * lum * 0.9)) * uGlow, 1.0);
+  }
+`;
+
+// Energy dome for blasts: bright fresnel rim with churning bands, nearly clear in the middle.
+const SPHERE_VERT = /* glsl */ `
+  varying vec3 vN;
+  varying vec3 vV;
+  varying vec3 vP;
+  void main() {
+    vP = position;
+    vec4 mv = modelViewMatrix * vec4(position, 1.0);
+    vN = normalize(normalMatrix * normal);
+    vV = -mv.xyz;
+    gl_Position = projectionMatrix * mv;
+  }
+`;
+const SPHERE_FRAG = /* glsl */ `
+  uniform vec3 uColor;
+  uniform float uOpacity;
+  uniform float uT;
+  varying vec3 vN;
+  varying vec3 vV;
+  varying vec3 vP;
+  void main() {
+    float fres = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 1.8);
+    float bands = 0.5 + 0.5 * sin(vP.y * 9.0 + sin(vP.x * 7.0 + uT * 9.0) * 1.5 - uT * 14.0);
+    float a = (fres * 1.25 + bands * 0.18 + 0.08) * uOpacity;
+    gl_FragColor = vec4(uColor * a + vec3(fres * fres * 0.5 * uOpacity), 1.0);
+  }
+`;
+
 /**
  * A camera-facing ribbon that follows a moving point (fists, dashes, fast
  * attacks). Points live in a recycled ring (no per-frame allocation) and the
@@ -149,22 +208,29 @@ export class Trail {
     this.pos = new Float32Array(length * 2 * 3);
     this.col = new Float32Array(length * 2 * 3);
     this.geo.setAttribute('position', new THREE.BufferAttribute(this.pos, 3));
-    this.geo.setAttribute('color', new THREE.BufferAttribute(this.col, 3));
+    this.geo.setAttribute('aCol', new THREE.BufferAttribute(this.col, 3));
+    const side = new Float32Array(length * 2);
+    for (let i = 0; i < length; i++) {
+      side[i * 2] = 1;
+      side[i * 2 + 1] = -1;
+    }
+    this.geo.setAttribute('aSide', new THREE.BufferAttribute(side, 1));
     const idx: number[] = [];
     for (let i = 0; i < length - 1; i++) {
       const a = i * 2;
       idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
     }
     this.geo.setIndex(idx);
-    const mat = new THREE.MeshBasicMaterial({
-      vertexColors: true,
+    const mat = new THREE.ShaderMaterial({
+      uniforms: { uGlow: { value: GLOW } },
+      vertexShader: TRAIL_VERT,
+      fragmentShader: TRAIL_FRAG,
       blending: THREE.AdditiveBlending,
       transparent: true,
       depthWrite: false,
       side: THREE.DoubleSide,
       toneMapped: false,
     });
-    mat.color.setScalar(GLOW);
     this.mesh = new THREE.Mesh(this.geo, mat);
     this.mesh.frustumCulled = false;
     this.mesh.visible = false;
@@ -222,7 +288,7 @@ export class Trail {
       }
     }
     (this.geo.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true;
-    (this.geo.getAttribute('color') as THREE.BufferAttribute).needsUpdate = true;
+    (this.geo.getAttribute('aCol') as THREE.BufferAttribute).needsUpdate = true;
   }
 
   reset(): void {
@@ -358,6 +424,11 @@ export class VFX {
   private flashes: Flash[] = [];
   private bolts: BoltSeg[] = [];
   private boltMesh: THREE.InstancedMesh;
+  /** Wide, faint glow around every bolt segment. */
+  private boltHalo: THREE.InstancedMesh;
+  private stars: ImpactStars;
+  private slashes: Slashes;
+  private decals: Decals;
   private lights: { light: THREE.PointLight; t: number; life: number; i0: number }[] = [];
   private trails: { trail: Trail; head: () => THREE.Vector3 }[] = [];
   private radialTex = radialTexture();
@@ -372,26 +443,34 @@ export class VFX {
     scene.add(this.group);
     this.scale = q.particleScale;
     const cap = q.maxParticles;
+    const quad = new THREE.PlaneGeometry(1, 1);
+    const shardGeo = new THREE.OctahedronGeometry(0.5, 0);
+    shardGeo.scale(0.45, 1.6, 0.45);
     const geos: Record<Shape, THREE.BufferGeometry> = {
       cube: new THREE.BoxGeometry(1, 1, 1),
       tetra: new THREE.TetrahedronGeometry(0.75),
-      spark: new THREE.BoxGeometry(0.35, 0.35, 1.6),
-      puff: new THREE.IcosahedronGeometry(0.62, 0),
+      shard: shardGeo,
+      spark: quad,
+      puff: quad,
+      glow: quad,
     };
     // GPU pools are cheap to keep large: the CPU never touches live particles.
-    const make = (shape: Shape, additive: boolean, frac: number) => {
+    const make = (shape: Shape, additive: boolean, frac: number, look: ParticleLook = 'mesh') => {
       const n = Math.max(64, Math.floor(cap * 1.6 * frac));
-      const pool = new GpuParticlePool(geos[shape], n, additive, shape, GLOW);
+      const pool = new GpuParticlePool(geos[shape], n, additive, shape, GLOW, look);
       this.group.add(pool.mesh);
       this.pools.set(shape + (additive ? '+' : ''), pool);
     };
-    make('cube', true, 0.3);
-    make('spark', true, 0.25);
-    make('tetra', true, 0.15);
-    make('puff', true, 0.2);
-    make('cube', false, 0.3);
+    make('cube', true, 0.25);
+    make('spark', true, 0.3, 'streak');
+    make('tetra', true, 0.12);
+    make('shard', true, 0.08);
+    make('puff', true, 0.2, 'halo');
+    make('glow', true, 0.25, 'halo');
+    make('cube', false, 0.25);
     make('tetra', false, 0.12);
-    make('puff', false, 0.22);
+    make('shard', false, 0.12);
+    make('puff', false, 0.26, 'smoke');
 
     const ringGeo = new THREE.PlaneGeometry(2, 2);
     ringGeo.rotateX(-Math.PI / 2);
@@ -410,9 +489,17 @@ export class VFX {
       this.group.add(mesh);
       this.rings.push({ mesh, mat, t: 0, life: 1, r0: 0, r1: 1, active: false, hold: false, baseOpacity: 1 });
     }
-    const sphGeo = new THREE.IcosahedronGeometry(1, 1);
+    const sphGeo = new THREE.IcosahedronGeometry(1, 3);
     for (let i = 0; i < 16; i++) {
-      const mat = new THREE.MeshBasicMaterial({ blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, toneMapped: false });
+      const mat = new THREE.ShaderMaterial({
+        uniforms: { uColor: { value: new THREE.Color() }, uOpacity: { value: 0 }, uT: { value: 0 } },
+        vertexShader: SPHERE_VERT,
+        fragmentShader: SPHERE_FRAG,
+        blending: THREE.AdditiveBlending,
+        transparent: true,
+        depthWrite: false,
+        toneMapped: false,
+      });
       const mesh = new THREE.Mesh(sphGeo, mat);
       mesh.visible = false;
       this.group.add(mesh);
@@ -431,6 +518,15 @@ export class VFX {
     this.boltMesh.count = 0;
     this.boltMesh.frustumCulled = false;
     this.group.add(this.boltMesh);
+    const haloMat = new THREE.MeshBasicMaterial({ blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, toneMapped: false });
+    this.boltHalo = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), haloMat, 400);
+    this.boltHalo.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(400 * 3), 3);
+    this.boltHalo.count = 0;
+    this.boltHalo.frustumCulled = false;
+    this.group.add(this.boltHalo);
+    this.stars = new ImpactStars(this.group);
+    this.slashes = new Slashes(this.group);
+    this.decals = new Decals(this.group);
     for (let i = 0; i < 3; i++) {
       const light = new THREE.PointLight(0xffffff, 0, 14, 1.6);
       this.group.add(light);
@@ -580,6 +676,61 @@ export class VFX {
     }
   }
 
+  /** Anime-style spiky impact flash facing the camera. */
+  impactStar(pos: THREE.Vector3, color: number, size = 1.2, life = 0.12): void {
+    this.stars.spawn(pos, color, size, life);
+  }
+
+  /** Crescent swoosh swept along a strike (see Slashes.spawn). */
+  slash(center: THREE.Vector3, fwd: THREE.Vector3, kind: SlashKind, radius: number, color: number, color2: number, life = 0.2, mirror = false, tilt = 0): void {
+    this.slashes.spawn(center, fwd, kind, radius, color, color2, life, mirror, tilt, this.camera ? this.camera.position : null);
+  }
+
+  /** Mark on the floor (scorch, crack web, frost bloom, ink splat) that fades out. */
+  decal(pos: THREE.Vector3, radius: number, kind: DecalKind, color: number, life = 3.5): void {
+    this.decals.spawn(pos, radius, kind, color, life);
+  }
+
+  /** Energy gathering in: motes and streaks drawn from a shell of `radius` into `pos` over `life`. */
+  gather(pos: THREE.Vector3, color: number, color2: number, radius: number, count: number, life: number): void {
+    const S = this.spawnScratch;
+    const n = Math.max(1, Math.round(count * this.scale));
+    const c0 = _c.setHex(color);
+    const c1 = _c2.setHex(color2);
+    for (let k = 0; k < n; k++) {
+      randomUnit(_v);
+      const r = radius * rand(0.7, 1.1);
+      const l = life * rand(0.75, 1.05);
+      S.px = pos.x + _v.x * r;
+      S.py = pos.y + _v.y * r;
+      S.pz = pos.z + _v.z * r;
+      // Drag 0.3: covering r over l needs v0 = r * drag / (1 - e^(-drag * l)).
+      const v0 = (r * 0.3) / (1 - Math.exp(-0.3 * l));
+      S.vx = -_v.x * v0;
+      S.vy = -_v.y * v0;
+      S.vz = -_v.z * v0;
+      S.life = l;
+      S.gravity = 0;
+      S.drag = 0.3;
+      const streak = k % 3 === 0;
+      S.s0 = streak ? rand(0.03, 0.05) : rand(0.05, 0.1);
+      S.s1 = S.s0 * 1.6;
+      S.stretch = 2.2;
+      S.spin = 0;
+      S.rx = Math.random() * TAU;
+      S.ry = Math.random() * TAU;
+      S.r0 = c1.r;
+      S.g0 = c1.g;
+      S.b0 = c1.b;
+      S.r1 = c0.r;
+      S.g1 = c0.g;
+      S.b1 = c0.b;
+      S.ow = 0;
+      S.orr = 0;
+      (this.pools.get(streak ? 'spark+' : 'glow+')!).spawn(this.clock, S);
+    }
+  }
+
   /** Live particle count across every pool (diagnostics / perf tests). */
   particleCount(): number {
     let n = 0;
@@ -631,8 +782,9 @@ export class VFX {
     s.life = life;
     s.r0 = radius * 0.3;
     s.r1 = radius;
-    s.mat.color.setHex(color).multiplyScalar(GLOW * 0.75);
+    (s.mat.uniforms.uColor.value as THREE.Color).setHex(color).multiplyScalar(GLOW * 0.75);
     s.mesh.position.copy(pos);
+    s.mesh.rotation.set(Math.random() * TAU, Math.random() * TAU, 0);
     s.mesh.visible = true;
   }
 
@@ -706,7 +858,11 @@ export class VFX {
   // ---------------------------------------------------------------------
   update(dt: number): void {
     this.clock += dt;
+    fxTime.value += dt;
     for (const pool of this.pools.values()) pool.update(this.clock);
+    this.stars.update(dt, this.camera);
+    this.slashes.update(dt);
+    this.decals.update(dt);
     for (const sh of this.shields) {
       if (!sh.active) continue;
       sh.t += dt;
@@ -774,7 +930,8 @@ export class VFX {
       }
       const e = 1 - Math.pow(1 - k, 2);
       s.mesh.scale.setScalar(s.r0 + (s.r1 - s.r0) * e);
-      s.mat.opacity = (1 - k) * 0.85;
+      s.mat.uniforms.uOpacity.value = (1 - k) * 0.95;
+      s.mat.uniforms.uT.value = s.t;
     }
     for (const fl of this.flashes) {
       if (!fl.active) continue;
@@ -802,16 +959,25 @@ export class VFX {
     for (const b of this.bolts) {
       const k = 1 - b.t / b.life;
       const flicker = 0.7 + Math.random() * 0.3;
-      _s.set(b.width * k * 1.4, b.width * k * 1.4, b.len);
+      // White-hot core inside a wide colored glow.
+      _s.set(b.width * k * 0.9, b.width * k * 0.9, b.len);
       _m.compose(b.mid, b.quat, _s);
       this.boltMesh.setMatrixAt(bi, _m);
-      _c.copy(b.color).multiplyScalar(1.6 * GLOW * k * flicker);
+      _c.copy(b.color).lerp(_c2.setRGB(1, 1, 1), 0.65).multiplyScalar(1.8 * GLOW * k * flicker);
       this.boltMesh.setColorAt(bi, _c);
+      _s.set(b.width * k * 4.2, b.width * k * 4.2, b.len * 1.04);
+      _m.compose(b.mid, b.quat, _s);
+      this.boltHalo.setMatrixAt(bi, _m);
+      _c.copy(b.color).multiplyScalar(0.55 * GLOW * k * flicker);
+      this.boltHalo.setColorAt(bi, _c);
       bi++;
     }
     this.boltMesh.count = bi;
+    this.boltHalo.count = bi;
     this.boltMesh.instanceMatrix.needsUpdate = true;
+    this.boltHalo.instanceMatrix.needsUpdate = true;
     if (this.boltMesh.instanceColor) this.boltMesh.instanceColor.needsUpdate = true;
+    if (this.boltHalo.instanceColor) this.boltHalo.instanceColor.needsUpdate = true;
     // Trails
     const camPos = this.camera ? this.camera.position : _v.set(0, 10, 10);
     for (const t of this.trails) t.trail.update(dt, t.head(), camPos);
@@ -856,76 +1022,125 @@ export const ELEMENT_COLORS: Record<ElementId | 'none', { main: number; light: n
   none: { main: 0xffffff, light: 0xffffff, dark: 0x888888 },
 };
 
-/** The core "this hit was heavy" impact recipe. */
+/**
+ * The shared hit recipe, in layers: a white-hot flash and spiky impact star, soft
+ * spark streaks along the blow, glowing motes and debris, then (heavy) a ring, an
+ * energy dome, a light and a heat ripple, and finally the element's own flavour.
+ */
 export function impactFx(vfx: VFX, pos: THREE.Vector3, element: ElementId | 'none', heavy: boolean, dir?: THREE.Vector3): void {
   const c = ELEMENT_COLORS[element];
-  vfx.flash(pos, c.light, heavy ? 3.4 : 1.9, heavy ? 0.16 : 0.1);
-  vfx.burst(pos, { count: heavy ? 22 : 10, color: c.light, color2: c.main, speed: [5, heavy ? 15 : 10], life: [0.12, 0.32], size: [0.06, 0.12], shape: 'spark', dir, spread: dir ? 0.65 : 1, drag: 4 });
-  vfx.burst(pos, { count: heavy ? 10 : 5, color: c.main, color2: c.dark, speed: [2, 6], life: [0.25, 0.5], size: [0.16, 0.3], shape: 'cube', drag: 3, gravity: 6 });
+  vfx.flash(pos, c.light, heavy ? 3.6 : 2.0, heavy ? 0.16 : 0.1);
+  vfx.impactStar(pos, c.light, heavy ? 1.9 : 1.05, heavy ? 0.16 : 0.1);
+  vfx.burst(pos, { count: heavy ? 20 : 10, color: 0xffffff, color2: c.light, speed: [6, heavy ? 16 : 11], life: [0.1, 0.26], size: [0.045, 0.085], shape: 'spark', stretch: 2.2, dir, spread: dir ? 0.6 : 1, drag: 4 });
+  vfx.burst(pos, { count: heavy ? 8 : 4, color: c.light, color2: c.main, speed: [1.5, 5], life: [0.25, 0.5], size: [0.1, 0.18], shape: 'glow', drag: 3 });
+  vfx.burst(pos, { count: heavy ? 6 : 3, color: c.main, color2: c.dark, speed: [2, 6], life: [0.25, 0.5], size: [0.12, 0.22], shape: 'cube', drag: 3, gravity: 6 });
   if (heavy) {
     vfx.shockwave(pos, c.light, 2.6, 0.28, { normal: dir ? dir.clone().setY(0).normalize() : undefined, r0: 0.3 });
-    vfx.blastSphere(pos, c.main, 1.3, 0.18);
+    vfx.blastSphere(pos, c.main, 1.4, 0.2);
     vfx.light(pos, c.main, 40, 0.2);
+    vfx.ripple(pos, 0.45, 0.45);
   }
-  // Element flavour
+  const H = heavy ? 2 : 1;
   switch (element) {
     case 'fire':
-      vfx.burst(pos, { count: heavy ? 12 : 6, color: 0xffb030, color2: 0xff2a00, speed: [1, 4], up: 3, life: [0.3, 0.6], size: [0.2, 0.35], shape: 'puff', drag: 2 });
+      // Flame licks, rising embers and a curl of smoke.
+      vfx.burst(pos, { count: 5 * H, color: 0xffd04a, color2: 0xff3a00, speed: [1, 3.5], up: 3, life: [0.2, 0.4], size: [0.22, 0.4], sizeEnd: 0.2, shape: 'glow', drag: 2.5 });
+      vfx.burst(pos, { count: 7 * H, color: 0xffe08a, color2: 0xff4a10, speed: [1.5, 5], up: 2.5, gravity: -2, life: [0.5, 1.0], size: [0.035, 0.07], shape: 'glow', drag: 1.5 });
+      vfx.burst(pos, { count: 2 * H, color: 0x4a3a36, color2: 0x2a2224, speed: [0.5, 1.5], up: 1.6, life: [0.6, 1.0], size: [0.28, 0.42], sizeEnd: 1.7, shape: 'puff', additive: false, drag: 2 });
       break;
     case 'water':
-      vfx.burst(pos, { count: heavy ? 14 : 7, color: 0x9ff0ff, speed: [3, 7], up: 3, gravity: 18, life: [0.3, 0.6], size: [0.1, 0.18], shape: 'puff', additive: false });
+      // Droplets that fall and land, a splash crown and a puff of mist.
+      vfx.burst(pos, { count: 8 * H, color: 0xbff6ff, color2: 0x5ad0ec, speed: [3, 7.5], up: 3, gravity: 18, life: [0.35, 0.7], size: [0.07, 0.13], shape: 'puff', additive: false });
+      vfx.shockwave(pos, 0xb8f4ff, heavy ? 2.2 : 1.4, 0.24, { normal: dir, r0: 0.25, opacity: 0.8 });
+      vfx.burst(pos, { count: 2 * H, color: 0xe8fbff, speed: [0.5, 1.5], life: [0.35, 0.6], size: [0.25, 0.4], sizeEnd: 1.8, shape: 'puff', additive: false, drag: 3 });
       break;
     case 'earth':
-      vfx.burst(pos, { count: heavy ? 10 : 5, color: 0x7a6a58, color2: 0x5a8a3a, speed: [3, 8], up: 4, gravity: 22, life: [0.5, 0.9], size: [0.14, 0.3], shape: 'tetra', additive: false });
+      // Rock chunks and a dust cloud.
+      vfx.burst(pos, { count: 5 * H, color: 0x7a6a58, color2: 0x5a8a3a, speed: [3, 8], up: 4, gravity: 22, life: [0.5, 0.9], size: [0.14, 0.3], shape: 'tetra', additive: false, spin: 10 });
+      vfx.burst(pos, { count: 3 * H, color: 0xc8b89a, color2: 0xa89878, speed: [0.8, 2.5], up: 0.8, life: [0.6, 1.0], size: [0.3, 0.5], sizeEnd: 1.8, shape: 'puff', additive: false, drag: 2.5 });
       break;
     case 'lightning':
-      for (let i = 0; i < (heavy ? 3 : 1); i++) vfx.bolt(pos, pos.clone().add(randomUnit().multiplyScalar(rand(1, 2))), 0xfff27a, { width: 0.06, segments: 4, branches: 0 });
+      for (let i = 0; i < (heavy ? 4 : 2); i++) vfx.bolt(pos, pos.clone().add(randomUnit().multiplyScalar(rand(1, 2.2))), 0xfff27a, { width: 0.06, segments: 5, branches: heavy ? 1 : 0, life: 0.14 });
+      vfx.burst(pos, { count: 6 * H, color: 0xffffff, color2: 0xffe02a, speed: [7, 15], life: [0.06, 0.16], size: [0.03, 0.06], shape: 'spark', stretch: 3.5, drag: 6 });
       break;
     case 'wind':
       vfx.shockwave(pos, 0xe8fff0, heavy ? 2.2 : 1.4, 0.25, { normal: dir, r0: 0.2, opacity: 0.8 });
+      vfx.burst(pos, { count: 7 * H, color: 0xffffff, color2: 0x8fe8b0, speed: [0.4, 1], life: [0.25, 0.45], size: [0.04, 0.07], shape: 'spark', stretch: 3, orbit: { center: pos, angular: 11, radial: 2.5 } });
+      vfx.burst(pos, { count: 2 * H, color: 0xf2fff4, speed: [1, 3], life: [0.25, 0.45], size: [0.22, 0.35], sizeEnd: 1.5, shape: 'puff', additive: false, drag: 3 });
       break;
     case 'frost':
-      vfx.burst(pos, { count: heavy ? 10 : 5, color: 0xdff4ff, color2: 0x7cc8ff, speed: [3, 8], gravity: 12, life: [0.4, 0.8], size: [0.1, 0.22], shape: 'tetra', additive: false });
+      // Ice shards, a frosty mist and twinkling glints.
+      vfx.burst(pos, { count: 6 * H, color: 0xe6f6ff, color2: 0x8ad0ff, speed: [3, 8], gravity: 14, life: [0.45, 0.85], size: [0.14, 0.26], shape: 'shard', additive: false, spin: 12 });
+      vfx.burst(pos, { count: 2 * H, color: 0xdff4ff, speed: [0.6, 1.8], life: [0.4, 0.7], size: [0.26, 0.4], sizeEnd: 1.6, shape: 'puff', additive: false, drag: 3 });
+      vfx.burst(pos, { count: 5 * H, color: 0xffffff, color2: 0x9fdcff, speed: [1, 4], life: [0.3, 0.6], size: [0.04, 0.08], shape: 'glow', drag: 2.5 });
       break;
     case 'shadow':
-      vfx.burst(pos, { count: heavy ? 10 : 5, color: 0x3a1f66, color2: 0x140a26, speed: [1.5, 4], up: 1, life: [0.35, 0.7], size: [0.25, 0.45], sizeEnd: 0.1, shape: 'puff', additive: false, drag: 3 });
+      // Ink-dark smoke blooming outward, motes sucked back into the wound.
+      vfx.burst(pos, { count: 4 * H, color: 0x3a1f66, color2: 0x140a26, speed: [1.5, 4], up: 1, life: [0.4, 0.75], size: [0.28, 0.45], sizeEnd: 1.5, shape: 'puff', additive: false, drag: 3 });
+      vfx.burst(pos, { count: 7 * H, color: 0xd9c2ff, color2: 0x8a4dff, speed: [0.2, 0.8], life: [0.3, 0.55], size: [0.05, 0.09], shape: 'glow', orbit: { center: pos, angular: 8, radial: -2.2 } });
       break;
     case 'nature':
-      vfx.burst(pos, { count: heavy ? 10 : 5, color: 0x7ad65a, color2: 0x3a9a3a, speed: [2, 6], up: 2, gravity: 4, drag: 2, life: [0.6, 1.1], size: [0.1, 0.18], shape: 'tetra', additive: false, spin: 8 });
-      if (heavy) vfx.burst(pos, { count: 4, color: 0xffa8d8, speed: [1, 3], up: 2, gravity: 3, life: [0.6, 1], size: [0.08, 0.14], shape: 'tetra', additive: false });
+      vfx.burst(pos, { count: 5 * H, color: 0x7ad65a, color2: 0x3a9a3a, speed: [2, 6], up: 2, gravity: 4, drag: 2, life: [0.6, 1.1], size: [0.1, 0.18], shape: 'tetra', additive: false, spin: 8 });
+      vfx.burst(pos, { count: 2 * H, color: 0xffa8d8, speed: [1, 3], up: 2, gravity: 3, life: [0.6, 1], size: [0.08, 0.14], shape: 'tetra', additive: false, spin: 6 });
+      vfx.burst(pos, { count: 5 * H, color: 0xeaffb0, color2: 0x7ad65a, speed: [0.5, 2], up: 0.8, gravity: -0.5, life: [0.5, 0.9], size: [0.03, 0.06], shape: 'glow', drag: 2 });
       break;
     case 'force':
       vfx.shockwave(pos, 0xfff4c8, heavy ? 3.2 : 1.8, 0.25, { normal: dir, r0: 0.3 });
+      vfx.burst(pos, { count: 8 * H, color: 0xffffff, color2: 0xffb52e, speed: [8, 16], life: [0.08, 0.18], size: [0.04, 0.07], shape: 'spark', stretch: 3, dir, spread: dir ? 0.4 : 1, drag: 5 });
       break;
     case 'plasma':
-      vfx.burst(pos, { count: heavy ? 14 : 7, color: 0xffffff, color2: 0xff3ad0, speed: [6, 14], life: [0.08, 0.2], size: [0.03, 0.06], shape: 'spark', stretch: 4, drag: 5 });
-      if (heavy) vfx.blastSphere(pos, 0xff3ad0, 1.6, 0.16);
+      vfx.burst(pos, { count: 7 * H, color: 0xffffff, color2: 0xff3ad0, speed: [6, 14], life: [0.08, 0.2], size: [0.03, 0.06], shape: 'spark', stretch: 4, drag: 5 });
+      vfx.burst(pos, { count: 4 * H, color: 0xffc8f4, color2: 0xff3ad0, speed: [1, 3], life: [0.2, 0.4], size: [0.1, 0.18], shape: 'glow', drag: 3 });
+      if (heavy) vfx.blastSphere(pos, 0xff3ad0, 1.7, 0.18);
       break;
     case 'sound':
       for (let i = 0; i < (heavy ? 3 : 2); i++) vfx.shockwave(pos, 0x9affe8, 1.2 + i * 0.9, 0.22 + i * 0.06, { normal: dir, r0: 0.2 + i * 0.3, opacity: 0.8 - i * 0.2 });
+      vfx.burst(pos, { count: 4 * H, color: 0xd2fff4, color2: 0x3affd2, speed: [2, 5], life: [0.15, 0.3], size: [0.06, 0.1], shape: 'glow', drag: 4 });
       break;
     case 'crystal':
-      vfx.burst(pos, { count: heavy ? 12 : 6, color: 0xf0fbff, color2: 0x8ad8ff, speed: [3, 9], gravity: 16, life: [0.4, 0.8], size: [0.1, 0.2], shape: 'tetra', additive: false, spin: 12 });
-      vfx.burst(pos, { count: heavy ? 8 : 4, color: 0xffffff, color2: 0x8ad8ff, speed: [4, 9], life: [0.1, 0.25], size: [0.04, 0.08], shape: 'spark', stretch: 2 });
+      vfx.burst(pos, { count: 6 * H, color: 0xf0fbff, color2: 0x8ad8ff, speed: [3, 9], gravity: 16, life: [0.45, 0.85], size: [0.12, 0.24], shape: 'shard', additive: false, spin: 14 });
+      vfx.burst(pos, { count: 4 * H, color: 0xffffff, color2: 0x8ad8ff, speed: [4, 9], life: [0.1, 0.25], size: [0.04, 0.08], shape: 'spark', stretch: 2 });
+      vfx.burst(pos, { count: 3 * H, color: 0xffffff, color2: 0xbfeaff, speed: [3, 7], life: [0.2, 0.4], size: [0.1, 0.16], shape: 'shard', spin: 10 });
       break;
     case 'void':
-      vfx.burst(pos, { count: heavy ? 16 : 8, color: 0xc8b8ff, color2: 0x5a2aff, speed: [0.2, 1], life: [0.3, 0.6], size: [0.06, 0.12], shape: 'spark', orbit: { center: pos, angular: 9, radial: -2.5 } });
-      vfx.burst(pos, { count: heavy ? 6 : 3, color: 0x0c0626, color2: 0x2a1460, speed: [0.5, 1.5], life: [0.4, 0.7], size: [0.25, 0.4], sizeEnd: 0.05, shape: 'puff', additive: false, drag: 3 });
+      vfx.burst(pos, { count: 8 * H, color: 0xc8b8ff, color2: 0x5a2aff, speed: [0.2, 1], life: [0.3, 0.6], size: [0.05, 0.1], shape: 'glow', orbit: { center: pos, angular: 9, radial: -2.5 } });
+      vfx.burst(pos, { count: 3 * H, color: 0x0c0626, color2: 0x2a1460, speed: [0.5, 1.5], life: [0.4, 0.7], size: [0.25, 0.4], sizeEnd: 0.05, shape: 'puff', additive: false, drag: 3 });
       break;
     case 'prism': {
       const rainbow = [0xff4a4a, 0xffa04a, 0xffe84a, 0x4aff7a, 0x4ac8ff, 0x8a5aff, 0xff5ad8];
-      for (let i = 0; i < (heavy ? 7 : 4); i++) vfx.burst(pos, { count: 2, color: rainbow[i % 7], color2: 0xffffff, speed: [4, 10], life: [0.15, 0.35], size: [0.05, 0.09], shape: 'spark', stretch: 2.5 });
+      for (let i = 0; i < (heavy ? 7 : 4); i++) {
+        vfx.burst(pos, { count: 2, color: rainbow[i % 7], color2: 0xffffff, speed: [4, 10], life: [0.15, 0.35], size: [0.05, 0.09], shape: 'spark', stretch: 2.5 });
+        vfx.burst(pos, { count: 1, color: rainbow[(i + 3) % 7], speed: [1, 3], life: [0.3, 0.5], size: [0.08, 0.14], shape: 'glow', drag: 3 });
+      }
       break;
     }
     case 'metal':
-      vfx.burst(pos, { count: heavy ? 16 : 8, color: 0xffffff, color2: 0xffb04a, speed: [6, 14], gravity: 18, life: [0.15, 0.35], size: [0.03, 0.06], shape: 'spark', stretch: 3 });
-      vfx.burst(pos, { count: heavy ? 8 : 4, color: 0xc8d0dc, color2: 0x6a7484, speed: [3, 8], gravity: 20, life: [0.4, 0.7], size: [0.06, 0.12], shape: 'tetra', additive: false, spin: 14 });
+      vfx.burst(pos, { count: 8 * H, color: 0xffffff, color2: 0xffb04a, speed: [6, 14], gravity: 18, life: [0.18, 0.4], size: [0.03, 0.055], shape: 'spark', stretch: 3 });
+      vfx.burst(pos, { count: 4 * H, color: 0xc8d0dc, color2: 0x6a7484, speed: [3, 8], gravity: 20, life: [0.4, 0.7], size: [0.1, 0.18], shape: 'shard', additive: false, spin: 14 });
       if (heavy) vfx.shockwave(pos, 0xd8e4ff, 2.4, 0.2, { normal: dir, r0: 0.2 });
       break;
     case 'ink':
-      vfx.burst(pos, { count: heavy ? 14 : 7, color: 0x1a1428, color2: 0x2a1e40, speed: [3, 8], gravity: 14, life: [0.3, 0.6], size: [0.1, 0.22], sizeEnd: 0.05, shape: 'puff', additive: false, drag: 2 });
-      vfx.burst(pos, { count: heavy ? 6 : 3, color: 0xff6a7a, color2: 0xd83a4a, speed: [4, 9], life: [0.12, 0.3], size: [0.04, 0.08], shape: 'spark', stretch: 2 });
+      vfx.burst(pos, { count: 7 * H, color: 0x1a1428, color2: 0x2a1e40, speed: [3, 8], gravity: 14, life: [0.3, 0.6], size: [0.1, 0.22], sizeEnd: 0.4, shape: 'puff', additive: false, drag: 2 });
+      vfx.burst(pos, { count: 3 * H, color: 0xff6a7a, color2: 0xd83a4a, speed: [4, 9], life: [0.12, 0.3], size: [0.04, 0.08], shape: 'spark', stretch: 2 });
       break;
+  }
+}
+
+/** The decal an element leaves when it slams something into the floor. */
+export function elementDecal(element: ElementId | 'none'): { kind: DecalKind; color: number } {
+  switch (element) {
+    case 'fire':
+    case 'plasma':
+      return { kind: 'scorch', color: element === 'fire' ? 0xff6a1f : 0xff3ad0 };
+    case 'frost':
+    case 'crystal':
+      return { kind: 'frost', color: element === 'frost' ? 0xbfe6ff : 0xc8f0ff };
+    case 'ink':
+    case 'shadow':
+    case 'void':
+      return { kind: 'splat', color: element === 'ink' ? 0x1a1428 : 0x24123e };
+    default:
+      return { kind: 'crack', color: 0x8a7a64 };
   }
 }
 

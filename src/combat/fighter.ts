@@ -11,6 +11,7 @@ import type { CharacterDef, ComboDef } from '../characters/types';
 import type { ActiveMove, MoveDef, StatusId } from './types';
 import type { Match } from '../game/match';
 import { AWAKEN_MOVE } from './common';
+import { strikeSlash } from './attackFx';
 import { domeDepth, domeNormal } from '../world/dome';
 
 /** Item buff strengths (see game/items.ts). */
@@ -872,6 +873,14 @@ export class Fighter {
       this.facing = this.intent.aimYaw;
     }
     if (def.invuln) this.invuln = Math.max(this.invuln, (def.startup + def.active) / 60);
+    // Charge-up: energy streams into the striking hand (or foot) while an ability winds up.
+    if ((slot?.startsWith('skill') || def.isUltimate) && def.startup >= 6 && !this.hidden) {
+      const ec = ELEMENT_COLORS[this.def.element];
+      const life = clamp(def.startup / 60, 0.12, 0.5);
+      const at = this.rig.worldPos(this.strikeLimb(), _v3);
+      this.match.vfx.gather(at, ec.light, ec.main, def.isUltimate ? 1.9 : 1.1, def.isUltimate ? 34 : 14, life);
+      this.match.vfx.flash(at, ec.light, def.isUltimate ? 2.2 : 1.2, life);
+    }
     def.onStart?.(this, this.move);
     this.match.onMoveStart(this, def);
     if (def.startup <= 0) this.enterActive();
@@ -885,6 +894,7 @@ export class Fighter {
       if (foot) this.trails.footR.emitting = true;
       else this.trails.handL.emitting = this.trails.handR.emitting = true;
     }
+    strikeSlash(this, m);
     m.def.onActiveStart?.(this, m);
   }
 
@@ -2078,6 +2088,12 @@ export class Fighter {
       else if (ct >= CLIP_DUR[this.clip.name]) this.clip = null;
     }
     const frozenAnim = this.hitstop > 0 && this.state !== 'dead';
+    // Hit-freeze shudder: whoever got hit vibrates in place while time stands still.
+    if (frozenAnim && (this.state === 'stun' || this.state === 'ragdoll')) {
+      const a = Math.min(0.06, 0.025 + this.hitstop * 0.35);
+      this.visual.position.x += (Math.random() - 0.5) * a;
+      this.visual.position.z += (Math.random() - 0.5) * a;
+    }
     // Elemental streak behind dashes, lunging attacks and hard launches.
     const spd = this.vel.length();
     const fast = (this.state === 'dash' && this.dashKind !== 'slide') || (this.state === 'move' && !!this.move?.lunge && spd > 12) || (this.state === 'ragdoll' && spd > 17);
@@ -2103,6 +2119,7 @@ export class Fighter {
         move: m ? this.animMove(m) : null,
         clip,
         turn: this.turnRate,
+        look: this.lookInput(),
         crouch: this.intent.descend && this.grounded && !this.def.numbers.flight,
         victory: this.victory,
       };
@@ -2110,6 +2127,29 @@ export class Fighter {
     }
     this.visual.updateMatrixWorld(true);
     this.rig.update(frozenAnim ? 0 : dt);
+  }
+
+  private lookAt: Fighter | null = null;
+  private lookT = 0;
+  private readonly lookOut = { yaw: 0, pitch: 0 };
+  /** Head / chest look-at: lock-on or AI target, else the nearest enemy close by (refreshed a few times a second). */
+  private lookInput(): AnimInput['look'] {
+    if (this.state !== 'free' && this.state !== 'move' && this.state !== 'dash') return null;
+    if (this.match.time >= this.lookT) {
+      this.lookT = this.match.time + 0.25;
+      this.lookAt = this.match.combat.nearestEnemy(this, 14);
+    }
+    const lock = this.lockTarget && this.lockTarget.alive ? this.lockTarget : null;
+    const it = this.intent.target && this.intent.target.alive && this.intent.target !== this ? this.intent.target : null;
+    const t = lock ?? it ?? this.lookAt;
+    if (!t || !t.alive || t.hidden) return null;
+    const dx = t.pos.x - this.pos.x;
+    const dz = t.pos.z - this.pos.z;
+    const hd = Math.hypot(dx, dz);
+    if (hd > 16 || hd < 0.3) return null;
+    this.lookOut.yaw = wrapAngle(Math.atan2(dx, dz) - this.facing);
+    this.lookOut.pitch = Math.atan2(t.pos.y - this.pos.y, Math.max(hd, 0.8));
+    return this.lookOut;
   }
 
   /** 0..1 cruise intensity for camera effects (flight characters only). */

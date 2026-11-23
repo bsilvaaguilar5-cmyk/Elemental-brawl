@@ -131,6 +131,8 @@ export class Rig {
    * squash & stretch (root scale), hit flinch (spine/neck pitch & roll),
    * acceleration lean, and a vertex jiggle on impact.
    */
+  /** Last hit taken: local direction it pushed toward (x right, z forward = pushed back) and strength. */
+  readonly lastHit = { x: 0, z: 1, power: 0.5 };
   readonly springs = { squash: 0, squashV: 0, flinchX: 0, flinchXV: 0, flinchZ: 0, flinchZV: 0, leanX: 0, leanXV: 0 };
   private wobbleAmp = 0;
   private readonly wobbleU = { value: 0 };
@@ -312,6 +314,9 @@ export class Rig {
    * direction (x right, z forward) with the given strength, plus a jiggle.
    */
   flinch(localX: number, localZ: number, strength: number): void {
+    this.lastHit.x = localX;
+    this.lastHit.z = localZ;
+    this.lastHit.power = strength;
     const s = this.springs;
     s.flinchXV += -localZ * strength * 6;
     s.flinchZV += localX * strength * 6;

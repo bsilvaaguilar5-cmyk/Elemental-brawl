@@ -1,11 +1,12 @@
 import * as THREE from 'three';
 import { GLOBAL as G } from '../config/characters';
-import { ELEMENT_COLORS, impactFx } from '../render/vfx';
+import { ELEMENT_COLORS, impactFx, elementDecal } from '../render/vfx';
 import { clamp, forwardFromYaw, rand } from '../core/math';
 import type { Fighter } from './fighter';
 import type { HitResult, HitSpec, ReactionId, StatusId } from './types';
 import type { Match } from '../game/match';
 
+const _g = new THREE.Vector3();
 const _d = new THREE.Vector3();
 const _v = new THREE.Vector3();
 const _f = new THREE.Vector3();
@@ -375,6 +376,11 @@ export class CombatSystem {
       tgt.freeze(hs);
     }
     if (spec.type !== 'BEAM' && spec.type !== 'GRAB') att.freeze(hs);
+    // Slams and spikes mark the floor (scorch, cracks, frost, ink) where they land.
+    if ((spec.type === 'SLAM' || spec.spike) && !armored && tgt.pos.y - tgt.groundY < 1.9) {
+      const d = elementDecal(spec.element);
+      m.vfx.decal(_g.set(tgt.pos.x, tgt.groundY, tgt.pos.z), heavy ? 1.9 : 1.3, d.kind, d.color);
+    }
 
     // ---- Feedback -----------------------------------------------------------
     // Controller vibration: every hit taken, and heavy hits landed.

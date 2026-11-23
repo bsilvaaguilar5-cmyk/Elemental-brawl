@@ -4,6 +4,7 @@
 // sounds and the status it inflicts all come from that fighter's element.
 // ============================================================================
 import * as THREE from 'three';
+import { spark } from '../../combat/fxmesh';
 import { lineHit, meleeSweep, radialHit, spec, targetPoint } from '../../combat/actions';
 import { acrobat, animSeg, counter, counterHit, flurry, grab, launcher, slam, variant, type Flavor } from '../../combat/melee';
 import { ELEMENT_COLORS, GLOW, impactFx } from '../../render/vfx';
@@ -99,11 +100,8 @@ const UP = new THREE.Vector3(0, 1, 0);
 
 const pw = (f: Fighter) => (f.awakened ? 1.25 : 1);
 
-function orb(color: number, r: number): THREE.Mesh {
-  const m = new THREE.Mesh(new THREE.IcosahedronGeometry(r, 1), new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(GLOW), toneMapped: false }));
-  const halo = new THREE.Mesh(new THREE.IcosahedronGeometry(r * 1.6, 1), new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(0.9), transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
-  m.add(halo);
-  return m;
+function orb(color: number, r: number): THREE.Object3D {
+  return spark(color, r);
 }
 
 /** Hand position for casts. */

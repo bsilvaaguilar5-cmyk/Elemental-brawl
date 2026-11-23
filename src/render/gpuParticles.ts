@@ -7,7 +7,16 @@
 import * as THREE from 'three';
 import { toonGradient } from './toon';
 
-export type ParticleShape = 'cube' | 'tetra' | 'spark' | 'puff';
+export type ParticleShape = 'cube' | 'tetra' | 'spark' | 'puff' | 'glow' | 'shard';
+
+/**
+ * How a pool draws its particles:
+ *  - mesh: instanced 3D geometry (glowing or toon-lit debris),
+ *  - halo: soft camera-facing glow with a white-hot core (embers, energy motes),
+ *  - streak: soft camera-facing streak stretched along the velocity (sparks),
+ *  - smoke: soft, noise-edged, two-tone shaded puff with alpha blending (dust, smoke, ink).
+ */
+export type ParticleLook = 'mesh' | 'halo' | 'streak' | 'smoke';
 
 /** Per-particle spawn data (all in world units / seconds). */
 export interface ParticleSpawn {
@@ -144,6 +153,116 @@ const ADD_FRAG = /* glsl */ `
   }
 `;
 
+// Camera-facing quads for the soft looks. `position` is a unit quad in [-0.5, 0.5].
+const BILL_VERT = /* glsl */ `
+  ${COMMON_VERT}
+  uniform float uMode; // 0 halo, 1 streak, 2 smoke
+  varying vec3 vCol;
+  varying vec2 vUv;
+  varying float vK;
+  varying float vSeed;
+  varying float vShade;
+  #include <common>
+  #include <fog_pars_vertex>
+  void main() {
+    float age = uTime - aTime.x;
+    float k = age / aTime.y;
+    vUv = position.xy + 0.5;
+    vSeed = aRot.y;
+    vShade = position.y;
+    vK = k;
+    if (k < 0.0 || k >= 1.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); vCol = vec3(0.0); return; }
+    vec3 vel;
+    vec3 center = particleCenter(age, vel);
+    float size = mix(aSize.x, aSize.y, k);
+    vec4 mvPosition = viewMatrix * vec4(center, 1.0);
+    vec2 q = position.xy;
+    vec2 offs;
+    if (uMode > 0.5 && uMode < 1.5) {
+      vec2 d = (viewMatrix * vec4(vel, 0.0)).xy;
+      float l = length(d);
+      vec2 dir = l > 1e-4 ? d / l : vec2(1.0, 0.0);
+      vec2 nrm = vec2(-dir.y, dir.x);
+      float len = size * 2.6 * aSize.z * clamp(length(vel) / 7.0, 0.5, 3.2);
+      offs = dir * q.x * max(len, size * 1.2) + nrm * q.y * size * 1.1;
+    } else {
+      float a = aRot.x + aSize.w * age * (uMode > 1.5 ? 0.25 : 1.0);
+      float c = cos(a), sn = sin(a);
+      offs = vec2(c * q.x - sn * q.y, sn * q.x + c * q.y) * size * (uMode > 1.5 ? 2.3 : 2.9);
+    }
+    mvPosition.xy += offs;
+    gl_Position = projectionMatrix * mvPosition;
+    vCol = mix(aC0, aC1, k);
+    #include <fog_vertex>
+  }
+`;
+
+const HALO_FRAG = /* glsl */ `
+  uniform float uGlow;
+  uniform float uMode;
+  varying vec3 vCol;
+  varying vec2 vUv;
+  varying float vK;
+  varying float vSeed;
+  #include <common>
+  #include <fog_pars_fragment>
+  void main() {
+    vec2 p = vUv - 0.5;
+    float a;
+    float core;
+    if (uMode > 0.5) {
+      // Streak: bright head (the leading end), tapering tail, soft sides.
+      float across = 1.0 - abs(p.y) * 2.0;
+      float along = vUv.x;
+      a = pow(max(across, 0.0), 1.6) * smoothstep(0.0, 0.55, along) * (1.0 - smoothstep(0.92, 1.0, along));
+      core = pow(max(across, 0.0), 6.0) * smoothstep(0.45, 0.85, along);
+    } else {
+      float r = length(p) * 2.0;
+      float f = max(0.0, 1.0 - r);
+      a = f * f;
+      core = pow(f, 7.0);
+    }
+    float life = pow(1.0 - vK, 0.75) * smoothstep(0.0, 0.06, vK);
+    // A little flicker so embers never look printed on.
+    life *= 0.85 + 0.15 * sin(vK * 40.0 + vSeed * 13.0);
+    vec3 col = (vCol * (a * 1.6 + core * 2.0) + vec3(core * 1.0)) * life * uGlow;
+    gl_FragColor = vec4(col, 1.0);
+    #include <fog_fragment>
+  }
+`;
+
+const SMOKE_FRAG = /* glsl */ `
+  varying vec3 vCol;
+  varying vec2 vUv;
+  varying float vK;
+  varying float vSeed;
+  varying float vShade;
+  #include <common>
+  #include <fog_pars_fragment>
+  float h21(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+  float vnoise(vec2 p) {
+    vec2 i = floor(p), f = fract(p);
+    vec2 u = f * f * (3.0 - 2.0 * f);
+    return mix(mix(h21(i), h21(i + vec2(1.0, 0.0)), u.x), mix(h21(i + vec2(0.0, 1.0)), h21(i + vec2(1.0, 1.0)), u.x), u.y);
+  }
+  float fbm(vec2 p) { return vnoise(p) * 0.6 + vnoise(p * 2.03 + 7.1) * 0.3 + vnoise(p * 4.1 + 3.7) * 0.1; }
+  void main() {
+    vec2 p = vUv - 0.5;
+    float r = length(p) * 2.0;
+    float n = fbm(vUv * 3.2 + vec2(vSeed * 5.3, vSeed * 2.1) + vK * 0.9);
+    // Billowy, noise-eaten edge that erodes as the puff thins out.
+    float edge = r + (n - 0.5) * 0.7 + vK * 0.35;
+    float body = 1.0 - smoothstep(0.55, 0.95, edge);
+    if (body <= 0.01) discard;
+    // Toon shading: lit from above in two soft bands, darker core underneath.
+    float lit = smoothstep(-0.2, 0.25, vShade + (n - 0.5) * 0.3);
+    vec3 col = vCol * mix(0.62, 1.12, lit);
+    float alpha = body * (1.0 - smoothstep(0.5, 1.0, vK)) * smoothstep(0.0, 0.07, vK) * 0.78;
+    gl_FragColor = vec4(col, alpha);
+    #include <fog_fragment>
+  }
+`;
+
 const STRIDE = 25;
 
 export class GpuParticlePool {
@@ -158,12 +277,12 @@ export class GpuParticlePool {
   /** Spawns since creation (for stats). */
   spawned = 0;
 
-  constructor(base: THREE.BufferGeometry, cap: number, readonly additive: boolean, readonly shape: ParticleShape, glow: number) {
+  constructor(base: THREE.BufferGeometry, cap: number, readonly additive: boolean, readonly shape: ParticleShape, glow: number, readonly look: ParticleLook = 'mesh') {
     this.cap = cap;
     const geo = new THREE.InstancedBufferGeometry();
     geo.index = base.index;
     geo.setAttribute('position', base.getAttribute('position'));
-    geo.setAttribute('normal', base.getAttribute('normal'));
+    if (base.getAttribute('normal')) geo.setAttribute('normal', base.getAttribute('normal'));
     const add = (name: string, size: number) => {
       const a = new THREE.InstancedBufferAttribute(new Float32Array(cap * size), size);
       a.setUsage(THREE.DynamicDrawUsage);
@@ -188,7 +307,23 @@ export class GpuParticlePool {
     this.geo = geo;
     this.uniforms = { uTime: { value: 0 }, uSolid: { value: additive ? 0 : 1 }, uSpark: { value: shape === 'spark' ? 1 : 0 } };
     let mat: THREE.Material;
-    if (additive) {
+    if (look !== 'mesh') {
+      const smoke = look === 'smoke';
+      mat = new THREE.ShaderMaterial({
+        uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uGlow: { value: glow }, uMode: { value: look === 'streak' ? 1 : smoke ? 2 : 0 } }]),
+        vertexShader: BILL_VERT,
+        fragmentShader: smoke ? SMOKE_FRAG : HALO_FRAG,
+        blending: smoke ? THREE.NormalBlending : THREE.AdditiveBlending,
+        transparent: true,
+        depthWrite: false,
+        fog: true,
+        toneMapped: smoke,
+      });
+      const u = (mat as THREE.ShaderMaterial).uniforms;
+      u.uTime = this.uniforms.uTime;
+      u.uSolid = this.uniforms.uSolid;
+      u.uSpark = this.uniforms.uSpark;
+    } else if (additive) {
       mat = new THREE.ShaderMaterial({
         uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uGlow: { value: glow } }]),
         vertexShader: ADD_VERT,

@@ -654,6 +654,7 @@ export class Match {
     this.audio.play('land', { pos: at, vol: 1 });
     if (f.isPlayer || f.lastAttacker?.isPlayer) this.camRig.addTrauma(clamp(speed / 55, 0.2, 0.6));
     this.props.breakInRadius(at, 1.6 * k, speed * 0.6);
+    this.vfx.decal(at, 1.4 + k * 1.1, 'crack', 0x8a7a64, 4.5);
     if (f.lastAttacker && this.time - f.lastAttackTime < 2) this.tech(f.lastAttacker, 'bounce');
     if (f.alive) {
       const dmg = Math.min(GI.damageMax, GI.damage + (speed - GI.minSpeed) * GI.damagePerSpeed);
