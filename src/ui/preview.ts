@@ -158,7 +158,7 @@ export class CharacterPreview {
     this.wantY = this.baseY + z * (1.75 - this.baseY);
   }
 
-  /** Pull the default camera in or out (the creator frames hats and wings). */
+  /** Pull the default camera in or out (close-ups and wide shots). */
   setFraming(dist: number, y: number): void {
     this.baseDist = this.camDist = dist;
     this.baseY = this.camY = y;

@@ -1,5 +1,4 @@
 import { native } from './native';
-import { SLOT_COUNT, sanitizeFighter, type CustomFighterData } from '../characters/custom/data';
 import { DEFAULT_PROFILE, sanitizeProfile, type PlayerProfile } from './profileData';
 
 export type Quality = 'low' | 'medium' | 'high' | 'ultra';
@@ -25,8 +24,6 @@ export interface Settings {
   padSensitivity: number;
   /** Radial stick deadzone (0.05..0.4). */
   padDeadzone: number;
-  /** Fighter Creator save slots (null = empty). */
-  customFighters: (CustomFighterData | null)[];
   /** Spoken announcer callouts (system speech voice). */
   announcer: boolean;
   /** Progression: stats, XP, unlocks, equipped cosmetics. */
@@ -49,7 +46,6 @@ export const DEFAULT_SETTINGS: Settings = {
   vibration: true,
   padSensitivity: 1,
   padDeadzone: 0.18,
-  customFighters: Array.from({ length: SLOT_COUNT }, () => null),
   announcer: true,
   profile: DEFAULT_PROFILE,
 };
@@ -102,8 +98,8 @@ class SettingsStore {
     merged.announcer = merged.announcer !== false;
     merged.padSensitivity = num(merged.padSensitivity, 1, 0.3, 3);
     merged.padDeadzone = num(merged.padDeadzone, 0.18, 0.05, 0.4);
-    const cf = Array.isArray(merged.customFighters) ? merged.customFighters : [];
-    merged.customFighters = Array.from({ length: SLOT_COUNT }, (_, i) => (cf[i] ? sanitizeFighter(cf[i], i) : null));
+    // Saves from 4.1 and earlier carry Fighter Creator slots; drop them.
+    delete (merged as Partial<Settings> & { customFighters?: unknown }).customFighters;
     merged.profile = sanitizeProfile(merged.profile);
     this.data = merged;
     this.emit();

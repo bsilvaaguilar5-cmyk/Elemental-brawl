@@ -1,7 +1,7 @@
 // ============================================================================
 // Character auras: a self-contained sprite-particle system that lives on a
 // fighter's rig. Because it is part of the model, the same aura shows on the
-// creator pedestal, on fighter select, on portraits and in matches.
+// menu pedestal, on fighter select, on portraits and in matches.
 //
 // Particles are simulated on the CPU in the rig's frame with its yaw removed,
 // so they never spin with the fighter, and are dragged back by the fighter's

@@ -270,10 +270,7 @@ kbd,
 .hud-training,
 .hud-tut,
 .feed-row,
-.stage-sel,
-.cr-panel,
-.cr-card,
-.cr-dialog {
+.stage-sel {
   background: var(--glass);
   border: 1px solid var(--line);
   border-radius: 6px;

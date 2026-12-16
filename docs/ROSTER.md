@@ -166,18 +166,10 @@ Pause) shows them all with their keys.
 | Mateo | Rainbow Dash ▸ Rainbow Rave | **Double Rainbow** | Ride the rainbow straight into a rave that hits 40% harder and leaves both your current element and the next one on the target. |
 | Mateo | Element Shift ▸ Rainbow Dash | **Prism Shift Dash** | Dash out in the freshly shifted element: 25% harder, with its status lasting twice as long. |
 | Mateo | Rainbow Rave ▸ Spud Meteor | **Spud Spike** | Heel-drop the juggled target into the floor, then call the golden potato down right on top of them. |
-| Forge | Spiral Ascent ▸ Comet Drop | **Meteor Spiral** | From the top of the spiral, drill-kick straight down onto a target and spike them into the floor. |
-| Forge | Chain Hook ▸ Element Barrage | **Hook Rush** | Reel the hooked enemy straight into a barrage that starts at once and hits 25% harder. |
-| Forge | Flash Step ▸ Breaker Fist | **Blindside Breaker** | Reappear behind them already wound up: a much faster Breaker Fist that hits 30% harder. |
-| Forge | Rising Pillar ▸ Spiral Ascent | **Pillar Rider** | Ride your own pillar upward in a spinning kick that launches everyone around you higher than the pillar did. |
-| Forge | Burst Suplex ▸ Comet Drop | **Suplex Comet** | Spring off the suplex and come down on the planted enemy as a comet of your element. |
-| Forge | Afterimage ▸ Surge Dash | **Phantom Surge** | Burst out of the afterimage into a Surge Dash that is untouchable and hits 20% harder. |
-| Forge | Vortex Snare ▸ Nova Pulse | **Implosion Nova** | Detonate a Nova Pulse in the middle of the gathered crowd that hits 35% harder. |
-| Forge | Element Bolt ▸ Flash Step | **Bolt Step** | Ride your own bolt: a Flash Step that starts at once and backfists 20% harder. |
 
 ## Universal air moves (v4.0)
 
-Every fighter (Forge creations included) shares these, built from the basic string, the heavy and movement:
+Every fighter shares these, built from the basic string, the heavy and movement:
 
 | Move | Input | What it does |
 | --- | --- | --- |

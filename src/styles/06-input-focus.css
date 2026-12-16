@@ -1,0 +1,263 @@
+/* Button glyphs, keyboard/pad focus, controls screen and roster grid fixes. */
+/* ---- Button glyphs (keyboard / PlayStation / Xbox) ----------------------- */
+.glyph {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.4em;
+  height: 1.4em;
+  padding: 0 0.3em;
+  margin: 0 0.12em;
+  border-radius: 0.3em;
+  font-family: var(--font-heavy);
+  font-weight: 900;
+  font-style: normal;
+  font-size: 0.95em;
+  line-height: 1;
+  vertical-align: middle;
+}
+.glyph.key {
+  background: var(--paper);
+  color: var(--ink);
+  border: 0.12em solid var(--ink);
+  box-shadow: 0 0.12em 0 var(--ink);
+}
+.glyph.ps,
+.glyph.xb {
+  background: #15161e;
+  color: #fff;
+  border: 0.1em solid rgba(255, 255, 255, 0.6);
+}
+.glyph.ps.cross,
+.glyph.ps.circle,
+.glyph.ps.square,
+.glyph.ps.triangle {
+  border-radius: 50%;
+  padding: 0;
+  width: 1.45em;
+  font-size: 1em;
+}
+.glyph.ps.cross {
+  color: #7ab0ff;
+}
+.glyph.ps.circle {
+  color: #ff6b78;
+}
+.glyph.ps.square {
+  color: #ff8fd6;
+}
+.glyph.ps.triangle {
+  color: #4fe0a6;
+}
+.glyph.ps.text {
+  font-size: 0.8em;
+  border-radius: 0.45em;
+}
+.glyph.ps.stick {
+  border-radius: 50%;
+  width: 1.6em;
+}
+
+/* ---- Keyboard / controller focus everywhere ------------------------------ */
+.btn.nav-focus {
+  outline: 3px solid #fff;
+  outline-offset: 3px;
+  box-shadow:
+    0 5px 0 var(--ink),
+    0 0 0 7px rgba(255, 196, 64, 0.75);
+}
+.char-card.nav-focus {
+  outline: 3px solid #fff;
+  outline-offset: 2px;
+  box-shadow:
+    0 5px 0 var(--ink),
+    0 0 0 6px rgba(255, 196, 64, 0.8);
+}
+input[type='range'].nav-focus {
+  outline: 3px solid var(--gold);
+  outline-offset: 4px;
+  border-radius: 6px;
+}
+.char-card img.cc-port {
+  width: 100%;
+  height: 74px;
+  object-fit: cover;
+  object-position: 50% 6%;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.12);
+}
+.char-card img.cc-el {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  width: 22px;
+  height: 22px;
+}
+/* Fighter select: keep every column inside the screen; long lists scroll. */
+.char-layout {
+  grid-template-rows: minmax(0, 1fr);
+}
+.char-grid,
+.char-detail {
+  min-height: 0;
+  overflow-y: auto;
+  padding: 6px;
+}
+.char-card img.cc-port {
+  height: 60px;
+}
+.tile-inputs {
+  z-index: 1;
+}
+.tile-inputs .pad-status {
+  width: fit-content;
+  padding: 0.2vh 0.5vw;
+  border-radius: 0.4vh;
+  background: rgba(255, 255, 255, 0.82);
+}
+
+/* Pad glyphs inside HUD key badges */
+.slot .key.glyphs {
+  padding: 0 2px;
+  display: flex;
+  gap: 1px;
+  font-size: 12px;
+  background: #15161e;
+  border-color: #fff;
+}
+.slot .key.glyphs .glyph {
+  margin: 0;
+  font-size: 11px;
+  border: none;
+}
+.hud .label .glyph,
+.bar .label .glyph {
+  font-size: 0.9em;
+}
+
+/* Controls: DualSense layout */
+.pad-controls {
+  width: 100%;
+  max-width: 1100px;
+  margin-top: 14px;
+  padding: 12px 16px;
+  border: 3px solid var(--ink);
+  border-radius: 14px;
+  background: var(--panel);
+}
+.pad-wrap {
+  display: flex;
+  gap: 18px;
+  align-items: center;
+}
+.pad-wrap .dualsense {
+  width: 230px;
+  flex: none;
+}
+.pad-grid {
+  display: grid;
+  grid-template-columns: auto 1fr auto 1fr auto 1fr;
+  gap: 6px 10px;
+  align-items: center;
+  font-size: 13px;
+  font-weight: 700;
+}
+.pad-grid .pk {
+  text-align: right;
+  white-space: nowrap;
+  font-size: 15px;
+}
+.set-head {
+  margin: 14px 0 4px;
+  font-family: var(--font-heavy);
+  font-weight: 900;
+  font-style: italic;
+  letter-spacing: 0.1em;
+  color: var(--gold);
+}
+.screen-controls { overflow-y: auto; }
+
+/* 14-fighter roster: a compact 3-column grid that fits without scrolling. */
+.char-layout {
+  grid-template-columns: 300px 1fr 400px;
+}
+.char-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  padding: 6px 10px 6px 6px;
+}
+.char-card {
+  min-width: 0;
+}
+.char-card,
+.char-card.op {
+  grid-column: auto;
+  display: block;
+  padding: 4px 4px 5px;
+  border-radius: 10px;
+}
+.char-card img.cc-port {
+  height: 50px;
+}
+.char-card img.cc-el {
+  top: 4px;
+  left: 4px;
+  width: 16px;
+  height: 16px;
+}
+.char-card .cc-name {
+  font-size: 13px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.char-card .cc-style {
+  font-size: 9px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.char-card.op .cc-op {
+  top: -8px;
+  right: -6px;
+  font-size: 10px;
+  padding: 0 5px;
+}
+.cd-res {
+  margin: 4px 0 8px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.07);
+  border-left: 4px solid var(--res, #fff);
+  font-size: 13px;
+  line-height: 1.35;
+}
+.cd-res b {
+  color: var(--res, #fff);
+  letter-spacing: 0.06em;
+}
+
+/* Banner slash band: a skewed stripe sweeps across behind the text. */
+.hud-banner span {
+  position: relative;
+}
+.hud-banner .band {
+  position: absolute;
+  left: -5%;
+  right: -5%;
+  top: 50%;
+  height: 0.62em;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--bc, #fff) 35%, #140a10) 18%, color-mix(in srgb, var(--bc, #fff) 55%, #140a10) 50%, color-mix(in srgb, var(--bc, #fff) 35%, #140a10) 82%, transparent);
+  border-top: 4px solid var(--ink);
+  border-bottom: 4px solid var(--ink);
+  transform: translateY(-46%) skewY(-3deg) scaleX(0);
+  transform-origin: left center;
+}
+.hud-banner.show .band {
+  animation: bandIn 0.32s cubic-bezier(0.2, 0.9, 0.3, 1) forwards;
+}
+@keyframes bandIn {
+  to {
+    transform: translateY(-46%) skewY(-3deg) scaleX(1);
+  }
+}

@@ -1,0 +1,72 @@
+# Architecture
+
+Elemental Brawl is a Vite + TypeScript game: Three.js draws it, Rapier runs the physics and Electron wraps
+it as a desktop app. This page maps the code so you can find where a change belongs.
+
+## Folder map
+
+```
+src/
+  main.ts                  entry: reads URL flags, loads physics + settings, starts the App
+  styles/                  every stylesheet, numbered in cascade order (index.ts imports them)
+  config/characters.ts     every balance number: health, speeds, frame data, cooldowns, damage, AI difficulty
+  characters/
+    <name>/model.ts        a fighter's 3D model (built from rig parts)
+    <name>/index.ts        a fighter's kit: skills, awakening, ultimate, combos, hooks
+    registry.ts            the roster list; add new fighters here
+    types.ts               CharacterDef / MoveDef / ComboDef shapes
+    shared.ts  kitfx.ts    helpers shared by kits (combo linking, tethers, palettes)
+    skins.ts               unlockable skins
+  combat/
+    fighter.ts             the Fighter: state machine, movement, attacks, hits, statuses
+    melee.ts  common.ts    shared moves (basic string, heavy, throw, acrobatics)
+    actions.ts             ability builders kits compose from
+    projectiles.ts         moving hitboxes; fxmesh.ts caches their meshes
+    combat.ts              hit resolution, reactions, knockback
+    attackFx.ts            strike visuals (slashes, sparks)
+    types.ts               ids and attack/status types
+  render/                  toon shading, rig + animation (rig.ts, anims.ts), VFX (vfx.ts, fx2.ts,
+                           gpuParticles.ts), auras, camera, sky, post-processing
+  world/                   physics, stages, arena, dome, props, hazards, weather
+  game/                    match flow (match.ts, modes.ts), Arcade, Versus, items, mutators,
+                           tutorial, trials, progress/achievements, shop, photo mode, announcer
+  ai/bot.ts                bot brains
+  ui/
+    menus.ts               every menu screen (hub, fighter select, settings, results, combo list...)
+    hud.ts                 in-match HUD
+    theme.ts               accent colour that follows the previewed fighter
+    abilityIcons/          ability icons: pen.ts (drawing toolkit), fighters.ts (one recipe per
+                           fighter slot), combos.ts (combo icons), index.ts (render + cache)
+    icons.ts               element glyphs and type colours
+    portraits.ts preview.ts  menu portraits and the 3D preview pedestal
+    nav.ts dualsense.ts    keyboard/pad menu navigation, controller drawing
+  core/                    App, input (keyboard, pads, per-player sources), audio, settings, profile data
+  debug/                   URL-flag debug views (?iconsheet, ?portraits, ?posesheet)
+electron/                  main process + preload (settings persistence, fullscreen, quit)
+scripts/                   app icon generator and the macOS packaging pipeline
+docs/                      ROSTER.md (every move), ARCHITECTURE.md (this page), CHANGELOG.md
+.github/workflows/         release.yml builds the Mac app and publishes it to GitHub Releases
+```
+
+## Where new code goes
+
+| Change | Put it in |
+| --- | --- |
+| A balance number | `src/config/characters.ts`; kits read numbers from there |
+| A new fighter | copy a `src/characters/<name>/` folder, add numbers in `config/characters.ts`, list it in `registry.ts`, draw its icons in `ui/abilityIcons/fighters.ts`, add a row set to `docs/ROSTER.md` |
+| A new skill combination | the fighter's `index.ts` (`linkCombos`) plus an icon in `ui/abilityIcons/combos.ts` |
+| A move everyone shares | `combat/melee.ts` or `combat/common.ts` |
+| A new visual effect | `render/vfx.ts` (meshes, shaders), `render/fx2.ts` (stars, slashes, decals) or `render/gpuParticles.ts` |
+| A new game mode or rule | `game/` (a new file per mode), wired through `game/modes.ts` and `game/match.ts` |
+| A new stage | `world/stages.ts`, with props in `world/props.ts` and hazards in `world/hazards.ts` |
+| A new menu screen | a `build<Name>()` method in `ui/menus.ts` and its `ScreenId` |
+| New styles | the matching numbered file in `src/styles/`; a new area gets the next number and a line in `styles/index.ts` |
+| An achievement | `game/progress.ts`, and update the count in the README |
+| A debug view | `src/debug/` behind a URL flag checked in `main.ts` |
+
+## Testing hooks
+
+- `npx tsc --noEmit -p .` typechecks; `npm run build` bundles.
+- `?autotest=ffa&char=vesta&bots=3&speed=4&norender=1` runs a bot-only match (see `parseAutoTest` in
+  `main.ts`); `window.app` and `window.ebSettings` are exposed for scripted checks.
+- `?iconsheet` shows every ability icon, `?portraits` every portrait, `?posesheet` every pose.

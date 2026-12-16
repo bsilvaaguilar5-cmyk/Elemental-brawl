@@ -1,0 +1,99 @@
+/* Photo mode. */
+/* ---- Photo mode ---- */
+.photo-ui {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  color: #fff;
+  font-family: var(--font);
+}
+.photo-ui.hide > * {
+  opacity: 0;
+}
+.photo-ui > * {
+  transition: opacity 0.2s;
+}
+.ph-top {
+  position: absolute;
+  left: 50%;
+  top: 14px;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 14px;
+  align-items: baseline;
+  padding: 6px 16px;
+  background: rgba(20, 14, 30, 0.7);
+  border: 2px solid rgba(255, 255, 255, 0.3);
+  border-radius: 10px;
+}
+.ph-top b {
+  font-family: var(--font-heavy);
+  font-weight: 900;
+  font-style: italic;
+  letter-spacing: 0.08em;
+}
+.ph-top span {
+  font-size: 12px;
+  opacity: 0.8;
+}
+.ph-filters {
+  position: absolute;
+  left: 50%;
+  bottom: 74px;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 6px;
+  pointer-events: auto;
+}
+.ph-filters button,
+.ph-btns button {
+  font: 800 13px var(--font);
+  padding: 6px 12px;
+  border-radius: 8px;
+  border: 2px solid rgba(255, 255, 255, 0.35);
+  background: rgba(20, 14, 30, 0.72);
+  color: #fff;
+  cursor: pointer;
+}
+.ph-filters button.on {
+  border-color: var(--gold);
+  color: var(--gold);
+}
+.ph-help {
+  position: absolute;
+  left: 50%;
+  bottom: 22px;
+  transform: translateX(-50%);
+  font-size: 12px;
+  white-space: nowrap;
+  padding: 6px 14px;
+  border-radius: 8px;
+  background: rgba(20, 14, 30, 0.6);
+}
+.ph-help b {
+  color: var(--gold);
+}
+.ph-btns {
+  position: absolute;
+  right: 18px;
+  bottom: 70px;
+  display: flex;
+  gap: 8px;
+  pointer-events: auto;
+}
+.ph-btns .save {
+  border-color: var(--gold);
+  background: var(--gold);
+  color: var(--ink);
+}
+.photo-flash {
+  position: absolute;
+  inset: 0;
+  background: #fff;
+  pointer-events: none;
+  animation: photoFlash 0.45s ease-out forwards;
+}
+@keyframes photoFlash {
+  from { opacity: 0.85; }
+  to { opacity: 0; }
+}

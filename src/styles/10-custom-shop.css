@@ -1,0 +1,375 @@
+/* Team plates, Custom Match, daily challenges and the shop. */
+/* ---- Team plates ---- */
+.plate.ally .pbar .fill {
+  background: linear-gradient(90deg, #3a9aff, #8ad0ff);
+}
+.plate[style*='--team'] .pname {
+  text-shadow: 0 0 6px var(--team), 0 2px 0 var(--ink);
+}
+
+/* ---- Custom Match ---- */
+.custom-wrap {
+  display: flex;
+  gap: 18px;
+  width: min(1180px, 94vw);
+  pointer-events: auto;
+  color: #fff;
+  min-height: 0;
+  flex: 1;
+}
+.cm-rows {
+  flex: 1.15;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.cm-row {
+  display: grid;
+  grid-template-columns: 130px 260px 1fr;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 16px;
+  background: var(--panel);
+  border: 3px solid var(--ink);
+  border-radius: 10px;
+  cursor: pointer;
+  user-select: none;
+}
+.cm-row:hover,
+.cm-row.nav-focus {
+  outline: 3px solid var(--gold);
+}
+.cm-label {
+  font-family: var(--font-heavy);
+  font-weight: 900;
+  font-style: italic;
+  font-size: 17px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.cm-val {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.08);
+}
+.cm-val b {
+  color: var(--gold);
+}
+.cm-val em {
+  font-style: normal;
+  font-weight: 800;
+  font-size: 16px;
+}
+.cm-hint {
+  font-size: 12px;
+  opacity: 0.75;
+}
+.cm-mutators {
+  flex: 1;
+  padding: 10px 14px 14px;
+  background: var(--panel);
+  border: 3px solid var(--ink);
+  border-radius: 12px;
+  min-height: 0;
+  overflow: auto;
+}
+.cm-sub {
+  font-family: var(--font-heavy);
+  font-weight: 900;
+  font-style: italic;
+  font-size: 18px;
+  letter-spacing: 0.06em;
+  margin-bottom: 8px;
+}
+.cm-mgrid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.cm-mut {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 8px 10px;
+  text-align: left;
+  border-radius: 8px;
+  border: 2px solid rgba(255, 255, 255, 0.2);
+  background: rgba(255, 255, 255, 0.05);
+  color: #fff;
+  cursor: pointer;
+  font: inherit;
+}
+.cm-mut b {
+  font-size: 14px;
+}
+.cm-mut span {
+  font-size: 11px;
+  opacity: 0.8;
+}
+.cm-mut.on {
+  border-color: var(--gold);
+  background: rgba(255, 208, 74, 0.2);
+}
+.cm-mut.on b::before {
+  content: '✓ ';
+  color: var(--gold);
+}
+.cm-mut:hover,
+.cm-mut.nav-focus {
+  outline: 2px solid var(--gold);
+}
+.team-dot {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 2px solid var(--ink);
+  margin-right: 6px;
+  vertical-align: middle;
+}
+
+/* ---- Daily challenges tile ---- */
+.tile-daily {
+  position: absolute;
+  left: 2.2vw;
+  right: 1.4vw;
+  top: 9vh;
+  display: flex;
+  flex-direction: column;
+  gap: 0.9vh;
+  font-family: var(--font);
+  font-style: normal;
+}
+.td-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.3vh 0.8vw;
+  padding: 0.6vh 0.7vw;
+  border-radius: 0.6vh;
+  background: rgba(27, 28, 37, 0.82);
+  color: #fff;
+}
+.td-row span {
+  font-size: 1.6vh;
+  font-weight: 800;
+}
+.td-row em {
+  font-size: 1.3vh;
+  font-style: normal;
+  color: var(--gold);
+  white-space: nowrap;
+}
+.td-row i {
+  grid-column: 1 / -1;
+  height: 0.6vh;
+  border-radius: 0.3vh;
+  background: rgba(255, 255, 255, 0.15);
+  overflow: hidden;
+}
+.td-row i b {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #ffd04a, #8fe870);
+}
+.td-row.done {
+  opacity: 0.75;
+}
+.td-row.done span {
+  color: #8fe870;
+}
+.td-shards {
+  font-size: 1.4vh;
+  font-weight: 800;
+  color: #1b1c25;
+}
+
+/* ---- Shop ---- */
+.shop-bal {
+  font-size: 0.5em;
+  color: var(--gold);
+  vertical-align: middle;
+  margin-left: 12px;
+  -webkit-text-stroke: 0;
+}
+.shop-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: min(1180px, 94vw);
+  flex: 1;
+  min-height: 0;
+  pointer-events: auto;
+  color: #fff;
+}
+.shop-daily {
+  padding: 10px 14px;
+  background: var(--panel);
+  border: 3px solid var(--ink);
+  border-radius: 12px;
+}
+.sd-row {
+  display: grid;
+  grid-template-columns: 1.4fr 1fr 110px 70px;
+  gap: 12px;
+  align-items: center;
+  padding: 4px 0;
+  font-size: 14px;
+}
+.sd-row i {
+  height: 8px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.15);
+  overflow: hidden;
+}
+.sd-row u {
+  display: block;
+  height: 100%;
+  text-decoration: none;
+  background: linear-gradient(90deg, #ffd04a, #8fe870);
+}
+.sd-row em {
+  font-style: normal;
+  font-size: 12px;
+  opacity: 0.85;
+}
+.sd-row span {
+  color: var(--gold);
+  font-weight: 800;
+}
+.sd-row.done b {
+  color: #8fe870;
+}
+.shop-grid {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: 10px;
+  padding: 10px 14px;
+  background: var(--panel);
+  border: 3px solid var(--ink);
+  border-radius: 12px;
+  align-content: start;
+}
+.shop-sec {
+  grid-column: 1 / -1;
+  font-family: var(--font-heavy);
+  font-weight: 900;
+  font-style: italic;
+  font-size: 18px;
+  letter-spacing: 0.06em;
+  margin-top: 4px;
+}
+.shop-sec em {
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 700;
+  opacity: 0.7;
+  margin-left: 8px;
+}
+.shop-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 10px 8px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 2px solid rgba(255, 255, 255, 0.14);
+  text-align: center;
+}
+.shop-card.owned {
+  border-color: rgba(143, 232, 112, 0.6);
+}
+.shop-card.equipped {
+  border-color: var(--gold);
+  background: rgba(255, 208, 74, 0.14);
+}
+.shop-card b {
+  font-size: 14px;
+}
+.shop-card span {
+  font-size: 11px;
+  opacity: 0.8;
+  min-height: 14px;
+}
+.shop-card .btn {
+  font-size: 14px;
+  padding: 4px 14px;
+  margin-top: 4px;
+}
+.shop-card .btn.locked {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.shop-card .btn.on {
+  background: #b8e8a8;
+}
+.sc-art {
+  height: 44px;
+  display: flex;
+  align-items: center;
+}
+.skin-sw.big {
+  display: inline-block;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: 3px solid var(--ink);
+}
+.sc-emote {
+  font-size: 30px;
+  font-style: normal;
+}
+.res-shards {
+  margin-top: 8px;
+  font-weight: 900;
+  font-size: 16px;
+  color: var(--gold);
+}
+.res-shards em {
+  font-style: normal;
+  font-size: 12px;
+  color: #fff;
+  opacity: 0.75;
+}
+.unlock-card.daily {
+  background: rgba(255, 208, 74, 0.14);
+  border-color: var(--gold);
+}
+.unlock-card.daily em {
+  font-style: normal;
+  color: var(--gold);
+}
+/* Compact daily rows: one line each so three fit inside the hub tile. */
+.tile-daily {
+  top: 8.2vh;
+  gap: 0.5vh;
+  right: 13vw;
+}
+.td-row {
+  grid-template-columns: 1fr auto;
+  padding: 0.35vh 0.6vw 0.5vh;
+  gap: 0.2vh 0.6vw;
+}
+.td-row span {
+  font-size: 1.35vh;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.td-row em {
+  font-size: 1.2vh;
+}
+.td-row i {
+  height: 0.4vh;
+}
+.td-shards {
+  display: none;
+}

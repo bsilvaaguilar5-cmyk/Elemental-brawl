@@ -240,62 +240,7 @@ the shared acrobatics. Bots use combos, pursuit dashes and dive kicks too.
 | Mateo | Element Shift ▸ Rainbow Dash | **Prism Shift Dash** |
 | Mateo | Rainbow Rave ▸ Spud Meteor | **Spud Spike** |
 
-Custom fighters unlock a combo whenever they carry both of its skills, including eight Forge pairs built in their
-own element: Spiral Ascent ▸ Comet Drop = **Meteor Spiral**, Chain Hook ▸ Element Barrage = **Hook Rush**, Flash Step ▸ Breaker Fist = **Blindside Breaker**, Rising Pillar ▸ Spiral Ascent = **Pillar Rider**, Burst Suplex ▸ Comet Drop = **Suplex Comet**, Afterimage ▸ Surge Dash = **Phantom Surge**, Vortex Snare ▸ Nova Pulse = **Implosion Nova**, Element Bolt ▸ Flash Step = **Bolt Step**.
-
-### Fighter Creator
-
-**Customise → Fighter Creator** (also on the Fighters tab) builds your own fighters across **eight save
-slots**. Ten tabs cover every part of the fighter:
-
-- **Identity:** name and title (🎲 rolls either), any of the 13 elements, nine **archetype templates**
-  (Speedster, Juggernaut, Zoner, Grappler, Trickster, Controller, Elementalist, Forge Warrior, Guardian), twelve
-  **look presets** (Shadow Ninja, Holy Knight, Arch Wizard, Rockstar, Champion, Demon Lord, Seraph, Fox Spirit,
-  Cyborg, Wandering Samurai, Grim Reaper, Clockwork Mage) and **Inspired by**, which borrows a roster
-  fighter's element, colours and kit as a starting point.
-- **Body:** lean, standard or heavy frame, plus sliders for height, bulk, head, arms and legs (bigger
-  fighters are heavier to knock away), six fighting styles for the basic combo, and skin tone.
-- **Face and Hair:** normal, narrow, big, fierce or glowing eyes, facial hair, markings, masks (including a
-  fox mask and a skull), eyewear (goggles, monocle and more), 11 hairstyles, animal ears (cat, fox, bear,
-  bunny, pointed) and 15 hats, from caps and crowns to wizard, top and straw hats, headphones and a flower
-  crown.
-- **Outfit and Gear:** top, trim and gear colours, outfit patterns (stripes, two-tone, open vest, chevron),
-  belts (including a title belt and a martial sash), footwear (combat, armored and rocket boots), chest
-  emblems, glowing seams, hands (gold rings, boxing mitts, claws...), shoulders, tails that sway as you move
-  (cat, fox, dragon, devil, robot) and back items: capes, scarves, energy, feather and bat wings, a jetpack,
-  banner, halo ring, sheathed sword, round shield and a spinning clockwork gear. Every colour has curated
-  swatches plus hue, vividness and shade sliders.
-- **Aura:** 20 particle styles (embers, flames, sparks, storm, swirl, orbs, wisps, petals, leaves, bubbles,
-  pixels, stardust, snowfall, smoke, hearts, runes, music, void pull, prism, shards) with two colours,
-  density, size and speed sliders, where the particles come from (whole body, feet, fists, head or back) and
-  a ground effect under your feet (glow ring, rune circle, starburst, light pool, cracks, hex grid). The aura
-  is part of the fighter's model, so it shows live on the creator pedestal, on fighter select and in every
-  match, trails behind you as you run and flares up when you Awaken.
-- **Moves:** a five-slot loadout and a searchable library filtered by type and by owner. The **Forge** adds
-  21 abilities and 4 ultimates found nowhere else. Each one is built in your own element, so its colours,
-  effects and status (Burn, Shock, Frostbite...) change with it:
-  - Ranged: Element Bolt, Rapid Volley, Ground Wave, Vortex Snare, Chain Hook, Element Beam.
-  - Melee: Surge Dash, Flash Step, Comet Drop, Spiral Ascent, Burst Suplex, Element Barrage, Breaker Fist.
-  - Area: Nova Pulse, Rising Pillar.
-  - Defence and support: Orbit Guard, Mirror Counter, Element Barrier, Battle Cry, Restoring Bloom, Afterimage.
-  - Ultimates: Cataclysm, Elemental Tempest, Thousand Fists, Final Beam.
-  The 44 roster abilities and 11 roster ultimates are still there to borrow. Picking a move that is already
-  equipped swaps the two slots, and the preview plays each move's animation.
-- **Stats:** 17 points across Power, Speed, Defense, Vitality and Agility, with a radar chart and the exact
-  in-battle numbers.
-- **Passive:** one of 18 signature passives: Vampiric, Thorns, Second Wind, Momentum, Glass Cannon, Iron Skin,
-  Combo Master, Elemental Edge, Quick Charge, Skywalker, Adrenaline, Executioner, Berserker, Regeneration,
-  Counterpunch, Overcharge, Warded and Opener.
-
-The live 3D preview has showcase, idle, run, guard and victory poses, a face zoom, an Awakened toggle and a
-spin toggle. **Ctrl+Z / Ctrl+Y** undo and redo, **Ctrl+S** saves, and BACK warns before discarding unsaved
-changes. **🎲 Random** rolls everything or just the look, aura, body, moves or stats (left/right picks which).
-The **Gallery** shows every slot with its portrait to edit, copy or delete, **Share** exports a code friends
-can paste in (older codes still load), and **Test Room** drops you straight into the training room as your
-fighter. Saved fighters join the fighter select (marked **YOU**) for every mode, and are kept with your
-settings.
-
-### Look and feel (4.1)
+### Look and feel
 
 - **Interface:** smoked dusk glass over the live arena with hairline edges, blade-cut corners and a streak of
   the fighter's element colour on whatever has focus. The accent follows the fighter you're previewing or
@@ -379,7 +324,7 @@ way), and a KO it causes counts for whoever hit the victim last.
 
 ## Progression
 
-Your profile (Customise → Profile) keeps lifetime stats, XP and level, 46 achievements, titles and skins.
+Your profile (Customise → Profile) keeps lifetime stats, XP and level, 45 achievements, titles and skins.
 Every match pays XP for playing, winning, KOs, damage, reactions, skill combinations and long combos, plus
 Arcade score and Survival waves; the results screen shows each line, the level bar filling and anything
 new you unlocked. Achievements award titles (shown on results) and skins: nine colour schemes (Classic,
@@ -417,19 +362,9 @@ Medium, High and **Ultra** (full Retina resolution and 4096 px shadow maps for s
 Every gameplay number lives in **`src/config/characters.ts`**: health, speeds, frame data, cooldowns,
 damage, status durations, reaction bonuses and AI difficulty.
 
-```
-src/
-  config/characters.ts     all balance numbers
-  characters/<name>/       one folder per fighter (model.ts + index.ts kit)
-  characters/registry.ts   roster list (add new fighters here)
-  combat/                  shared combat system: fighter, hits, ability builders, projectiles, statuses
-  render/                  toon shading, rig/animation, VFX, camera, sky
-  world/                   physics, stages, arena, props, hazards, weather
-  ai/  game/  ui/  core/   bots, modes/match/arcade/tutorial/progress, menus/HUD, app/input/audio/settings
-electron/                  main process + preload (settings persistence, fullscreen, quit)
-scripts/                   icon generator and macOS build pipeline (DMG / zip)
-```
+The folder map, the rules for where new code goes and the upgrade checklist are in
+[`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md). Version notes are in [`docs/CHANGELOG.md`](docs/CHANGELOG.md).
 
 To add another character, copy a character folder, give it numbers in `characters.ts` and list it in `registry.ts`.
 A kit can define a `resource` meter (gains, decay and hooks into damage, cooldowns and speed) and an
-`absorbHit` hook for barriers and soaks; draw its icons in `src/ui/abilityIcons.ts`.
+`absorbHit` hook for barriers and soaks; draw its icons in `src/ui/abilityIcons/fighters.ts` (combo icons in `combos.ts`).

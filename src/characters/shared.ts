@@ -47,7 +47,7 @@ export function cooldownDesc(cd: number): string {
  * Skill combinations for a kit: [first skill, second skill, combo move]. The
  * combo takes the second skill's slot (and its cooldown unless it sets one).
  */
-export function linkCombos(owner: BaseCharId | 'forge', list: [MoveDef, MoveDef, MoveDef][]): ComboDef[] {
+export function linkCombos(owner: BaseCharId, list: [MoveDef, MoveDef, MoveDef][]): ComboDef[] {
   return list.map(([from, to, move]) => {
     move.combo = { from: from.id, to: to.id };
     if (!move.cooldown) move.cooldown = to.cooldown;

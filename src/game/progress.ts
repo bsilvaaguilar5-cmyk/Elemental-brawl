@@ -4,7 +4,6 @@ import { STAGES, type StageId } from '../world/stages';
 import { SKINS, getSkin, type SkinId } from '../characters/skins';
 import { SHOP_TITLES, countChallenges, owns } from './shop';
 import type { PlayerProfile } from '../core/profileData';
-import { CUSTOM_IDS } from '../characters/custom/data';
 import type { MatchConfig, MatchResult, FighterResult } from './match';
 
 // ============================================================================
@@ -35,7 +34,6 @@ export interface MatchFacts {
   me: FighterResult | null;
   stage: StageId;
   difficulty: MatchConfig['difficulty'];
-  custom: boolean;
   arcadeFinal: boolean;
   arcadeRank: string | null;
   arcadeContinues: number;
@@ -85,7 +83,6 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   { id: 'world_tour', name: 'World Tour', desc: `Win on all ${open.length} open stages.`, xp: 400, title: 'globetrotter', check: (p) => open.every((s) => (p.stageWins[s.id] ?? 0) > 0) },
   { id: 'overgrown', name: 'Overgrown', desc: 'Win 10 matches on Verdant Ruins.', xp: 200, check: (p) => (p.stageWins.verdant ?? 0) >= 10 },
   { id: 'versatile', name: 'Versatile', desc: 'Win with 8 different fighters.', xp: 400, title: 'jack', check: (p) => Object.keys(p.charWins).length >= 8 },
-  { id: 'inventor', name: 'Inventor', desc: 'Win a match with a fighter you made.', xp: 150, check: (_p, m) => !!m && m.won && m.custom },
   { id: 'couch', name: 'Couch Rivals', desc: 'Play a Local 1v1 match.', xp: 50, check: (_p, m) => !!m && m.mode === 'couch' },
   { id: 'tutorial', name: 'Fresh Recruit', desc: 'Finish the tutorial.', xp: 150, check: (p) => p.tutorialDone },
   { id: 'level_10', name: 'Seasoned', desc: 'Reach level 10.', xp: 0, title: 'veteran', check: (p) => levelOf(p.xp).level >= 10 },
@@ -320,7 +317,6 @@ class Progress {
       me,
       stage,
       difficulty: cfg.arcadeBase ?? cfg.difficulty,
-      custom: !!cfg.playerChar && (CUSTOM_IDS as readonly string[]).includes(cfg.playerChar),
       arcadeFinal,
       arcadeRank: r.arcade?.rank ?? null,
       arcadeContinues: r.arcade?.continues ?? 0,

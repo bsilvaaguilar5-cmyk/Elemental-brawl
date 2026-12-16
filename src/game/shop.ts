@@ -115,7 +115,7 @@ interface ChallengeDef {
 
 const me = (c: ChallengeCtx) => c.r.rows.find((x) => x.isPlayer);
 const openStages = STAGES.filter((s) => !s.secret);
-const fighters = ROSTER.filter((c) => !c.custom);
+const fighters = ROSTER;
 
 function pool(): ChallengeDef[] {
   const base: ChallengeDef[] = [

@@ -68,8 +68,8 @@ export interface ComboDef {
   from: string;
   to: string;
   move: MoveDef;
-  /** Fighter (or the Forge) the combo belongs to; custom fighters inherit it with both moves. */
-  owner: BaseCharId | 'forge';
+  /** Fighter the combo belongs to. */
+  owner: BaseCharId;
 }
 
 export interface CharacterDef {
@@ -122,16 +122,12 @@ export interface CharacterDef {
   /** Called when a fighter lands from the air. */
   onLand?(f: Fighter): void;
   ai: { preferredRange: number; style: 'rush' | 'control' | 'tank' | 'speed' | 'aerial' };
-  /** Flat tuning from the Fighter Creator's stat points and passive. */
+  /** Flat tuning (Arcade bosses scale damage through this). */
   mods?: { damageMult?: number; damageTakenMult?: number; meterGain?: number; airJumps?: number; statusTimeMult?: number };
   /** Extra run-speed multiplier (passives such as Momentum). */
   speedMult?(f: Fighter): number;
-  /** Made in the Fighter Creator (player-only; never picked for bots). */
-  custom?: boolean;
-  /** Bumped when a custom fighter is edited, so cached portraits and icons refresh. */
+  /** Bump to refresh cached portraits and icons after changing a fighter at runtime. */
   rev?: number;
-  /** Custom fighters borrow each ability's icon from the fighter it came from (or the Forge, by move id). */
-  iconFrom?: Partial<Record<IconSlot, { char: BaseCharId; slot: IconSlot } | { char: 'forge'; slot: string }>>;
   /** Deliberately overpowered: player-only, never picked for bots at random. */
   overpowered?: boolean;
 }

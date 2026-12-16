@@ -81,7 +81,7 @@ export class TutorialMode implements ModeRules {
     m.player = p;
     if (!m.playerController) p.controller = new BotController('hard');
     this.player = p;
-    const ddef = ROSTER.find((c) => c.id !== pdef.id && !c.custom) ?? pdef;
+    const ddef = ROSTER.find((c) => c.id !== pdef.id) ?? pdef;
     this.dummy = m.spawnFighter(ddef, 'Practice Dummy', DUMMY_AT.clone(), ddef.id === pdef.id);
     this.dummy.isDummy = true;
     this.dummy.controller = new DummyController('idle');

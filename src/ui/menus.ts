@@ -2,11 +2,8 @@ import { ROSTER, getChar } from '../characters/registry';
 import { settings, type Quality, type CameraMode } from '../core/settings';
 import { native } from '../core/native';
 import { elementIcon, TYPE_COLORS } from './icons';
-import { abilityIcon, comboIcon, comboIconIn, forgeIcon } from './abilityIcons';
-import { forgeCombos, forgeSkill } from '../characters/custom/forge';
-import { FORGE_SKILL_IDS } from '../characters/custom/data';
+import { abilityIcon, comboIcon } from './abilityIcons';
 import { CharacterPreview } from './preview';
-import { FighterCreator } from './creator';
 import { portrait } from './portraits';
 import { MenuNav } from './nav';
 import { DUALSENSE_SVG } from './dualsense';
@@ -27,7 +24,7 @@ import { TEAM_COLORS } from '../game/versus';
 import { EMOTES, SHOP_TITLES, buy, dailies, emoteUnlocked, equipEmote, equippedEmote, owns, shopItems } from '../game/shop';
 import type { ItemFreq } from '../game/items';
 
-type ScreenId = 'title' | 'chars' | 'settings' | 'controls' | 'pause' | 'results' | 'creator' | 'combos' | 'profile' | 'custom' | 'shop';
+type ScreenId = 'title' | 'chars' | 'settings' | 'controls' | 'pause' | 'results' | 'combos' | 'profile' | 'custom' | 'shop';
 type HubTab = 'home' | 'play' | 'versus' | 'fighters' | 'customise';
 
 /** Display first name ("Super Mateo Potato" goes by Mateo). */
@@ -144,7 +141,7 @@ export class Menus {
   ) {
     this.root = h('div', 'menus');
     parent.appendChild(this.root);
-    for (const id of ['title', 'chars', 'settings', 'controls', 'pause', 'results', 'creator', 'combos', 'profile', 'custom', 'shop'] as ScreenId[]) {
+    for (const id of ['title', 'chars', 'settings', 'controls', 'pause', 'results', 'combos', 'profile', 'custom', 'shop'] as ScreenId[]) {
       const s = h('div', `screen screen-${id} hidden`);
       this.root.appendChild(s);
       this.screens[id] = s;
@@ -163,30 +160,6 @@ export class Menus {
     this.buildControls();
     this.buildPause();
     this.buildCombos();
-    this.creator = new FighterCreator(this.screens.creator, {
-      button: (l, fn, cls) => this.button(l, fn, cls),
-      sfx: (n) => this.sfx(n),
-      back: () => this.show('title'),
-      saved: () => this.fillCharGrid(),
-      fight: (id) => {
-        this.selectedChar = id;
-        this.goChars(this.mode === 'couch' || this.mode === 'training' ? 'ffa' : this.mode, id);
-      },
-      test: (id) => {
-        this.selectedChar = id;
-        this.mode = 'training';
-        this.app.startMatch(this.matchConfig());
-      },
-      focus: (el) => this.nav.setFocus(el, false),
-    });
-  }
-
-  private creator!: FighterCreator;
-
-  /** Open the Fighter Creator on a save slot. */
-  openCreator(slot?: number): void {
-    this.show('creator');
-    this.creator.open(slot);
   }
 
   private sfx(name: 'uiClick' | 'uiHover' | 'uiBack'): void {
@@ -224,7 +197,6 @@ export class Menus {
       this.preview.start();
       this.fillComboList();
     } else this.preview.stop();
-    if (id !== 'creator') this.creator?.close();
     if (id === 'settings') this.refreshSettings();
     if (id === 'profile') this.fillProfile();
     if (id === 'custom') this.fillCustom();
@@ -269,9 +241,6 @@ export class Menus {
       case 'combos':
         this.sfx('uiBack');
         this.show(this.returnTo);
-        return;
-      case 'creator':
-        this.creator.back();
         return;
       case 'pause':
         this.app.resume();
@@ -337,7 +306,6 @@ export class Menus {
   }
 
   private cycleTab(d: -1 | 1): void {
-    if (this.current === 'creator') return this.creator.cycleTab(d);
     if (this.current !== 'title') return;
     const i = TABS.findIndex(([id]) => id === this.tab);
     this.setTab(TABS[(i + d + TABS.length) % TABS.length][0]);
@@ -421,13 +389,13 @@ export class Menus {
           { title: 'ROSTER', desc: `${ROSTER.length} elemental brawlers.`, onSelect: () => this.goChars(this.mode === 'training' || this.mode === 'couch' ? 'ffa' : this.mode), extra: (t) => this.rosterStrip(t) },
           { title: spot[0].title, desc: spot[0].desc, art: spot[0].art, tall: true, slides: spot, onSelect: () => spot[0].onSelect() },
           { title: `MOVE LIST: ${shortName(f).toUpperCase()}`, desc: `${f.blurb}`, art: portrait(f), tint: this.tint(f), onSelect: () => this.goChars('ffa', f.id), extra: (t) => this.moveStrip(t, f) },
-          { title: 'FIGHTER CREATOR', desc: 'Design your own fighter: look, body, fighting style, four abilities and an ultimate.', art: portrait(b), tint: this.tint(b), onSelect: () => this.openCreator() },
+          { title: 'COMBO TRIALS', desc: 'Air-combat routes to master. Press N in the Training Room.', art: portrait(b), tint: this.tint(b), onSelect: () => this.goChars('training') },
           { title: 'COMBO LIST', desc: 'Every fighter\'s skill combinations, plus the acrobatic moves everyone shares.', art: portrait(ROSTER[(this.spotlight + 1) % ROSTER.length]), tint: this.tint(ROSTER[(this.spotlight + 1) % ROSTER.length]), onSelect: () => this.openComboList(f.id) },
         ];
       }
       case 'customise':
         return [
-          { title: 'SHOP', desc: `Spend Shards on skins, emotes and titles. You have ${P.shards} Shards.`, art: portrait(this.customOr(a)), onSelect: () => this.show('shop'), extra: (t) => t.appendChild(h('div', 'tile-chip', `◆ ${P.shards}`)) },
+          { title: 'SHOP', desc: `Spend Shards on skins, emotes and titles. You have ${P.shards} Shards.`, art: portrait(b), onSelect: () => this.show('shop'), extra: (t) => t.appendChild(h('div', 'tile-chip', `◆ ${P.shards}`)) },
           { title: 'SETTINGS', desc: 'Graphics, audio, camera and controller options.', art: portrait(a), onSelect: () => {
               this.returnTo = 'title';
               this.show('settings');
@@ -436,7 +404,7 @@ export class Menus {
               this.returnTo = 'title';
               this.show('controls');
             } },
-          { title: 'PROFILE', desc: `Level ${progress.level} · ${progress.titleName()}. Stats, achievements, titles and skins.`, art: portrait(c2), tint: this.tint(c2), onSelect: () => this.show('profile'), extra: (t) => t.appendChild(h('div', 'tile-chip', `${Object.keys(P.achievements).length}/${ACHIEVEMENTS.length} ★`)) },
+          { title: 'PROFILE', desc: `Level ${progress.level} · ${progress.titleName()}. Stats, achievements, titles and skins.`, art: portrait(c2), tint: this.tint(c2), onSelect: () => this.show('profile'), extra: (t) => t.appendChild(h('div', 'tile-chip', `${ACHIEVEMENTS.filter((x) => P.achievements[x.id]).length}/${ACHIEVEMENTS.length} ★`)) },
           { title: 'QUIT', desc: 'See you next round.', art: portrait(d), tint: this.tint(d), onSelect: () => {
               settings.saveNow();
               native.quit();
@@ -600,7 +568,7 @@ export class Menus {
   private charGridEl!: HTMLDivElement;
   private charMidEl!: HTMLDivElement;
 
-  /** (Re)build the fighter cards; custom fighters come last. */
+  /** (Re)build the fighter cards. */
   private fillCharGrid(): void {
     const grid = this.charGridEl;
     if (!grid) return;
@@ -610,7 +578,7 @@ export class Menus {
     for (const c of ROSTER) {
       const card = h('div', 'char-card');
       card.style.setProperty('--c', hexToCss(c.color));
-      card.innerHTML = `<img class="cc-port" src="${portrait(c)}"/><img class="cc-el" src="${elementIcon(c.element, 48)}"/><div class="cc-name">${shortName(c).toUpperCase()}</div><div class="cc-style">${c.playstyle}</div>${c.overpowered ? '<div class="cc-op">OP</div>' : c.custom ? '<div class="cc-op cc-mine">YOU</div>' : ''}`;
+      card.innerHTML = `<img class="cc-port" src="${portrait(c)}"/><img class="cc-el" src="${elementIcon(c.element, 48)}"/><div class="cc-name">${shortName(c).toUpperCase()}</div><div class="cc-style">${c.playstyle}</div>${c.overpowered ? '<div class="cc-op">OP</div>' : ''}`;
       if (c.overpowered) card.classList.add('op');
       card.dataset.nav = '';
       // Picking takes a click (or Enter / Cross): hovering or moving the focus
@@ -623,11 +591,6 @@ export class Menus {
       this.cardEls.set(c.id, card);
       grid.appendChild(card);
     }
-  }
-
-  /** A saved custom fighter if there is one (for hub art), else the fallback. */
-  private customOr(fb: CharacterDef): CharacterDef {
-    return ROSTER.find((c) => c.custom) ?? fb;
   }
 
   private buildChars(): void {
@@ -820,8 +783,8 @@ export class Menus {
   // Combo List: every fighter's skill combinations and the shared acrobatics.
   // Fighters are picked by clicking (or Enter / Cross), never by hovering.
   // ------------------------------------------------------------------------
-  private comboChar: CharId | 'forge' = 'vesta';
-  private comboCards = new Map<CharId | 'forge', HTMLDivElement>();
+  private comboChar: CharId = 'vesta';
+  private comboCards = new Map<CharId, HTMLDivElement>();
   private comboListEl!: HTMLDivElement;
   private comboMidEl!: HTMLDivElement;
   private comboNameEl!: HTMLDivElement;
@@ -1088,13 +1051,13 @@ export class Menus {
     s.appendChild(foot);
   }
 
-  /** (Re)build the fighter list: the roster, custom fighters, then the Forge. */
+  /** (Re)build the fighter list. */
   private fillComboList(): void {
     const list = this.comboListEl;
     list.innerHTML = '';
     this.comboCards.clear();
-    if (this.comboChar !== 'forge' && !ROSTER.some((c) => c.id === this.comboChar)) this.comboChar = 'vesta';
-    const add = (id: CharId | 'forge', name: string, art: string, color: string, count: number) => {
+    if (!ROSTER.some((c) => c.id === this.comboChar)) this.comboChar = 'vesta';
+    const add = (id: CharId, name: string, art: string, color: string, count: number) => {
       const card = h('div', 'combo-card');
       card.style.setProperty('--c', color);
       card.innerHTML = `<img src="${art}"/><b>${name}</b><span>${count} combo${count === 1 ? '' : 's'}</span>`;
@@ -1108,16 +1071,10 @@ export class Menus {
       list.appendChild(card);
     };
     for (const c of ROSTER) add(c.id, shortName(c).toUpperCase(), portrait(c), hexToCss(c.color), c.combos?.length ?? 0);
-    add('forge', 'THE FORGE', elementIcon(this.forgeElement(), 96), '#ffd24a', forgeCombos('fire').length);
     this.selectComboChar(this.comboChar);
   }
 
-  /** Element the Forge's combos are shown in: the first custom fighter's, else fire. */
-  private forgeElement(): CharacterDef['element'] {
-    return ROSTER.find((c) => c.custom)?.element ?? 'fire';
-  }
-
-  private selectComboChar(id: CharId | 'forge'): void {
+  private selectComboChar(id: CharId): void {
     this.comboChar = id;
     for (const [k, el] of this.comboCards) el.classList.toggle('on', k === id);
     const keyFor = (i: number) => (device.current === 'pad' ? padGlyph('l2') + padGlyph((['square', 'triangle', 'circle', 'cross'] as const)[i]) : keyGlyph(String(i + 1)));
@@ -1127,26 +1084,14 @@ export class Menus {
         <div class="cr-result"><img src="${icon}"/><div><div class="cr-name">${c.move.name.toUpperCase()} <span class="tag" style="background:${TYPE_COLORS[c.move.type]}">${c.move.type}</span></div><div class="cr-desc">${c.move.desc}</div></div></div>
       </div>`;
     let rows = '';
-    if (id === 'forge') {
-      const el = this.forgeElement();
-      const moves = FORGE_SKILL_IDS.map((k) => forgeSkill(k, el));
-      const info = (mid: string) => {
-        const m = moves.find((x) => x.id === mid)!;
-        return { icon: forgeIcon(m.id, el, m.type, false, 64), name: m.name, key: '' };
-      };
-      rows = forgeCombos(el).map((c) => row(info(c.from), info(c.to), c, comboIconIn(el, c.move, 64))).join('');
-      this.comboNameEl.innerHTML = `<img src="${elementIcon(el, 64)}"/><div><b>THE FORGE</b><span>Combos for custom fighters · built in their element</span></div><em style="background:#ffd24a;color:#222">CREATOR</em>`;
-      const custom = ROSTER.find((c) => c.custom);
-      this.preview.canvas.style.visibility = custom ? 'visible' : 'hidden';
-      if (custom) this.preview.setCharacter(custom);
-    } else {
+    {
       const c = getChar(id);
       const info = (mid: string) => {
         const i = c.skills.findIndex((x) => x.id === mid);
         return { icon: abilityIcon(c, `skill${i + 1}` as 'skill1', 64), name: c.skills[i]?.name ?? mid, key: keyFor(i) };
       };
       rows = (c.combos ?? []).map((cb) => row(info(cb.from), info(cb.to), cb, comboIcon(c, cb.move, 64))).join('');
-      if (!rows) rows = `<div class="combo-empty">No skill combinations yet: equip two skills that combo in the Fighter Creator (the Forge list shows the Forge pairs).</div>`;
+      if (!rows) rows = `<div class="combo-empty">This fighter has no skill combinations yet.</div>`;
       const ec = ELEMENT_COLORS[c.element];
       this.comboNameEl.innerHTML = `<img src="${elementIcon(c.element, 64)}"/><div><b>${c.name.toUpperCase()}</b><span>${c.title} · ${c.element.toUpperCase()}</span></div><em style="background:${hexToCss(ec.main)}">${c.playstyle.toUpperCase()}</em>`;
       this.preview.canvas.style.visibility = 'visible';
