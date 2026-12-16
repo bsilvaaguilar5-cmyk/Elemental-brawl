@@ -162,10 +162,12 @@ const BILL_VERT = /* glsl */ `
   varying float vK;
   varying float vSeed;
   varying float vShade;
+  varying float vNear;
   #include <common>
   #include <fog_pars_vertex>
   void main() {
     float age = uTime - aTime.x;
+    vNear = 1.0;
     float k = age / aTime.y;
     vUv = position.xy + 0.5;
     vSeed = aRot.y;
@@ -176,6 +178,8 @@ const BILL_VERT = /* glsl */ `
     vec3 center = particleCenter(age, vel);
     float size = mix(aSize.x, aSize.y, k);
     vec4 mvPosition = viewMatrix * vec4(center, 1.0);
+    // Fade out right in front of the lens so a burst never whites out the view.
+    vNear = smoothstep(1.1, 3.4, -mvPosition.z);
     vec2 q = position.xy;
     vec2 offs;
     if (uMode > 0.5 && uMode < 1.5) {
@@ -204,6 +208,7 @@ const HALO_FRAG = /* glsl */ `
   varying vec2 vUv;
   varying float vK;
   varying float vSeed;
+  varying float vNear;
   #include <common>
   #include <fog_pars_fragment>
   void main() {
@@ -225,7 +230,7 @@ const HALO_FRAG = /* glsl */ `
     float life = pow(1.0 - vK, 0.75) * smoothstep(0.0, 0.06, vK);
     // A little flicker so embers never look printed on.
     life *= 0.85 + 0.15 * sin(vK * 40.0 + vSeed * 13.0);
-    vec3 col = (vCol * (a * 1.6 + core * 2.0) + vec3(core * 1.0)) * life * uGlow;
+    vec3 col = (vCol * (a * 1.4 + core * 1.7) + vec3(core * 0.85)) * life * uGlow * vNear;
     gl_FragColor = vec4(col, 1.0);
     #include <fog_fragment>
   }
@@ -237,6 +242,7 @@ const SMOKE_FRAG = /* glsl */ `
   varying float vK;
   varying float vSeed;
   varying float vShade;
+  varying float vNear;
   #include <common>
   #include <fog_pars_fragment>
   float h21(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -257,7 +263,7 @@ const SMOKE_FRAG = /* glsl */ `
     // Toon shading: lit from above in two soft bands, darker core underneath.
     float lit = smoothstep(-0.2, 0.25, vShade + (n - 0.5) * 0.3);
     vec3 col = vCol * mix(0.62, 1.12, lit);
-    float alpha = body * (1.0 - smoothstep(0.5, 1.0, vK)) * smoothstep(0.0, 0.07, vK) * 0.78;
+    float alpha = body * (1.0 - smoothstep(0.5, 1.0, vK)) * smoothstep(0.0, 0.07, vK) * 0.78 * mix(0.2, 1.0, vNear);
     gl_FragColor = vec4(col, alpha);
     #include <fog_fragment>
   }

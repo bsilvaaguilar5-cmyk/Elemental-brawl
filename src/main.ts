@@ -1,4 +1,7 @@
+import '@fontsource-variable/archivo/wdth.css';
+import '@fontsource-variable/archivo/wdth-italic.css';
 import './style.css';
+import './ui/theme.css';
 import { initPhysics } from './world/physics';
 import { settings } from './core/settings';
 import { App, type AutoTest } from './core/app';

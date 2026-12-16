@@ -70,7 +70,7 @@ No two abilities share a mechanic. The role tag says what each one is for.
 | Briar | Thornskin | Retaliation buff | Thorn armor: attackers take recoil damage and are rooted |
 | Briar | **Worldroot Crush** (ult) | Grab finisher | Giant roots wrap the target and slam it repeatedly |
 | Orion | Rocket Punch | 3D gap-closer | Supersonic punch along the aim, even in the air |
-| Orion | Searing Gaze | Channelled beam | Sweeping eye beams |
+| Orion | Searing Gaze | Channelled beam | Sweeping eye beams for 1.8 s, drawn slightly toward foes near the crosshair |
 | Orion | Piston Barrage | Carry flurry | Punches drive the target across the arena |
 | Orion | Planet Breaker | Sky crater | Rockets up and dives fist-first into the ground |
 | Orion | **Worldbreaker** (ult) | Line split | One punch splits the arena in a straight line |

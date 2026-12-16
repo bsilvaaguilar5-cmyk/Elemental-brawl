@@ -170,7 +170,7 @@ const SPHERE_FRAG = /* glsl */ `
     float fres = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 1.8);
     float bands = 0.5 + 0.5 * sin(vP.y * 9.0 + sin(vP.x * 7.0 + uT * 9.0) * 1.5 - uT * 14.0);
     float a = (fres * 1.25 + bands * 0.18 + 0.08) * uOpacity;
-    gl_FragColor = vec4(uColor * a + vec3(fres * fres * 0.5 * uOpacity), 1.0);
+    gl_FragColor = vec4(uColor * a * 0.8 + vec3(fres * fres * 0.28 * uOpacity), 1.0);
   }
 `;
 

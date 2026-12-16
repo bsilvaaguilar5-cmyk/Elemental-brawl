@@ -1,0 +1,1074 @@
+/* ==========================================================================
+   ELEMENTAL BRAWL — "Afterimage" theme (4.1).
+   Smoked dusk glass over the live arena, hairline light edges instead of ink
+   outlines, and one signature: surfaces are cut on a diagonal like a blade
+   swipe, and focus draws a streak along that cut in the active fighter's
+   element colour (--acc, set from ui/theme.ts). One family, Archivo, carries
+   everything through its width axis: condensed black italic for names and
+   titles, normal width for reading, wide numerals for HP, cooldowns, combos.
+   Loaded after style.css; it restyles the same class names.
+   ========================================================================== */
+:root {
+  --night: #0c0b1d;
+  --slate: #1d1a3a;
+  --line: rgba(214, 208, 255, 0.16);
+  --line-2: rgba(214, 208, 255, 0.34);
+  --mist: #a9a3cf;
+  --snow: #f3f1ff;
+  --hurt: #ff4d6d;
+  --acc: #ff6a2b;
+  --acc-2: #ffc46b;
+  --acc-deep: #8a1a0a;
+  --glass: linear-gradient(162deg, rgba(38, 34, 76, 0.8), rgba(13, 12, 31, 0.76));
+  --glass-hi: linear-gradient(162deg, rgba(54, 48, 104, 0.86), rgba(20, 18, 44, 0.8));
+  --cut: 16px;
+  /* Old tokens, remapped so anything not restyled below still sits in the palette. */
+  --ink: #0c0b1d;
+  --paper: #f3f1ff;
+  --gold: #ffcf5a;
+  --hot: var(--acc);
+  --panel: rgba(16, 14, 36, 0.76);
+  --panel2: rgba(28, 25, 56, 0.84);
+  --font: 'Archivo Variable', 'Avenir Next', 'Helvetica Neue', Arial, sans-serif;
+  --font-heavy: 'Archivo Variable', 'Avenir Next Condensed', 'Arial Narrow', sans-serif;
+}
+html,
+body {
+  background: var(--night);
+  font-family: var(--font);
+  font-stretch: 100%;
+  color: var(--snow);
+  -webkit-font-smoothing: antialiased;
+}
+/* Display voice: condensed black italic. Numerals: wide and tabular. */
+.screen-title,
+.hub-logo,
+.hub-tab,
+.tile-title,
+.tile-chip,
+.btn,
+.cc-name,
+.char-name b,
+.hp-name,
+.hud-banner,
+.hud-ult b,
+.hud-combo,
+.hud-callout,
+.mc-title,
+.t-title,
+.vs-name,
+.boss-top b,
+.res-big b,
+.pf-title,
+.lvl b {
+  font-family: var(--font-heavy);
+  font-stretch: 68%;
+  font-style: italic;
+  font-weight: 850;
+  letter-spacing: 0.005em;
+}
+.bar .val,
+.slot .cdtext,
+.hud-combo b,
+.floater.dmg,
+.tile-stepper b,
+.tile-stepper em {
+  font-family: var(--font-heavy);
+  font-stretch: 112%;
+  font-variant-numeric: tabular-nums;
+  font-style: italic;
+  font-weight: 800;
+}
+/* No more ink strokes and drop-outlines anywhere. */
+.screen-title,
+.mc-title,
+.cc-name,
+.char-name b,
+.hp-name,
+.bar .val,
+.bar.meter .label,
+.bar.res .label,
+.slot .cdtext,
+.hud-board .line,
+.hud-banner,
+.hud-ult b,
+.hud-combo,
+.hud-combo b,
+.floater,
+.floater.pop-huge,
+.floater.reaction,
+.boss-top b,
+.vs-name,
+.vs-head b,
+.res-big b,
+.pf-title,
+.lvl,
+.lvl-up,
+.ld-title,
+.logo-top,
+.logo-main,
+.click-overlay b,
+.hud-callout,
+.pname {
+  -webkit-text-stroke: 0 !important;
+}
+
+/* ---- Keys, glyphs and tags ------------------------------------------------- */
+kbd,
+.glyph.key {
+  min-width: 1.7em;
+  padding: 0.1em 0.45em;
+  border: 1px solid var(--line-2);
+  border-bottom-width: 1px;
+  border-radius: 0.35em;
+  background: rgba(243, 241, 255, 0.1);
+  color: var(--snow);
+  box-shadow: inset 0 -0.14em 0 rgba(0, 0, 0, 0.35);
+  font-family: var(--font-heavy);
+  font-stretch: 100%;
+  font-style: normal;
+  font-weight: 700;
+}
+.glyph.ps,
+.glyph.xb {
+  background: rgba(10, 9, 24, 0.7);
+  border: 1px solid var(--line-2);
+}
+.tag {
+  border: 0;
+  border-radius: 3px;
+  padding: 2px 7px;
+  color: var(--night);
+  font-weight: 800;
+  letter-spacing: 0.03em;
+}
+
+/* ---- Buttons: a blade-cut slab ----------------------------------------------- */
+.btn {
+  color: var(--snow);
+  background: var(--glass);
+  border: 1px solid var(--line-2);
+  border-radius: 3px;
+  padding: 11px 30px 12px;
+  box-shadow: 0 10px 26px rgba(4, 3, 14, 0.4);
+  transform: skewX(-12deg);
+  font-size: 22px;
+  letter-spacing: 0.01em;
+  transition:
+    transform 0.12s cubic-bezier(0.2, 0.8, 0.2, 1),
+    background 0.15s,
+    border-color 0.15s,
+    box-shadow 0.15s;
+}
+.btn:hover {
+  background: var(--glass-hi);
+  border-color: color-mix(in srgb, var(--acc) 60%, var(--line-2));
+  transform: skewX(-12deg) translateY(-2px);
+  box-shadow:
+    0 14px 30px rgba(4, 3, 14, 0.5),
+    inset 3px 0 0 var(--acc);
+}
+.btn:active {
+  transform: skewX(-12deg) translateY(1px) scale(0.99);
+  box-shadow: 0 6px 14px rgba(4, 3, 14, 0.45);
+}
+.btn.primary {
+  color: #14081a;
+  border-color: transparent;
+  background: linear-gradient(100deg, var(--acc) 0%, var(--acc-2) 100%);
+  box-shadow:
+    0 12px 30px color-mix(in srgb, var(--acc) 35%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, 0.45);
+}
+.btn.primary:hover {
+  background: linear-gradient(100deg, color-mix(in srgb, var(--acc) 85%, #fff) 0%, color-mix(in srgb, var(--acc-2) 80%, #fff) 100%);
+  box-shadow:
+    0 16px 36px color-mix(in srgb, var(--acc) 45%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, 0.55);
+}
+.btn.back {
+  background: rgba(13, 12, 31, 0.5);
+  color: var(--mist);
+}
+.btn.back:hover {
+  color: var(--snow);
+}
+.btn.seg {
+  background: rgba(13, 12, 31, 0.55);
+  color: var(--mist);
+  border-color: var(--line);
+  box-shadow: none;
+  font-size: 14px;
+}
+.btn.seg.on {
+  background: var(--snow);
+  color: var(--night);
+  border-color: var(--snow);
+}
+.btn.nav-focus {
+  outline: 2px solid var(--snow);
+  outline-offset: 3px;
+  box-shadow:
+    0 0 0 6px color-mix(in srgb, var(--acc) 45%, transparent),
+    0 14px 30px rgba(4, 3, 14, 0.5);
+}
+
+/* ---- Screens --------------------------------------------------------------- */
+.menus.dim {
+  background:
+    radial-gradient(ellipse at 20% 0%, color-mix(in srgb, var(--acc) 16%, transparent), transparent 55%),
+    radial-gradient(ellipse at center, rgba(12, 11, 29, 0.6), rgba(8, 7, 20, 0.92));
+}
+.menus.hub-on {
+  backdrop-filter: blur(7px) brightness(0.55) saturate(1.2);
+  -webkit-backdrop-filter: blur(7px) brightness(0.55) saturate(1.2);
+  background:
+    radial-gradient(ellipse at 12% 8%, color-mix(in srgb, var(--acc) 20%, transparent), transparent 50%),
+    linear-gradient(180deg, rgba(12, 11, 29, 0.15), rgba(8, 7, 20, 0.72));
+}
+.screen-title:not(.hub) {
+  position: relative;
+  font-size: 54px;
+  color: var(--snow);
+  text-shadow: 0 6px 28px rgba(4, 3, 14, 0.55);
+  padding-bottom: 6px;
+}
+.screen-title:not(.hub)::after {
+  content: '';
+  position: absolute;
+  left: 8%;
+  right: 8%;
+  bottom: -2px;
+  height: 3px;
+  background: linear-gradient(90deg, transparent, var(--acc), var(--acc-2), transparent);
+  transform: skewX(-30deg);
+}
+.screen-title.win {
+  color: var(--snow);
+  text-shadow: 0 0 34px color-mix(in srgb, var(--acc-2) 60%, transparent);
+}
+.screen-title.lose {
+  color: #ffb3c0;
+}
+
+/* Glass panels: every container surface. */
+.char-detail,
+.settings-body,
+.controls-grid,
+.couch-controls,
+.pad-controls,
+.combo-body,
+.combo-card,
+.cm-row,
+.cm-mutators,
+.pf-panel,
+.pf-head,
+.shop-daily,
+.res-reward,
+.res-rank,
+.mode-card,
+.hud-training,
+.hud-tut,
+.feed-row,
+.stage-sel,
+.cr-panel,
+.cr-card,
+.cr-dialog {
+  background: var(--glass);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  box-shadow:
+    0 18px 44px rgba(4, 3, 14, 0.42),
+    inset 0 1px 0 rgba(255, 255, 255, 0.07);
+  backdrop-filter: blur(14px) saturate(1.2);
+  -webkit-backdrop-filter: blur(14px) saturate(1.2);
+}
+.set-row {
+  border-bottom: 1px solid var(--line);
+}
+.set-label {
+  font-weight: 600;
+  letter-spacing: 0;
+}
+.skill {
+  border-top: 1px solid var(--line);
+}
+.blurb,
+.sk-desc,
+.tile-desc,
+.mc-desc {
+  color: var(--mist);
+}
+input[type='range'] {
+  accent-color: var(--acc);
+}
+
+/* ---- Main menu hub ---------------------------------------------------------- */
+.hub-logo {
+  font-size: 4.8vh;
+  text-shadow: 0 0.6vh 2.4vh rgba(4, 3, 14, 0.6);
+}
+.hub-logo img {
+  border: 0;
+  background: transparent;
+  filter: drop-shadow(0 0 1.4vh color-mix(in srgb, var(--acc) 70%, transparent));
+}
+.hub-logo .w1,
+.hub-logo .w2 {
+  color: var(--snow);
+}
+.hub-logo .w2 {
+  margin-left: 0;
+}
+/* Tabs: text on the glass, the current one underlined by a slanted accent bar. */
+.hub-tabs {
+  gap: 2.2vw;
+  height: 4.6vh;
+}
+.hub-tab,
+.hub-tab:nth-of-type(n) {
+  width: auto;
+  position: relative;
+  padding: 0 0.2vw;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  color: var(--mist);
+  font-size: 3vh;
+  transition:
+    color 0.15s,
+    transform 0.15s;
+}
+.hub-tab::after {
+  content: '';
+  position: absolute;
+  left: -0.2vw;
+  right: -0.2vw;
+  bottom: 0.1vh;
+  height: 0.45vh;
+  background: linear-gradient(90deg, var(--acc), var(--acc-2));
+  transform: skewX(-30deg) scaleX(0);
+  transform-origin: left;
+  transition: transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.hub-tab.on {
+  background: transparent;
+  color: var(--snow);
+}
+.hub-tab.on::after {
+  transform: skewX(-30deg) scaleX(1);
+}
+.hub-tab:hover,
+.hub-tab.nav-focus {
+  background: transparent;
+  color: var(--snow);
+  transform: translateY(-0.2vh);
+}
+.hub-tab.nav-focus {
+  outline: 0.25vh solid color-mix(in srgb, var(--acc) 70%, #fff);
+  outline-offset: 0.6vh;
+}
+/* Tiles: smoked glass with one blade-cut corner; focus streaks along the cut. */
+.tile {
+  border-radius: 0;
+  box-shadow: none;
+}
+.tile-bg {
+  border: 0;
+  border-radius: 0;
+  background: var(--glass);
+  clip-path: polygon(0 0, calc(100% - 4.2vh) 0, 100% 4.2vh, 100% 100%, 0 100%);
+  backdrop-filter: blur(14px) saturate(1.25);
+  -webkit-backdrop-filter: blur(14px) saturate(1.25);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.tile.tinted .tile-bg {
+  background:
+    radial-gradient(120% 90% at 82% 100%, color-mix(in srgb, var(--tint) 46%, transparent), transparent 62%),
+    var(--glass);
+}
+/* Repurposed: no more stripes; this is the cut-edge streak (and a top hairline glint). */
+.tile-bg::after {
+  inset: 0;
+  background:
+    linear-gradient(225deg, transparent calc(50% - 0.25vh), var(--acc-2) 50%, transparent calc(50% + 0.25vh)) top right / 8.4vh 8.4vh no-repeat,
+    linear-gradient(90deg, rgba(255, 255, 255, 0.14), transparent 40%) top left / 100% 1px no-repeat;
+  opacity: 0.35;
+  transition: opacity 0.2s;
+}
+.tile-text {
+  color: var(--snow);
+  font-style: normal;
+}
+.tile-title {
+  font-size: 3.6vh;
+  color: var(--snow);
+}
+.tile-title::after {
+  bottom: -0.7vh;
+  height: 0.4vh;
+  background: linear-gradient(90deg, var(--acc), var(--acc-2));
+  transform: skewX(-30deg);
+}
+.tile-desc,
+.tile.t4 .tile-desc,
+.tile.t5 .tile-desc {
+  margin-left: 0;
+  margin-top: 1.4vh;
+  font-size: 2.2vh;
+  font-weight: 450;
+  font-style: normal;
+  line-height: 1.3;
+  color: var(--mist);
+  text-shadow: 0 0.2vh 1.2vh rgba(4, 3, 14, 0.7);
+}
+.tile:hover {
+  transform: translateY(-0.4vh);
+}
+.tile:hover .tile-bg::after {
+  opacity: 0.8;
+}
+.tile.nav-focus {
+  outline: 0;
+  box-shadow: none;
+  transform: translateY(-0.5vh);
+}
+.tile.nav-focus .tile-bg {
+  background: var(--glass-hi);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--acc) 75%, transparent);
+}
+.tile.nav-focus.tinted .tile-bg {
+  background:
+    radial-gradient(120% 90% at 82% 100%, color-mix(in srgb, var(--tint) 56%, transparent), transparent 62%),
+    var(--glass-hi);
+}
+.tile.nav-focus .tile-bg::after {
+  opacity: 1;
+}
+.tile-chip,
+.tile-stepper,
+.tile-input {
+  border: 1px solid var(--line-2);
+  border-radius: 3px;
+  background: rgba(10, 9, 24, 0.72);
+  color: var(--snow);
+  transform: skewX(-12deg);
+}
+.tile-chip {
+  color: var(--acc-2);
+}
+.tile-stepper b,
+.tile-stepper em {
+  color: var(--acc-2);
+}
+.tile-inputs .pad-status {
+  color: var(--mist);
+}
+.tile-dots {
+  background: rgba(10, 9, 24, 0.7);
+  border: 1px solid var(--line);
+}
+.tile-dots i.on {
+  background: var(--acc-2);
+}
+.tile-roster img {
+  border: 1px solid var(--line);
+  border-radius: 3px;
+}
+.tile-moves span {
+  color: var(--snow);
+  text-shadow: 0 0.2vh 0.8vh rgba(4, 3, 14, 0.9);
+}
+.hub-hints {
+  color: var(--mist);
+  font-family: var(--font);
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  text-shadow: none;
+}
+.hub-version {
+  color: var(--mist);
+  opacity: 0.7;
+}
+
+/* ---- Fighter select ----------------------------------------------------------- */
+.char-card {
+  background: var(--glass);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  box-shadow: 0 10px 24px rgba(4, 3, 14, 0.35);
+  clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 0 100%);
+}
+.char-card:hover {
+  border-color: var(--line-2);
+}
+.char-card.on {
+  background:
+    radial-gradient(130% 100% at 50% 110%, color-mix(in srgb, var(--c) 70%, transparent), transparent 70%),
+    var(--glass-hi);
+  border-color: color-mix(in srgb, var(--c) 80%, #fff);
+  box-shadow: 0 0 22px color-mix(in srgb, var(--c) 45%, transparent);
+}
+.char-card.nav-focus {
+  outline: 2px solid var(--snow);
+  outline-offset: -2px;
+  box-shadow: 0 0 22px color-mix(in srgb, var(--acc) 45%, transparent);
+}
+.char-card img.cc-port {
+  border-radius: 2px;
+  background: rgba(243, 241, 255, 0.06);
+}
+.cc-name {
+  font-size: 18px;
+  color: var(--snow);
+}
+.cc-style {
+  color: var(--mist);
+  text-transform: none;
+  letter-spacing: 0.02em;
+  font-weight: 600;
+}
+.char-card.op {
+  clip-path: none;
+  background:
+    radial-gradient(130% 100% at 50% 110%, rgba(255, 196, 64, 0.35), transparent 70%),
+    var(--glass);
+  border-color: rgba(255, 207, 90, 0.5);
+}
+.char-card.op.on {
+  background:
+    radial-gradient(130% 100% at 50% 110%, rgba(255, 196, 64, 0.65), transparent 70%),
+    var(--glass-hi);
+}
+.cc-op {
+  border: 0;
+  border-radius: 2px;
+  background: var(--hurt);
+  transform: skewX(-12deg);
+}
+.char-name b {
+  font-size: 40px;
+  color: var(--snow);
+  text-shadow: 0 6px 26px rgba(4, 3, 14, 0.6);
+}
+.char-name span {
+  color: var(--mist);
+  letter-spacing: 0.04em;
+  text-transform: none;
+}
+.char-name em {
+  border: 0;
+  border-radius: 2px;
+  color: var(--night);
+  transform: skewX(-12deg);
+}
+.rating {
+  font-weight: 600;
+  letter-spacing: 0;
+  color: var(--mist);
+}
+.rating b,
+.rating s {
+  width: 16px;
+  height: 6px;
+  border: 0;
+  border-radius: 0;
+  transform: skewX(-24deg);
+  background: linear-gradient(90deg, var(--acc), var(--acc-2));
+}
+.rating s {
+  background: rgba(243, 241, 255, 0.14);
+}
+
+/* ---- HUD ------------------------------------------------------------------------ */
+.hud {
+  font-family: var(--font-heavy);
+}
+.hud-crosshair {
+  width: 18px;
+  height: 18px;
+  margin: -9px 0 0 -9px;
+  border: 1.5px solid rgba(243, 241, 255, 0.7);
+  box-shadow: 0 0 0 1px rgba(4, 3, 14, 0.3);
+}
+.hud-crosshair::after {
+  left: 6px;
+  top: 6px;
+  width: 3px;
+  height: 3px;
+}
+.hud-reticle {
+  border: 2px solid var(--acc-2);
+  box-shadow: 0 0 14px color-mix(in srgb, var(--acc) 60%, transparent);
+  border-left-color: transparent;
+  border-right-color: transparent;
+}
+/* Player plate: element chip, name, and slanted bars. */
+.hud-player {
+  left: 26px;
+  bottom: 24px;
+  gap: 14px;
+}
+.hp-portrait {
+  width: 64px;
+  height: 64px;
+  border: 0;
+  border-radius: 0;
+  background:
+    radial-gradient(circle at 50% 60%, color-mix(in srgb, var(--el) 55%, transparent), transparent 70%),
+    rgba(12, 11, 29, 0.78);
+  box-shadow: inset 0 0 0 1px var(--line-2);
+  clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 0 100%);
+  padding: 8px;
+}
+.hud-player.awakened .hp-portrait {
+  box-shadow: inset 0 0 0 2px var(--el-light);
+}
+.hp-main {
+  width: 300px;
+}
+.hp-name {
+  font-size: 22px;
+  color: var(--snow);
+  letter-spacing: 0.01em;
+  text-shadow: 0 2px 12px rgba(4, 3, 14, 0.8);
+  margin-bottom: 5px;
+}
+.hp-name span {
+  font-family: var(--font);
+  font-stretch: 100%;
+  font-style: normal;
+  font-weight: 600;
+  font-size: 12px;
+  letter-spacing: 0.02em;
+  color: var(--mist);
+  opacity: 1;
+  margin-left: 6px;
+}
+.bar {
+  height: 16px;
+  border: 0;
+  border-radius: 0;
+  background: rgba(12, 11, 29, 0.72);
+  box-shadow: inset 0 0 0 1px var(--line);
+  transform: skewX(-24deg);
+  margin-bottom: 5px;
+  overflow: hidden;
+}
+.bar.health .lag {
+  background: var(--hurt);
+}
+.bar.health .fill {
+  background: linear-gradient(180deg, #ffffff 0%, #e4e1ff 100%);
+  box-shadow: 0 0 12px rgba(243, 241, 255, 0.45);
+}
+.hud-player.low .bar.health .fill {
+  background: linear-gradient(180deg, #ff7d93, var(--hurt));
+  animation: lowHp 0.5s ease-in-out infinite alternate;
+}
+@keyframes lowHp {
+  to {
+    filter: brightness(1.35);
+  }
+}
+.bar .val {
+  right: 8px;
+  font-size: 14px;
+  color: #fff;
+  mix-blend-mode: difference;
+  transform: translateY(-50%) skewX(24deg);
+  text-shadow: none;
+}
+.bar.guard {
+  height: 4px;
+  width: 62%;
+  margin-bottom: 7px;
+  box-shadow: none;
+  background: rgba(12, 11, 29, 0.6);
+}
+.bar.guard .fill {
+  background: #9fd8ff;
+}
+.bar.meter,
+.bar.res {
+  height: 12px;
+  width: 88%;
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.bar.res {
+  width: 78%;
+}
+.bar.meter .fill {
+  background: linear-gradient(90deg, var(--el), var(--el-light));
+}
+.bar.meter .label,
+.bar.res .label {
+  font-family: var(--font);
+  font-stretch: 100%;
+  font-weight: 700;
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  color: var(--snow);
+  text-shadow: 0 1px 3px rgba(4, 3, 14, 0.9);
+  transform: translateY(-50%) skewX(24deg);
+  left: 9px;
+}
+.hud-player.ready .bar.meter {
+  animation: none;
+  box-shadow:
+    inset 0 0 0 1px var(--el-light),
+    0 0 16px color-mix(in srgb, var(--el-light) 70%, transparent);
+}
+.bar.res .rpips i {
+  border: 0;
+  border-radius: 0;
+  background: rgba(243, 241, 255, 0.12);
+}
+.statuses .st b {
+  background: rgba(12, 11, 29, 0.85);
+  border: 1px solid var(--line);
+}
+/* Ability tiles: blade-cut glass, icon inset, type colour along the bottom edge. */
+.m1pips i {
+  width: 14px;
+  height: 5px;
+  border: 0;
+  border-radius: 0;
+  transform: skewX(-24deg);
+  background: rgba(243, 241, 255, 0.18);
+}
+.m1pips i.on {
+  background: var(--snow);
+  box-shadow: 0 0 8px rgba(243, 241, 255, 0.6);
+}
+.m1pips.cooling i {
+  background: color-mix(in srgb, var(--hurt) 60%, transparent);
+}
+.m1pips b {
+  font-family: var(--font);
+  font-stretch: 100%;
+  font-weight: 700;
+  font-size: 10px;
+  color: var(--mist);
+  text-shadow: none;
+}
+.slot {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.slot::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: rgba(12, 11, 29, 0.72);
+  box-shadow: inset 0 0 0 1px var(--line-2);
+  clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 0 100%);
+}
+.slot::after {
+  content: '';
+  position: absolute;
+  left: 4px;
+  right: 4px;
+  bottom: 0;
+  height: 3px;
+  background: var(--type);
+  opacity: 0.9;
+}
+.slot img,
+.slot.mini img,
+.slot .cd,
+.slot.mini .cd {
+  position: absolute;
+  inset: 4px;
+  width: calc(100% - 8px);
+  height: calc(100% - 8px);
+  border-radius: 0;
+  clip-path: polygon(0 0, calc(100% - 9px) 0, 100% 9px, 100% 100%, 0 100%);
+}
+.slot.wide::before,
+.slot.wide img,
+.slot.wide .cd {
+  clip-path: none;
+  border-radius: 50%;
+}
+.slot.wide::after {
+  display: none;
+}
+.slot .key,
+.slot.mini .key {
+  z-index: 2;
+  border: 1px solid var(--line-2);
+  border-radius: 3px;
+  background: rgba(12, 11, 29, 0.92);
+  color: var(--snow);
+  font-family: var(--font-heavy);
+  font-stretch: 100%;
+  font-style: normal;
+  font-weight: 700;
+}
+.slot .cdtext {
+  z-index: 1;
+  font-size: 20px;
+  text-shadow: 0 2px 8px rgba(4, 3, 14, 0.9);
+}
+.slot.mini .cdtext {
+  font-size: 14px;
+}
+.hud-skills {
+  bottom: 30px;
+}
+.slot .sname {
+  font-family: var(--font);
+  font-stretch: 90%;
+  font-weight: 700;
+  color: var(--snow);
+  letter-spacing: 0.01em;
+  text-shadow:
+    0 1px 2px rgba(4, 3, 14, 1),
+    0 0 6px rgba(4, 3, 14, 0.9);
+}
+.slot.ready::before {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--type) 70%, var(--line-2));
+}
+.slot:not(.ready) img {
+  filter: saturate(0.35) brightness(0.62);
+}
+.slot.glow {
+  animation: none;
+  filter: drop-shadow(0 0 10px rgba(243, 241, 255, 0.7));
+}
+.slot.combo {
+  animation: slotCombo2 0.45s ease-in-out infinite alternate;
+}
+.slot.combo::before {
+  box-shadow: inset 0 0 0 2px var(--gold);
+}
+@keyframes slotCombo2 {
+  from {
+    filter: drop-shadow(0 0 4px rgba(255, 207, 90, 0.6));
+    transform: translateY(0);
+  }
+  to {
+    filter: drop-shadow(0 0 14px rgba(255, 207, 90, 0.95));
+    transform: translateY(-3px);
+  }
+}
+/* Board, feed, banners, combo, floaters, nameplates. */
+.hud-board:not(:empty) {
+  background: var(--glass);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 7px 22px 9px;
+  box-shadow: 0 14px 34px rgba(4, 3, 14, 0.4);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+.hud-board .title {
+  font-family: var(--font);
+  font-weight: 700;
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  color: var(--mist);
+  opacity: 1;
+}
+.hud-board .line {
+  font-size: 15px;
+  font-weight: 700;
+}
+.hud-board .line.me {
+  text-decoration: none;
+  box-shadow: inset 0 -2px 0 var(--acc);
+}
+.feed-row {
+  border-radius: 3px;
+  font-weight: 700;
+}
+.feed-row.me {
+  border-color: color-mix(in srgb, var(--acc) 70%, transparent);
+}
+.hud-banner {
+  font-size: 118px;
+  color: var(--snow);
+  letter-spacing: 0;
+  text-shadow:
+    0 0 40px color-mix(in srgb, var(--bc, var(--acc)) 70%, transparent),
+    0 10px 30px rgba(4, 3, 14, 0.6);
+}
+.hud-banner::before {
+  content: '';
+  position: absolute;
+  left: 12%;
+  right: 12%;
+  top: 58%;
+  height: 34%;
+  z-index: -1;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--bc, var(--acc)) 55%, transparent) 30%, color-mix(in srgb, var(--bc, var(--acc)) 55%, transparent) 70%, transparent);
+  transform: skewX(-30deg);
+  filter: blur(2px);
+}
+.hud-ult {
+  border: 0;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--c) 85%, transparent), transparent);
+  clip-path: polygon(0 0, 100% 0, calc(100% - 40px) 100%, 0 100%);
+}
+.hud-ult small {
+  font-family: var(--font);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-shadow: none;
+}
+.hud-ult b {
+  font-size: 52px;
+  text-shadow: 0 6px 22px rgba(4, 3, 14, 0.55);
+}
+.hud-combo {
+  font-size: 20px;
+  color: var(--mist);
+  text-shadow: 0 2px 10px rgba(4, 3, 14, 0.7);
+}
+.hud-combo b {
+  font-size: 76px;
+  color: var(--snow);
+  text-shadow:
+    0 0 30px color-mix(in srgb, var(--acc) 75%, transparent),
+    0 6px 20px rgba(4, 3, 14, 0.5);
+}
+.hud-combo small {
+  color: var(--acc-2);
+}
+.hud-center {
+  font-family: var(--font-heavy);
+  font-stretch: 80%;
+  font-style: italic;
+  text-shadow: 0 2px 14px rgba(4, 3, 14, 0.9);
+}
+.floater {
+  text-shadow:
+    0 2px 0 rgba(4, 3, 14, 0.85),
+    0 0 12px rgba(4, 3, 14, 0.55);
+}
+.floater.pop-huge,
+.floater.reaction {
+  font-family: var(--font-heavy);
+  font-stretch: 68%;
+  text-shadow:
+    0 0 24px currentColor,
+    0 4px 0 rgba(4, 3, 14, 0.7);
+}
+.pname {
+  font-family: var(--font-heavy);
+  font-stretch: 80%;
+  font-weight: 750;
+  text-shadow:
+    0 1px 0 rgba(4, 3, 14, 0.9),
+    0 0 8px rgba(4, 3, 14, 0.7);
+}
+.hud-training .t-title {
+  font-size: 20px;
+  color: var(--snow);
+  letter-spacing: 0.01em;
+}
+.hud-training .row b,
+.hud-training td:nth-child(even) {
+  color: var(--acc-2);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tile,
+  .btn,
+  .hub-tab::after,
+  .slot.combo,
+  .hud-player.low .bar.health .fill {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/* Fighter select footer: stage hazards toggle. */
+.btn.hazard-btn {
+  background: linear-gradient(100deg, var(--acc), var(--acc-2));
+  color: #14081a;
+  border-color: transparent;
+}
+.btn.hazard-btn.off {
+  background: rgba(13, 12, 31, 0.55);
+  color: var(--mist);
+  border-color: var(--line-2);
+}
+
+/* Profile: level badge and equipped title. */
+.lvl {
+  border: 0;
+  border-radius: 2px;
+  background: linear-gradient(135deg, var(--acc), var(--acc-2));
+  color: #14081a;
+  transform: skewX(-12deg);
+  box-shadow: 0 8px 22px color-mix(in srgb, var(--acc) 35%, transparent);
+}
+.pf-title {
+  border: 1px solid color-mix(in srgb, var(--acc-2) 55%, transparent);
+  border-radius: 3px;
+  background: rgba(13, 12, 31, 0.55);
+  transform: skewX(-12deg);
+}
+.shop-grid {
+  background: var(--glass);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.hp-name span {
+  text-shadow:
+    0 1px 2px rgba(4, 3, 14, 1),
+    0 0 8px rgba(4, 3, 14, 0.8);
+}
+input[type='range'].nav-focus {
+  outline: 2px solid var(--snow);
+}
+
+/* Results: rows on glass, the winner lit by the accent. */
+.results-table th {
+  font-family: var(--font);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: none;
+  color: var(--mist);
+  opacity: 1;
+}
+.results-table td,
+.results-table td:first-child,
+.results-table td:last-child {
+  background: rgba(16, 14, 36, 0.74);
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  font-weight: 700;
+}
+.results-table td:first-child {
+  border-left: 1px solid var(--line);
+}
+.results-table td:last-child {
+  border-right: 1px solid var(--line);
+}
+.results-table tr.me td {
+  background: color-mix(in srgb, var(--acc) 18%, rgba(16, 14, 36, 0.8));
+}
+.results-table tr.winner td {
+  background: linear-gradient(90deg, color-mix(in srgb, var(--acc) 32%, rgba(16, 14, 36, 0.8)), rgba(16, 14, 36, 0.8));
+  border-color: color-mix(in srgb, var(--acc) 60%, transparent);
+}
+.res-panel {
+  background: var(--glass);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  box-shadow: 0 18px 44px rgba(4, 3, 14, 0.42);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+.res-h {
+  font-stretch: 68%;
+  letter-spacing: 0.005em;
+}

@@ -1,7 +1,7 @@
 {
   "name": "elemental-brawl",
   "productName": "Elemental Brawl",
-  "version": "4.0.1",
+  "version": "4.1.0",
   "description": "Elemental Brawl - a fast, physics-driven 3D arena brawler with elemental powers.",
   "author": "Elemental Brawl Team",
   "license": "UNLICENSED",
@@ -19,6 +19,7 @@
   },
   "devDependencies": {
     "@dimforge/rapier3d-compat": "^0.21.0",
+    "@fontsource-variable/archivo": "^5.3.1",
     "@types/three": "^0.186.0",
     "electron": "^44.5.0",
     "electron-builder": "^26.15.3",

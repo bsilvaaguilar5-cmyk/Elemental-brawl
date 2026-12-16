@@ -19,6 +19,7 @@ const WHITE = 0xfff4c8;
 const _v = new THREE.Vector3();
 const _a = new THREE.Vector3();
 const _b = new THREE.Vector3();
+const _c = new THREE.Vector3();
 
 /**
  * The "this punch could move a mountain" recipe: layered sonic rings, a white
@@ -132,11 +133,32 @@ const searingGaze: MoveDef = {
   },
   onActive(f, m, dt) {
     const mt = f.match;
+    const G = S.searingGaze;
     f.facing = turnToward(f.facing, f.intent.aimYaw, 5 * dt);
-    const dir = f.aimVector(new THREE.Vector3());
     const head = f.rig.worldPos('neck', new THREE.Vector3());
     head.y += 0.38;
     head.addScaledVector(f.forward(_v), 0.25);
+    // Aim assist: the beam bends part of the way toward the enemy closest to the crosshair
+    // (within a small cone), easing there so it never snaps.
+    const aim = f.aimVector(new THREE.Vector3());
+    const want = aim.clone();
+    const cone = ((G.assistCone as number) * Math.PI) / 180;
+    let bestAng = cone;
+    for (const e of f.enemies()) {
+      if (!e.alive || e.hidden) continue;
+      _c.subVectors(e.chest(_a), head);
+      const d = _c.length();
+      if (d < 0.5 || d > G.range) continue;
+      _c.divideScalar(d);
+      const ang = Math.acos(Math.max(-1, Math.min(1, _c.dot(aim))));
+      if (ang < bestAng) {
+        bestAng = ang;
+        want.copy(aim).lerp(_c, (G.assistPull as number) * (1 - (ang / cone) * 0.5)).normalize();
+      }
+    }
+    const prev = (m.data.aim as THREE.Vector3 | undefined) ?? (m.data.aim = aim.clone());
+    prev.lerp(want, Math.min(1, (G.assistRate as number) * dt)).normalize();
+    const dir = prev.clone();
     // First fighter or solid along the ray
     let end = S.searingGaze.range;
     const solid = mt.physics.castRay(head, dir, end, undefined, f.body);

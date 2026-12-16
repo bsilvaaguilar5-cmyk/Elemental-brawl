@@ -295,6 +295,18 @@ can paste in (older codes still load), and **Test Room** drops you straight into
 fighter. Saved fighters join the fighter select (marked **YOU**) for every mode, and are kept with your
 settings.
 
+### Look and feel (4.1)
+
+- **Interface:** smoked dusk glass over the live arena with hairline edges, blade-cut corners and a streak of
+  the fighter's element colour on whatever has focus. The accent follows the fighter you're previewing or
+  playing. One typeface, Archivo, bundled with the game, used condensed for names and titles and wide for numbers.
+- **Animation:** joints follow their poses through springs, so arms and legs trail the body and settle with a
+  little overshoot. Fighters look at their opponent, crouch into strikes and drive their hips through them,
+  bounce in their guard, and react to hits by where the blow came from.
+- **Abilities:** soft glowing sparks and embers, noise-edged smoke, layered element impacts with impact stars,
+  slash arcs on strikes, floor scorches and cracks from slams, energy gathering before abilities fire, and
+  rebuilt projectile models (energy orbs, crescent blades, water bubbles, boulders, energy tethers).
+
 ### Combat feel
 
 - **Input buffer:** attack, ability, dash and block presses made during recovery or hit-stop are held and

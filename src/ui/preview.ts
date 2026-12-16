@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { setAccent } from './theme';
 import { setRigSkin, type SkinId } from '../characters/skins';
 import { AnimController, type AnimInput, type AnimName } from '../render/anims';
 import { ELEMENT_COLORS } from '../render/vfx';
@@ -118,6 +119,7 @@ export class CharacterPreview {
   }
 
   setCharacter(def: CharacterDef, skin: SkinId = 'classic'): void {
+    setAccent(def.element);
     if (this.rig) {
       this.holder.remove(this.rig.root);
       this.rig.dispose();

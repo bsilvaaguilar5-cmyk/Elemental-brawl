@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { setAccent } from './theme';
 import { TRIALS } from '../game/trials';
 import { elementIcon, statusIcon, buffIcon, STATUS_INFO, TYPE_COLORS } from './icons';
 import { BUFFS } from '../game/items';
@@ -104,6 +105,7 @@ class LocalHud {
     this.playerPanel.innerHTML = '';
     this.playerPanel.style.setProperty('--el', hexToCss(ec.main));
     this.playerPanel.style.setProperty('--el-light', hexToCss(ec.light));
+    if (this.index === 0) setAccent(d.element);
     const port = el('div', 'hp-portrait', this.playerPanel);
     el('img', '', port).src = elementIcon(d.element, 128);
     if (tag) el('div', `hp-tag p${this.index + 1}`, port, tag);

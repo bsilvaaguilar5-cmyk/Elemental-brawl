@@ -454,7 +454,7 @@ export const CHARACTERS = {
     },
     skills: {
       rocketPunch: { name: 'Rocket Punch', type: 'RUSH', desc: 'Blast forward faster than sound and drive a fist through the first enemy. Flies along your aim in the air.', damage: 16, cooldown: 7, startup: 6, active: 16, endlag: 14, dashSpeed: 42, range: 2.2, knockback: 42, lift: 12 },
-      searingGaze: { name: 'Searing Gaze', type: 'BEAM', desc: 'Twin beams of white-hot light from the eyes that sweep with your aim. Applies Burn.', damage: 1.6, cooldown: 10, startup: 8, active: 156, endlag: 14, range: 32, tick: 0.08, burnTime: 3 },
+      searingGaze: { name: 'Searing Gaze', type: 'BEAM', desc: 'Twin beams of white-hot light from the eyes that sweep with your aim, drawn slightly toward foes near your crosshair. Applies Burn.', damage: 1.6, cooldown: 10, startup: 8, active: 108, endlag: 14, range: 32, tick: 0.08, burnTime: 3, assistCone: 14, assistPull: 0.45, assistRate: 12 },
       pistonBarrage: { name: 'Piston Barrage', type: 'FLURRY', desc: 'A storm of pile-driver punches that ends with a knockout blow.', damage: 1.5, cooldown: 11, startup: 5, active: 40, endlag: 16, range: 2.6, hitInterval: 0.055, finisherDamage: 11, knockback: 40, lift: 13 },
       planetBreaker: { name: 'Planet Breaker', type: 'SLAM', desc: 'Rocket skyward and dive fist-first onto the target, cratering everything at the point of impact.', damage: 22, cooldown: 14, startup: 22, active: 8, endlag: 22, radius: 5.5, range: 18, knockback: 32, lift: 18 },
     },

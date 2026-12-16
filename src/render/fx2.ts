@@ -69,6 +69,7 @@ function starGeometry(spikes: number, seed: number): THREE.BufferGeometry {
 interface Star {
   mesh: THREE.Mesh;
   u: { uColor: { value: THREE.Color }; uK: { value: number } };
+  base: THREE.Color;
   t: number;
   life: number;
   size: number;
@@ -88,7 +89,7 @@ export class ImpactStars {
       mesh.renderOrder = 6;
       mesh.frustumCulled = false;
       group.add(mesh);
-      this.stars.push({ mesh, u, t: 0, life: 0.1, size: 1, spin: 0, active: false });
+      this.stars.push({ mesh, u, base: new THREE.Color(), t: 0, life: 0.1, size: 1, spin: 0, active: false });
     }
   }
 
@@ -99,7 +100,8 @@ export class ImpactStars {
     s.life = life;
     s.size = size;
     s.spin = Math.random() * Math.PI * 2;
-    s.u.uColor.value.setHex(color).multiplyScalar(HDR);
+    s.base.setHex(color).multiplyScalar(HDR);
+    s.u.uColor.value.copy(s.base);
     s.mesh.position.copy(pos);
     s.mesh.visible = true;
   }
@@ -117,7 +119,14 @@ export class ImpactStars {
       // Pop out fast, then thin and fade.
       const e = 1 - Math.pow(1 - Math.min(1, k * 1.6), 3);
       s.mesh.scale.set(s.size * (0.35 + 0.9 * e), s.size * (0.35 + 0.9 * e), 1);
-      if (cam) s.mesh.quaternion.copy(cam.quaternion);
+      if (cam) {
+        s.mesh.quaternion.copy(cam.quaternion);
+        // Fade (and fold away) stars that pop right in front of the lens.
+        const d = cam.position.distanceTo(s.mesh.position);
+        const near = Math.min(1, Math.max(0, (d - 1.4) / 2.6));
+        s.u.uColor.value.copy(s.base).multiplyScalar(near);
+        if (near < 1) s.mesh.scale.multiplyScalar(0.4 + 0.6 * near);
+      }
       s.mesh.rotateZ(s.spin);
       s.u.uK.value = k;
     }
