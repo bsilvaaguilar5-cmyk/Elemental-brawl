@@ -7,7 +7,9 @@ import { CharacterPreview } from './preview';
 import { portrait } from './portraits';
 import { MenuNav } from './nav';
 import { DUALSENSE_SVG } from './dualsense';
-import { device, glyph, padGlyph, keyGlyph } from '../core/device';
+import { device, glyph, padGlyph, keyGlyph, touchGlyph } from '../core/device';
+import { touch } from '../core/touch';
+import { viewport } from '../core/viewport';
 import { hexToCss } from '../core/math';
 import { ELEMENT_COLORS } from '../render/vfx';
 import { MODES, type Difficulty } from '../config/characters';
@@ -367,7 +369,9 @@ export class Menus {
               this.renderTab(true);
             }, extra: (t) => t.appendChild(h('div', 'tile-chip', diffLabel())) },
           { title: '1v1 DUEL', desc: 'Best of three rounds against a single bot.', art: portrait(b), tint: this.tint(b), onSelect: () => this.goChars('duel') },
-          { title: 'LOCAL 1v1', desc: 'Two players, one screen.', art: portrait(c2), tint: this.tint(c2), onSelect: () => this.goChars('couch'), extra: (t) => this.couchInputsInline(t) },
+          touch.enabled
+            ? { title: 'SURVIVAL', desc: 'Endless waves, one life.', art: portrait(c2), tint: this.tint(c2), onSelect: () => this.goChars('survival') }
+            : { title: 'LOCAL 1v1', desc: 'Two players, one screen.', art: portrait(c2), tint: this.tint(c2), onSelect: () => this.goChars('couch'), extra: (t) => this.couchInputsInline(t) },
           { title: 'TRAINING', desc: 'Dummy drills.', art: portrait(me), tint: this.tint(me), onSelect: () => this.goChars('training') },
         ];
       case 'versus': {
@@ -379,7 +383,9 @@ export class Menus {
           { title: 'TEAM BATTLE', desc: 'Three on three with bot teammates. First team to 15 KOs.', art: portrait(a), onSelect: preset('teams') },
           { title: 'KING OF THE HILL', desc: 'Hold the glowing zone to score. It moves every 30 seconds.', art: portrait(b), tall: true, tint: this.tint(b), onSelect: preset('koth') },
           { title: 'STOCK BATTLE', desc: 'Three lives each. Last fighter standing wins.', art: portrait(c2), tint: this.tint(c2), onSelect: preset('stock') },
-          { title: 'LOCAL 1v1', desc: 'Two players, one screen.', art: portrait(d), tint: this.tint(d), onSelect: () => this.goChars('couch'), extra: (t) => this.couchInputsInline(t) },
+          touch.enabled
+            ? { title: '1v1 DUEL', desc: 'Best of three rounds.', art: portrait(d), tint: this.tint(d), onSelect: () => this.goChars('duel') }
+            : { title: 'LOCAL 1v1', desc: 'Two players, one screen.', art: portrait(d), tint: this.tint(d), onSelect: () => this.goChars('couch'), extra: (t) => this.couchInputsInline(t) },
           { title: 'CUSTOM MATCH', desc: 'Your rules: teams, lives, the hill, time limits, items and mutators.', art: portrait(me), tint: this.tint(me), onSelect: () => this.show('custom') },
         ];
       }
@@ -389,23 +395,25 @@ export class Menus {
           { title: 'ROSTER', desc: `${ROSTER.length} elemental brawlers.`, onSelect: () => this.goChars(this.mode === 'training' || this.mode === 'couch' ? 'ffa' : this.mode), extra: (t) => this.rosterStrip(t) },
           { title: spot[0].title, desc: spot[0].desc, art: spot[0].art, tall: true, slides: spot, onSelect: () => spot[0].onSelect() },
           { title: `MOVE LIST: ${shortName(f).toUpperCase()}`, desc: `${f.blurb}`, art: portrait(f), tint: this.tint(f), onSelect: () => this.goChars('ffa', f.id), extra: (t) => this.moveStrip(t, f) },
-          { title: 'COMBO TRIALS', desc: 'Air-combat routes to master. Press N in the Training Room.', art: portrait(b), tint: this.tint(b), onSelect: () => this.goChars('training') },
+          { title: 'COMBO TRIALS', desc: touch.enabled ? 'Air-combat routes to master. Tap TRIALS in the Training Room.' : 'Air-combat routes to master. Press N in the Training Room.', art: portrait(b), tint: this.tint(b), onSelect: () => this.goChars('training') },
           { title: 'COMBO LIST', desc: 'Every fighter\'s skill combinations, plus the acrobatic moves everyone shares.', art: portrait(ROSTER[(this.spotlight + 1) % ROSTER.length]), tint: this.tint(ROSTER[(this.spotlight + 1) % ROSTER.length]), onSelect: () => this.openComboList(f.id) },
         ];
       }
       case 'customise':
         return [
           { title: 'SHOP', desc: `Spend Shards on skins, emotes and titles. You have ${P.shards} Shards.`, art: portrait(b), onSelect: () => this.show('shop'), extra: (t) => t.appendChild(h('div', 'tile-chip', `◆ ${P.shards}`)) },
-          { title: 'SETTINGS', desc: 'Graphics, audio, camera and controller options.', art: portrait(a), onSelect: () => {
+          { title: 'SETTINGS', desc: touch.enabled ? 'Graphics, audio and camera options.' : 'Graphics, audio, camera and controller options.', art: portrait(a), onSelect: () => {
               this.returnTo = 'title';
               this.show('settings');
             } },
-          { title: 'CONTROLS', desc: 'Keyboard, mouse and DualSense layouts.', art: portrait(b), tall: true, onSelect: () => {
+          { title: 'CONTROLS', desc: touch.enabled ? 'What every on-screen button does.' : 'Keyboard, mouse and DualSense layouts.', art: portrait(b), tall: true, onSelect: () => {
               this.returnTo = 'title';
               this.show('controls');
             } },
           { title: 'PROFILE', desc: `Level ${progress.level} · ${progress.titleName()}. Stats, achievements, titles and skins.`, art: portrait(c2), tint: this.tint(c2), onSelect: () => this.show('profile'), extra: (t) => t.appendChild(h('div', 'tile-chip', `${ACHIEVEMENTS.filter((x) => P.achievements[x.id]).length}/${ACHIEVEMENTS.length} ★`)) },
-          { title: 'QUIT', desc: 'See you next round.', art: portrait(d), tint: this.tint(d), onSelect: () => {
+          touch.enabled
+            ? { title: 'COMBO LIST', desc: 'Skill combinations for every fighter.', art: portrait(d), tint: this.tint(d), onSelect: () => this.openComboList(this.selectedChar) }
+            : { title: 'QUIT', desc: 'See you next round.', art: portrait(d), tint: this.tint(d), onSelect: () => {
               settings.saveNow();
               native.quit();
             } },
@@ -501,8 +509,7 @@ export class Menus {
     box.addEventListener('nav-adjust', (e) => step((e as CustomEvent<number>).detail));
     box.addEventListener('click', (e) => {
       e.stopPropagation();
-      const r = box.getBoundingClientRect();
-      step((e as MouseEvent).clientX && (e as MouseEvent).clientX < r.left + r.width / 2 ? -1 : 1);
+      step((e as MouseEvent).clientX && viewport.onLeftHalf(e as MouseEvent, box) ? -1 : 1);
     });
     tile.appendChild(box);
   }
@@ -674,8 +681,7 @@ export class Menus {
     box.addEventListener('click', (e) => {
       e.stopPropagation();
       this.app.audio.unlock();
-      const r = box.getBoundingClientRect();
-      step((e as MouseEvent).clientX && (e as MouseEvent).clientX < r.left + r.width / 2 ? -1 : 1);
+      step((e as MouseEvent).clientX && viewport.onLeftHalf(e as MouseEvent, box) ? -1 : 1);
     });
     this.hazardBtn = this.button('', () => {
       this.hazards = !this.hazards;
@@ -772,10 +778,10 @@ export class Menus {
       <div class="ratings">${bar('Power', r.power)}${bar('Speed', r.speed)}${bar('Range', r.range)}${bar('Defense', r.defense)}${bar('Difficulty', r.difficulty)}</div>
       <div class="skills">
         ${c.skills.map((s, i) => skill(String(i + 1), s.name, s.type, s.desc, abilityIcon(c, `skill${i + 1}` as 'skill1', 64), extra(s))).join('')}
-        <div class="skill awaken"><img src="${abilityIcon(c, 'awaken', 64)}"/><div><div class="sk-head"><kbd>G</kbd> <b>${c.awakening.name}</b> <span class="tag" style="background:#ffe066;color:#222">AWAKENING</span></div>
+        <div class="skill awaken"><img src="${abilityIcon(c, 'awaken', 64)}"/><div><div class="sk-head">${touch.enabled ? '' : '<kbd>G</kbd> '}<b>${c.awakening.name}</b> <span class="tag" style="background:#ffe066;color:#222">AWAKENING</span></div>
         <div class="sk-desc">${c.awakening.desc}</div></div></div>
-        <div class="skill awaken"><img src="${abilityIcon(c, 'ultimate', 64)}"/><div><div class="sk-head"><kbd>G</kbd> <b>${c.ultimate.name}</b> <span class="tag" style="background:#ff8a3a;color:#222">ULTIMATE</span></div>
-        <div class="sk-desc">${c.ultimate.desc} (press G again while awakened)</div></div></div>
+        <div class="skill awaken"><img src="${abilityIcon(c, 'ultimate', 64)}"/><div><div class="sk-head">${touch.enabled ? '' : '<kbd>G</kbd> '}<b>${c.ultimate.name}</b> <span class="tag" style="background:#ff8a3a;color:#222">ULTIMATE</span></div>
+        <div class="sk-desc">${c.ultimate.desc} (press ${touch.enabled ? 'AWAKEN' : 'G'} again while awakened)</div></div></div>
       </div>`;
   }
 
@@ -824,8 +830,7 @@ export class Menus {
     };
     titleSel.addEventListener('nav-adjust', (e) => stepTitle((e as CustomEvent<number>).detail));
     titleSel.addEventListener('click', (e) => {
-      const r = titleSel.getBoundingClientRect();
-      stepTitle((e as MouseEvent).clientX < r.left + r.width / 2 ? -1 : 1);
+      stepTitle(viewport.onLeftHalf(e as MouseEvent, titleSel) ? -1 : 1);
     });
     renderTitle();
     head.appendChild(titleSel);
@@ -921,8 +926,8 @@ export class Menus {
       };
       row.addEventListener('nav-adjust', (e) => step((e as CustomEvent<number>).detail));
       row.addEventListener('click', (e) => {
-        const val = row.querySelector('.cm-val')?.getBoundingClientRect();
-        step(val && (e as MouseEvent).clientX < val.left + val.width / 2 ? -1 : 1);
+        const val = row.querySelector('.cm-val');
+        step(val && viewport.onLeftHalf(e as MouseEvent, val) ? -1 : 1);
       });
       rows.appendChild(row);
     };
@@ -1018,7 +1023,7 @@ export class Menus {
     for (const sk of SKINS.filter((k) => k.price)) {
       grid.appendChild(card({ title: sk.name, sub: 'Skin', art: sw(sk.swatch), owned: owns(`skin:${sk.id}`), equipped: false, price: sk.price, key: `skin:${sk.id}` }));
     }
-    section('EMOTES', 'Press B (D-pad up) in a match; plays after your wins');
+    section('EMOTES', touch.enabled ? 'Tap the speech bubble in a match; plays after your wins' : 'Press B (D-pad up) in a match; plays after your wins');
     const eq = equippedEmote().id;
     for (const e of EMOTES) {
       const open = emoteUnlocked(e.id);
@@ -1190,12 +1195,15 @@ export class Menus {
     slider('Music Volume', 'musicVolume', 0, 1, 0.01, pct);
     slider('Effects Volume', 'sfxVolume', 0, 1, 0.01, pct);
     seg<'on' | 'off'>('Announcer Voice', [['on', 'ON'], ['off', 'OFF']], () => (settings.get('announcer') ? 'on' : 'off'), (v) => settings.set('announcer', v === 'on'));
-    seg<Quality>('Quality (resolution / shadows / particles)', [['low', 'LOW'], ['medium', 'MEDIUM'], ['high', 'HIGH'], ['ultra', 'ULTRA']], () => settings.get('quality'), (v) => settings.set('quality', v));
-    slider('Mouse Sensitivity', 'sensitivity', 0.2, 3, 0.05, (v) => v.toFixed(2));
-    seg<'on' | 'off'>('Invert Mouse Y', [['off', 'OFF'], ['on', 'ON']], () => (settings.get('invertY') ? 'on' : 'off'), (v) => settings.set('invertY', v === 'on'));
-    seg<CameraMode>('Camera', [['free', 'FREE (MOUSE)'], ['lockon', 'LOCK-ON (TRACKPAD)']], () => settings.get('cameraMode'), (v) => settings.set('cameraMode', v));
+    seg<Quality>('Quality (resolution / shadows / particles)', [['low', 'LOW'], ['medium', 'MEDIUM'], ['high', 'HIGH'], ['ultra', 'ULTRA']], () => settings.get('quality'), (v) => {
+      settings.set('autoQuality', false);
+      settings.set('quality', v);
+    });
+    slider(touch.enabled ? 'Camera Swipe Speed' : 'Mouse Sensitivity', 'sensitivity', 0.2, 3, 0.05, (v) => v.toFixed(2));
+    seg<'on' | 'off'>(touch.enabled ? 'Invert Camera Y' : 'Invert Mouse Y', [['off', 'OFF'], ['on', 'ON']], () => (settings.get('invertY') ? 'on' : 'off'), (v) => settings.set('invertY', v === 'on'));
+    seg<CameraMode>('Camera', touch.enabled ? [['lockon', 'FOLLOW NEAREST ENEMY'], ['free', 'SWIPE TO TURN']] : [['free', 'FREE (MOUSE)'], ['lockon', 'LOCK-ON (TRACKPAD)']], () => settings.get('cameraMode'), (v) => settings.set('cameraMode', v));
     slider('Screen Shake', 'screenShake', 0, 1, 0.05, pct);
-    seg<'on' | 'off'>('Fullscreen', [['off', 'WINDOWED'], ['on', 'FULLSCREEN']], () => (settings.get('fullscreen') ? 'on' : 'off'), (v) => {
+    if (!touch.enabled) seg<'on' | 'off'>('Fullscreen', [['off', 'WINDOWED'], ['on', 'FULLSCREEN']], () => (settings.get('fullscreen') ? 'on' : 'off'), (v) => {
       settings.set('fullscreen', v === 'on');
       native.setFullscreen(v === 'on');
     });
@@ -1205,6 +1213,10 @@ export class Menus {
       settings.set('showHitboxes', v === 'on');
       if (this.app.match) this.app.match.debug.enabled = v === 'on';
     });
+    if (touch.enabled) {
+      if ('vibrate' in navigator) seg<'on' | 'off'>('Vibration', [['on', 'ON'], ['off', 'OFF']], () => (settings.get('vibration') ? 'on' : 'off'), (v) => settings.set('vibration', v === 'on'));
+      return;
+    }
     b.appendChild(h('div', 'set-head', 'CONTROLLER'));
     seg<'on' | 'off'>('Vibration', [['on', 'ON'], ['off', 'OFF']], () => (settings.get('vibration') ? 'on' : 'off'), (v) => {
       settings.set('vibration', v === 'on');
@@ -1217,6 +1229,10 @@ export class Menus {
   private buildControls(): void {
     const s = this.screens.controls;
     s.appendChild(h('div', 'screen-title', 'CONTROLS'));
+    if (touch.enabled) {
+      this.buildTouchControls(s);
+      return;
+    }
     const rows: [string, string][] = [
       ['W A S D', 'Move'],
       ['W + W (or Shift)', 'Sprint'],
@@ -1307,6 +1323,32 @@ export class Menus {
     s.appendChild(foot);
   }
 
+  /** Controls screen on phones: what each on-screen button does. */
+  private buildTouchControls(s: HTMLDivElement): void {
+    const rows: [string, string][] = [
+      [touchGlyph('lstick'), 'Move. Push it all the way forward to sprint'],
+      [touchGlyph('Swipe'), 'Turn the camera (right side of the screen, when no enemy is locked)'],
+      [touchGlyph('square'), 'Tap for the 4-hit combo, or hold to keep hitting'],
+      [touchGlyph('triangle'), 'Heavy: guard-breaking launcher · in the air: Hammer Spike'],
+      [touchGlyph('cross'), 'Jump, twice for a double jump · hold on the 4th hit: uppercut · hold to fly up as Orion'],
+      [touchGlyph('circle'), 'Dash in the stick direction · while you are being comboed: Evasive'],
+      [touchGlyph('l1'), 'Hold to block hits from the front'],
+      [touchGlyph('r1'), 'Grab: an unblockable throw'],
+      [touchGlyph('1') + touchGlyph('2') + touchGlyph('3') + touchGlyph('4'), 'Abilities. A gold one is ready to chain into its combo version'],
+      [touchGlyph('r2'), 'Awaken when the meter is full · Ultimate while awakened'],
+      [touchGlyph('r3'), 'Lock onto an enemy, or switch to the next one'],
+      [touchGlyph('circle') + ' ▸ ' + touchGlyph('triangle'), 'Rising Knee: a launcher straight out of a dash'],
+      [touchGlyph('circle') + ' ▸ ' + touchGlyph('square'), 'In the air: Dive Kick'],
+      [touchGlyph('cross'), 'Right after a launch: Sky Chase · at the dome wall: Wall Kick'],
+    ];
+    const t = h('div', 'controls-grid touch-grid');
+    t.innerHTML = rows.map(([k, v]) => `<div class="ck">${k}</div><div class="cv">${v}</div>`).join('');
+    s.appendChild(t);
+    const foot = h('div', 'screen-foot');
+    foot.appendChild(this.button('BACK', () => this.show(this.returnTo), 'back'));
+    s.appendChild(foot);
+  }
+
   private buildPause(): void {
     const s = this.screens.pause;
     s.appendChild(h('div', 'screen-title', 'PAUSED'));
@@ -1322,7 +1364,7 @@ export class Menus {
         this.show('controls');
       }),
       this.button('COMBO LIST', () => this.openComboList(this.app.match?.player?.def.id, 'pause')),
-      this.button('PHOTO MODE', () => this.app.enterPhoto()),
+      ...(touch.enabled ? [] : [this.button('PHOTO MODE', () => this.app.enterPhoto())]),
       this.button('RESTART MATCH', () => this.app.restart()),
       this.button('QUIT TO MENU', () => this.app.quitToMenu()),
       this.button('QUIT GAME', () => {

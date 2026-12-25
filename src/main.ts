@@ -47,11 +47,15 @@ async function boot(): Promise<void> {
   const loading = document.getElementById('loading');
   try {
     await Promise.all([initPhysics(), settings.load()]);
+    const mobile = __MOBILE__ ? await import('./mobile') : null;
+    const onTouch = mobile?.isTouchDevice() ?? false;
+    if (onTouch) mobile!.prepareTouch();
     const app = new App(document.getElementById('root')!, parseAutoTest());
     // Exposed for automated tests and debugging.
     (window as unknown as { app: App; ebSettings: typeof settings }).app = app;
     (window as unknown as { ebSettings: typeof settings }).ebSettings = settings;
     app.start();
+    if (onTouch) mobile!.startTouch(app);
     loading?.classList.add('done');
     setTimeout(() => loading?.remove(), 600);
   } catch (err) {

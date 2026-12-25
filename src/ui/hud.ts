@@ -6,6 +6,8 @@ import { BUFFS } from '../game/items';
 import { abilityIcon, comboIcon, heavyVariantIcon } from './abilityIcons';
 import { hexToCss, clamp } from '../core/math';
 import { settings } from '../core/settings';
+import { touch } from '../core/touch';
+import { viewport } from '../core/viewport';
 import { GLOBAL as G } from '../config/characters';
 import { ELEMENT_COLORS } from '../render/vfx';
 import type { Match, HudView } from '../game/match';
@@ -24,6 +26,17 @@ interface Floater {
   max: number;
   active: boolean;
   view: number;
+}
+
+export interface AbilitySlot {
+  root: HTMLDivElement;
+  cd: HTMLDivElement;
+  txt: HTMLSpanElement;
+  slot: string;
+  img: HTMLImageElement;
+  label: HTMLSpanElement;
+  name: string;
+  icon: string;
 }
 
 interface Plate {
@@ -68,7 +81,7 @@ class LocalHud {
   private comboEl: HTMLDivElement;
   private centerMsg: HTMLDivElement;
   private refs: Record<string, HTMLElement> = {};
-  private slots: { root: HTMLDivElement; cd: HTMLDivElement; txt: HTMLSpanElement; slot: string; img: HTMLImageElement; label: HTMLSpanElement; name: string; icon: string }[] = [];
+  private slots: AbilitySlot[] = [];
   private hpLag = 1;
   private lastStatusKey = '';
   fighter: Fighter | null = null;
@@ -83,6 +96,11 @@ class LocalHud {
     this.skillBar = el('div', 'hud-skills', this.root);
     this.comboEl = el('div', 'hud-combo', this.root);
     this.centerMsg = el('div', 'hud-center', this.root);
+  }
+
+  /** Live ability slots (icon, cooldown, ready state) for the on-screen touch buttons. */
+  get abilitySlots(): readonly AbilitySlot[] {
+    return this.slots;
   }
 
   reset(): void {
@@ -404,7 +422,7 @@ export class Hud {
     if (key !== this.tutKey) {
       const fresh = !this.tutKey.startsWith(`${t.step}|`);
       this.tutKey = key;
-      this.tutEl.innerHTML = `<div class="tut-step">STEP ${t.step} / ${t.total}</div><div class="tut-title">${t.title.toUpperCase()}${t.done ? ' <i>✓</i>' : ''}</div><div class="tut-text">${t.text}</div><div class="tut-bar"><div></div></div><div class="tut-skip">Esc → pause menu to quit</div>`;
+      this.tutEl.innerHTML = `<div class="tut-step">STEP ${t.step} / ${t.total}</div><div class="tut-title">${t.title.toUpperCase()}${t.done ? ' <i>✓</i>' : ''}</div><div class="tut-text">${t.text}</div><div class="tut-bar"><div></div></div><div class="tut-skip">${touch.enabled ? 'Pause to quit' : 'Esc → pause menu to quit'}</div>`;
       this.tutEl.className = `hud-tut${t.done ? ' done' : ''}${fresh ? ' fresh' : ''}`;
     }
     const bar = this.tutEl.querySelector<HTMLDivElement>('.tut-bar div');
@@ -434,6 +452,10 @@ export class Hud {
     (this.bossEl.querySelector('.lag') as HTMLDivElement).style.width = `${this.bossLag * 100}%`;
   }
 
+  get abilitySlots(): readonly AbilitySlot[] {
+    return this.locals[0].abilitySlots;
+  }
+
   detach(): void {
     this.match = null;
     this.root.classList.add('hidden');
@@ -445,7 +467,7 @@ export class Hud {
 
   // ------------------------------------------------------------------------
   private size(): { w: number; h: number } {
-    return { w: this.root.clientWidth || window.innerWidth, h: this.root.clientHeight || window.innerHeight };
+    return { w: this.root.clientWidth || viewport.width, h: this.root.clientHeight || viewport.height };
   }
 
   private project(p: THREE.Vector3, vi = 0): { x: number; y: number; visible: boolean } {

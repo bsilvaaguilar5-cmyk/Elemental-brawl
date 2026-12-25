@@ -1,3 +1,4 @@
+import { viewport } from '../core/viewport';
 import * as THREE from 'three';
 import { setAccent } from './theme';
 import { setRigSkin, type SkinId } from '../characters/skins';
@@ -108,13 +109,13 @@ export class CharacterPreview {
     this.camera.lookAt(0, 1.0, 0);
     this.canvas.addEventListener('pointerdown', (e) => {
       this.dragging = true;
-      this.lastX = e.clientX;
+      this.lastX = viewport.toPage(e.clientX, e.clientY).x;
     });
     window.addEventListener('pointerup', () => (this.dragging = false));
     window.addEventListener('pointermove', (e) => {
       if (!this.dragging) return;
-      this.yaw += (e.clientX - this.lastX) * 0.01;
-      this.lastX = e.clientX;
+      this.yaw += (viewport.toPage(e.clientX, e.clientY).x - this.lastX) * 0.01;
+      this.lastX = viewport.toPage(e.clientX, e.clientY).x;
     });
   }
 

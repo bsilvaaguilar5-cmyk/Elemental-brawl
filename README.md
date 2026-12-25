@@ -22,6 +22,8 @@ The app is ad-hoc signed but not notarized, so the first launch needs right-clic
 | Command | What it does |
 | --- | --- |
 | `npm run dev` | Run in the browser with hot reload (http://localhost:5173) |
+| `npm run dev:mobile` | The phone version with hot reload; open the network address it prints on a phone, or add `?touch` on a computer |
+| `npm run build:mobile` | Build the phone version into `dist-mobile/` (a folder any static https host can serve) |
 | `npm run app` | Build and run inside Electron |
 | `npm run dist` | Build the universal macOS app into `release/` (a `.dmg` on macOS, a `.zip` on Linux) |
 | `npm run typecheck` | TypeScript check |
@@ -67,6 +69,18 @@ ISO 9660 image, and recent macOS fails to copy apps out of those with Finder err
 the target and carries you up with them, or hold crouch for a **downslam** that spikes them into the floor.
 In the air the 4th hit is a **Meteor Spike** (or, holding jump, a **Sky Launch**). A landed basic hit cancels
 straight into heavy, grab or any ready ability.
+
+### Phones and tablets
+
+The phone version plays in the browser on iPhone and Android, held sideways (it also turns itself when the phone is
+upright). On an iPhone, Share → **Add to Home Screen** opens it full screen like an app.
+
+- **Left thumb**: the stick. Push it all the way forward to sprint.
+- **Right thumb**: Attack (tap or hold), Jump, Dash, Heavy, Block, Grab, abilities 1–4 and Awaken. Each button shows
+  its live cooldown, a gold ring means a combo is ready, and Dash turns into Evasive when you are being comboed.
+- **Camera**: follows the nearest enemy. **Lock** switches targets; choose *Swipe to turn* in Settings to steer it.
+- Graphics start on Medium and drop by themselves if the phone cannot keep up, until you pick a quality in Settings.
+- Local 1v1 and photo mode are only in the computer version.
 
 ### Air combat
 

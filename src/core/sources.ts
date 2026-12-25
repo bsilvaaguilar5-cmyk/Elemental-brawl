@@ -2,7 +2,8 @@
 // shared keyboard for couch play, and standard-mapping gamepads.
 import { input, type Action } from './input';
 import { settings } from './settings';
-import { device, padGlyph, PAD, connectedPads } from './device';
+import { device, padGlyph, touchGlyph, PAD, connectedPads } from './device';
+import { touch } from './touch';
 
 export type InputKind = 'kbm' | 'kbLeft' | 'kbRight' | 'pad0' | 'pad1';
 
@@ -199,6 +200,27 @@ function padKeys(): KeyLabels {
   };
 }
 
+/** HUD / tutorial labels for the on-screen touch buttons. */
+function touchKeys(): KeyLabels {
+  return {
+    move: touchGlyph('lstick'),
+    jump: touchGlyph('cross'),
+    m1: touchGlyph('square'),
+    block: touchGlyph('l1'),
+    dash: touchGlyph('circle'),
+    skill1: touchGlyph('1'),
+    skill2: touchGlyph('2'),
+    skill3: touchGlyph('3'),
+    skill4: touchGlyph('4'),
+    heavy: touchGlyph('triangle'),
+    grab: touchGlyph('r1'),
+    awaken: touchGlyph('r2'),
+    descend: touchGlyph('down'),
+    sprint: touchGlyph('lstick'),
+  };
+}
+const TOUCH_KEYS = touchKeys();
+
 export class GamepadSource implements InputSource {
   readonly label: string;
   private pad: Gamepad | null = null;
@@ -311,47 +333,57 @@ export class GamepadSource implements InputSource {
 }
 
 // ---------------------------------------------------------------------------
-/** Single player: keyboard + mouse and the first gamepad at the same time. */
+/** Single player: keyboard + mouse, the touch controls and the first gamepad at the same time. */
 const soloPad = new GamepadSource('pad0', 0);
 export const kbmSource: InputSource = {
   kind: 'kbm',
   label: 'Keyboard + Mouse / Controller',
   get keys() {
-    return device.current === 'pad' ? soloPad.keys : KBM_KEYS;
+    return device.current === 'pad' ? soloPad.keys : device.current === 'touch' ? TOUCH_KEYS : KBM_KEYS;
   },
   poll() {
+    touch.poll();
     soloPad.poll();
   },
   moveAxes() {
     const k = input.moveAxes();
-    return k.x || k.y ? k : soloPad.moveAxes();
+    if (k.x || k.y) return k;
+    const t = touch.moveAxes();
+    return t.x || t.y ? t : soloPad.moveAxes();
   },
   get sprint() {
-    return input.sprint || soloPad.sprint;
+    return input.sprint || touch.sprint || soloPad.sprint;
   },
   get jumpHeld() {
-    return input.jumpHeld || soloPad.jumpHeld;
+    return input.jumpHeld || touch.held.has('jump') || soloPad.jumpHeld;
   },
   get descendHeld() {
-    return input.descendHeld || soloPad.descendHeld;
+    return input.descendHeld || touch.held.has('descend') || soloPad.descendHeld;
   },
   get downHeld() {
-    return input.descendHeld || soloPad.downHeld;
+    return input.descendHeld || touch.held.has('descend') || touch.moveAxes().y < -0.85 || soloPad.downHeld;
   },
   get m1Held() {
-    return input.m1Held || soloPad.m1Held;
+    return input.m1Held || touch.held.has('m1') || soloPad.m1Held;
   },
   get blockHeld() {
-    return input.blockHeld || soloPad.blockHeld;
+    return input.blockHeld || touch.held.has('block') || soloPad.blockHeld;
   },
-  buffered: (a, w) => input.buffered(a, w) || soloPad.buffered(a, w),
+  buffered: (a, w) => input.buffered(a, w) || touch.buffered(a, w) || soloPad.buffered(a, w),
   consume: (a) => {
     input.consume(a);
+    touch.consume(a);
     soloPad.consume(a);
   },
-  look: (dt) => soloPad.look(dt),
+  look: (dt) => {
+    const t = touch.look();
+    return t.dx || t.dy ? t : soloPad.look(dt);
+  },
   pausePressed: () => soloPad.pausePressed(),
-  rumble: (s, w, ms) => soloPad.rumble(s, w, ms),
+  rumble: (s, w, ms) => {
+    touch.rumble(s, w, ms);
+    soloPad.rumble(s, w, ms);
+  },
 };
 
 const cache = new Map<InputKind, InputSource>();

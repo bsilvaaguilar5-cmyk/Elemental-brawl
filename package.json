@@ -1,7 +1,7 @@
 {
   "name": "elemental-brawl",
   "productName": "Elemental Brawl",
-  "version": "4.2.0",
+  "version": "4.3.0",
   "description": "Elemental Brawl - a fast, physics-driven 3D arena brawler with elemental powers.",
   "author": "Elemental Brawl Team",
   "license": "UNLICENSED",
@@ -12,6 +12,8 @@
     "dev": "vite",
     "typecheck": "tsc --noEmit",
     "build": "tsc --noEmit && vite build",
+    "dev:mobile": "vite --mode mobile --host",
+    "build:mobile": "tsc --noEmit && vite build --mode mobile",
     "preview": "vite preview",
     "icon": "node scripts/make-icon.mjs",
     "app": "npm run build && electron .",

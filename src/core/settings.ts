@@ -9,6 +9,10 @@ export interface Settings {
   musicVolume: number; // 0..1
   sfxVolume: number; // 0..1
   quality: Quality;
+  /** Phones: lower the quality by itself when the game runs slowly (off once the player picks one). */
+  autoQuality: boolean;
+  /** The phone defaults (medium quality, lock-on camera) have been applied. */
+  touchSetup: boolean;
   sensitivity: number; // 0.2..3
   invertY: boolean;
   cameraMode: CameraMode; // 'lockon' = trackpad friendly
@@ -35,6 +39,8 @@ export const DEFAULT_SETTINGS: Settings = {
   musicVolume: 0.5,
   sfxVolume: 0.9,
   quality: 'high',
+  autoQuality: true,
+  touchSetup: false,
   sensitivity: 1,
   invertY: false,
   cameraMode: 'free',
@@ -89,6 +95,8 @@ class SettingsStore {
     merged.screenShake = num(merged.screenShake, 1, 0, 1);
     if (!['low', 'medium', 'high', 'ultra'].includes(merged.quality)) merged.quality = 'high';
     if (!['free', 'lockon'].includes(merged.cameraMode)) merged.cameraMode = 'free';
+    merged.autoQuality = merged.autoQuality !== false;
+    merged.touchSetup = !!merged.touchSetup;
     merged.invertY = !!merged.invertY;
     merged.fullscreen = !!merged.fullscreen;
     merged.showFps = !!merged.showFps;

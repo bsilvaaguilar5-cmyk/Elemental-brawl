@@ -1,0 +1,14 @@
+{
+  "name": "Elemental Brawl",
+  "short_name": "Elemental Brawl",
+  "description": "A fast, physics-driven 3D arena brawler with elemental powers.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "display_override": ["fullscreen", "standalone"],
+  "orientation": "landscape",
+  "background_color": "#140b1c",
+  "theme_color": "#140b1c",
+  "categories": ["games"],
+  "icons": [{ "src": "./icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }]
+}

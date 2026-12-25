@@ -133,7 +133,14 @@ export class Audio {
       settings.onChange(() => this.applyVolumes());
       if (this.musicMode !== 'none') this.startScheduler();
     }
-    if (this.ctx.state === 'suspended') this.ctx.resume();
+    // 'interrupted' is what iOS reports after a call or a trip to another app.
+    if (this.ctx.state !== 'running') this.ctx.resume().catch(() => undefined);
+  }
+
+  /** Silence everything while the game is in the background (phones). */
+  setSuspended(on: boolean): void {
+    if (on) this.ctx?.suspend().catch(() => undefined);
+    else this.ctx?.resume().catch(() => undefined);
   }
 
   applyVolumes(): void {

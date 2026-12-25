@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { settings } from './settings';
 import { input } from './input';
 import { device } from './device';
+import { touch } from './touch';
+import { viewport } from './viewport';
 import { kbmSource } from './sources';
 import { native } from './native';
 import { Audio } from './audio';
@@ -80,7 +82,7 @@ export class App {
     this.ui.appendChild(this.overlay);
     input.attach(this.canvas);
     this.applySettings();
-    window.addEventListener('resize', () => this.resize());
+    viewport.onChange(() => this.resize());
     this.resize();
 
     input.onLockChange((locked) => {
@@ -101,6 +103,8 @@ export class App {
     device.onChange(() => this.updateOverlay());
     window.addEventListener('pointerdown', () => this.audio.unlock(), { capture: true });
     window.addEventListener('keydown', () => this.audio.unlock(), { capture: true });
+    // Phones only allow sound once a tap has ended.
+    window.addEventListener('touchend', () => this.audio.unlock(), { capture: true });
   }
 
   /** Couch split-screen match in progress (no mouse capture). */
@@ -109,7 +113,7 @@ export class App {
   }
 
   get aspect(): number {
-    return window.innerWidth / Math.max(1, window.innerHeight);
+    return viewport.width / Math.max(1, viewport.height);
   }
 
   start(): void {
@@ -225,7 +229,7 @@ export class App {
     this.hud.show(true);
     input.gameplay = true;
     input.releaseAll();
-    if (!this.autotest && !this.couch) input.requestLock();
+    if (!this.autotest && !this.couch && !touch.enabled) input.requestLock();
     this.audio.setMusic('battle');
     this.updateOverlay();
   }
@@ -273,7 +277,7 @@ export class App {
     this.match.paused = false;
     input.gameplay = true;
     input.releaseAll();
-    if (!this.couch) input.requestLock();
+    if (!this.couch && !touch.enabled) input.requestLock();
     this.updateOverlay();
   }
 
@@ -336,8 +340,8 @@ export class App {
   }
 
   private updateOverlay(): void {
-    // Controller players never need the mouse captured.
-    const show = !this.autotest && !this.couch && device.current !== 'pad' && this.state === 'match' && !!this.match && !this.match.paused && !input.locked;
+    // Controller and touch players never need the mouse captured.
+    const show = !this.autotest && !this.couch && device.current === 'kbm' && !touch.enabled && this.state === 'match' && !!this.match && !this.match.paused && !input.locked;
     this.overlay.classList.toggle('hidden', !show);
   }
 
@@ -395,8 +399,8 @@ export class App {
       }
       return;
     }
-    const w = window.innerWidth;
-    const h = window.innerHeight;
+    const w = viewport.width;
+    const h = viewport.height;
     const vw = w / cameras.length;
     const r = this.renderer;
     // The sun's shadow map doesn't depend on the view, so draw it once per frame.
@@ -421,8 +425,8 @@ export class App {
   }
 
   private resize(): void {
-    const w = window.innerWidth;
-    const h = window.innerHeight;
+    const w = viewport.width;
+    const h = viewport.height;
     this.renderer.setSize(w, h, false);
     this.post?.setSize(w / this.viewCount, h, this.renderer.getPixelRatio());
     this.canvas.style.width = `${w}px`;

@@ -40,8 +40,10 @@ src/
     icons.ts               element glyphs and type colours
     portraits.ts preview.ts  menu portraits and the 3D preview pedestal
     nav.ts dualsense.ts    keyboard/pad menu navigation, controller drawing
-  core/                    App, input (keyboard, pads, per-player sources), audio, settings, profile data
+  core/                    App, input (keyboard, pads, touch, per-player sources), viewport (page size), audio, settings, profile data
+  mobile/                  phone build only: on-screen controls, automatic quality, start-up
   debug/                   URL-flag debug views (?iconsheet, ?portraits, ?posesheet)
+mobile/                    files served beside the phone build: web app manifest, icon, offline worker
 electron/                  main process + preload (settings persistence, fullscreen, quit)
 scripts/                   app icon generator and the macOS packaging pipeline
 docs/                      ROSTER.md (every move), ARCHITECTURE.md (this page), CHANGELOG.md
@@ -61,6 +63,7 @@ docs/                      ROSTER.md (every move), ARCHITECTURE.md (this page), 
 | A new stage | `world/stages.ts`, with props in `world/props.ts` and hazards in `world/hazards.ts` |
 | A new menu screen | a `build<Name>()` method in `ui/menus.ts` and its `ScreenId` |
 | New styles | the matching numbered file in `src/styles/`; a new area gets the next number and a line in `styles/index.ts` |
+| Anything only phones need | `src/mobile/` and `styles/13-touch.css`; check `touch.enabled` in shared code. Read the page size from `core/viewport.ts`, never from `window` |
 | An achievement | `game/progress.ts`, and update the count in the README |
 | A debug view | `src/debug/` behind a URL flag checked in `main.ts` |
 
@@ -69,4 +72,5 @@ docs/                      ROSTER.md (every move), ARCHITECTURE.md (this page), 
 - `npx tsc --noEmit -p .` typechecks; `npm run build` bundles.
 - `?autotest=ffa&char=vesta&bots=3&speed=4&norender=1` runs a bot-only match (see `parseAutoTest` in
   `main.ts`); `window.app` and `window.ebSettings` are exposed for scripted checks.
+- Phone version: `npm run dev:mobile`, then `?touch` on a computer. Sizes in `vw` / `vh` follow the scaled page there.
 - `?iconsheet` shows every ability icon, `?portraits` every portrait, `?posesheet` every pose.

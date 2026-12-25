@@ -1,3 +1,4 @@
+import { touch } from '../core/touch';
 import * as THREE from 'three';
 import { getChar, ROSTER } from '../characters/registry';
 import { DummyController } from '../ai/bot';
@@ -107,7 +108,7 @@ export class TutorialMode implements ModeRules {
     this.steps = [
       {
         title: 'Move',
-        text: (K) => `Move with ${k(K.move)}. Hold ${k(K.sprint)} to sprint. Turn the camera with the mouse.`,
+        text: (K) => `Move with ${k(K.move)}. ${touch.enabled ? 'Push it all the way forward to sprint. The camera follows your rival.' : `Hold ${k(K.sprint)} to sprint. Turn the camera with the mouse.`}`,
         progress: () => this.walked / 10,
         enter: () => (this.walked = 0),
       },
@@ -163,7 +164,7 @@ export class TutorialMode implements ModeRules {
       },
       {
         title: 'Abilities',
-        text: (K) => `Use all four of your abilities: ${k(K.skill1)} ${k(K.skill2)} ${k(K.skill3)} ${k(K.skill4)}. Hover the icons at the bottom to see what they do.`,
+        text: (K) => `Use all four of your abilities: ${k(K.skill1)} ${k(K.skill2)} ${k(K.skill3)} ${k(K.skill4)}. ${touch.enabled ? 'The Combo List explains what they do.' : 'Hover the icons at the bottom to see what they do.'}`,
         progress: () => this.skillsUsed.size / 4,
         enter: () => {
           this.skillsUsed.clear();

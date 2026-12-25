@@ -1,0 +1,441 @@
+/* Phones and tablets (mobile build only): the scaled page, on-screen controls,
+   and the HUD and menus rearranged around the player's thumbs. */
+body {
+  /* Sizes in the other files follow the page, not the screen (see vite.config.ts). */
+  container-type: size;
+}
+:root.touch {
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+  -webkit-text-size-adjust: 100%;
+}
+:root.touch body {
+  position: fixed;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+  touch-action: manipulation;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+  /* One real pixel, and the notch / home bar insets, in page units. */
+  --u: calc(1px / var(--s, 1));
+  --sal: calc(env(safe-area-inset-left, 0px) / var(--s, 1));
+  --sar: calc(env(safe-area-inset-right, 0px) / var(--s, 1));
+  --sat: calc(env(safe-area-inset-top, 0px) / var(--s, 1));
+  --sab: calc(env(safe-area-inset-bottom, 0px) / var(--s, 1));
+}
+/* Phone held upright: the page is turned, so its left is the top of the phone. */
+:root.touch.turned body {
+  --sal: calc(env(safe-area-inset-top, 0px) / var(--s, 1));
+  --sar: calc(env(safe-area-inset-bottom, 0px) / var(--s, 1));
+  --sat: calc(env(safe-area-inset-right, 0px) / var(--s, 1));
+  --sab: calc(env(safe-area-inset-left, 0px) / var(--s, 1));
+}
+
+/* ---- Controls ------------------------------------------------------------ */
+.touch-ui {
+  position: absolute;
+  inset: 0;
+  pointer-events: auto;
+  touch-action: none;
+}
+.tc-stick {
+  position: absolute;
+  left: calc(var(--sal) + 92 * var(--u));
+  top: calc(100% - var(--sab) - 92 * var(--u));
+  width: calc(124 * var(--u));
+  height: calc(124 * var(--u));
+  margin: calc(-62 * var(--u)) 0 0 calc(-62 * var(--u));
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(12, 11, 29, 0.1) 40%, rgba(12, 11, 29, 0.42));
+  box-shadow: inset 0 0 0 calc(1.5 * var(--u)) rgba(243, 241, 255, 0.3);
+  opacity: 0.65;
+}
+.tc-stick.on {
+  opacity: 1;
+}
+.tc-stick.sprint {
+  box-shadow: inset 0 0 0 calc(2.5 * var(--u)) var(--acc);
+}
+.tc-knob {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: calc(54 * var(--u));
+  height: calc(54 * var(--u));
+  margin: calc(-27 * var(--u)) 0 0 calc(-27 * var(--u));
+  border-radius: 50%;
+  background: rgba(243, 241, 255, 0.82);
+  box-shadow: 0 calc(3 * var(--u)) calc(10 * var(--u)) rgba(4, 3, 14, 0.5);
+}
+.tc-btn {
+  --d: 50;
+  position: absolute;
+  right: calc(var(--sar) + (var(--x) - var(--d) / 2) * var(--u));
+  bottom: calc(var(--sab) + (var(--y) - var(--d) / 2) * var(--u));
+  width: calc(var(--d) * var(--u));
+  height: calc(var(--d) * var(--u));
+  border-radius: 50%;
+  background: rgba(12, 11, 29, 0.55);
+  box-shadow: inset 0 0 0 calc(1.5 * var(--u)) rgba(243, 241, 255, 0.38);
+  color: var(--snow);
+}
+.tc-btn.on {
+  transform: scale(0.92);
+  background: color-mix(in srgb, var(--acc) 55%, rgba(12, 11, 29, 0.55));
+  box-shadow: inset 0 0 0 calc(2.5 * var(--u)) #fff;
+}
+.tc-btn.missing {
+  display: none;
+}
+.tc-btn img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+  opacity: 0.55;
+  pointer-events: none;
+}
+.tc-btn.ready img {
+  opacity: 1;
+}
+.tc-btn svg {
+  position: absolute;
+  inset: 22%;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.tc-cd {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+}
+.tc-time {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font: 800 calc(18 * var(--u)) / 1 var(--font);
+  text-shadow: 0 1px 4px #000;
+}
+.tc-label {
+  position: absolute;
+  left: 50%;
+  bottom: calc(-4 * var(--u));
+  transform: translateX(-50%);
+  padding: calc(1.5 * var(--u)) calc(4 * var(--u));
+  border-radius: calc(4 * var(--u));
+  background: rgba(8, 7, 20, 0.82);
+  font: 700 calc(9 * var(--u)) / 1.1 var(--font);
+  white-space: nowrap;
+}
+/* The attack thumb rests bottom right; everything else fans out around it. */
+.tc-attack { --d: 80; --x: 68; --y: 64; background: color-mix(in srgb, var(--acc) 42%, rgba(12, 11, 29, 0.55)); }
+.tc-jump { --d: 54; --x: 146; --y: 44; }
+.tc-dash { --d: 54; --x: 138; --y: 106; }
+.tc-heavy { --d: 54; --x: 88; --y: 143; }
+.tc-block { --d: 54; --x: 28; --y: 145; }
+.tc-grab { --d: 44; --x: 203; --y: 34; }
+.tc-s1 { --d: 52; --x: 203; --y: 92; }
+.tc-s2 { --d: 52; --x: 186; --y: 151; }
+.tc-s3 { --d: 52; --x: 140; --y: 193; }
+.tc-s4 { --d: 52; --x: 82; --y: 208; }
+.tc-awaken { --d: 52; --x: 28; --y: 212; }
+.tc-lock { --d: 38; --x: 244; --y: 170; }
+.tc-down { --d: 40; --x: 252; --y: 56; display: none; }
+.touch-ui.flyer .tc-down { display: block; }
+.touch-ui.locked .tc-lock { color: var(--gold); box-shadow: inset 0 0 0 calc(2 * var(--u)) var(--gold); }
+.tc-btn.combo,
+.tc-awaken.ready {
+  box-shadow: 0 0 0 calc(2.5 * var(--u)) var(--gold), 0 0 calc(16 * var(--u)) var(--gold);
+}
+.tc-dash.evade {
+  box-shadow: 0 0 0 calc(3 * var(--u)) #fff, 0 0 calc(18 * var(--u)) var(--acc);
+}
+.tc-pause,
+.tc-emote {
+  --d: 36;
+  bottom: auto;
+  top: calc(var(--sat) + 10 * var(--u));
+}
+.tc-pause { --x: 28; }
+.tc-emote { --x: 72; }
+.tc-emote .tc-label { display: none; }
+.tc-training {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--sab) + 10 * var(--u));
+  transform: translateX(-62%);
+  display: none;
+  gap: calc(6 * var(--u));
+}
+.touch-ui.training .tc-training { display: flex; }
+.tc-training button {
+  padding: calc(9 * var(--u)) calc(8 * var(--u));
+  border: 0;
+  border-radius: calc(6 * var(--u));
+  background: rgba(12, 11, 29, 0.7);
+  box-shadow: inset 0 0 0 1px var(--line-2);
+  color: var(--snow);
+  font: 700 calc(10 * var(--u)) / 1 var(--font);
+}
+.glyph.touch {
+  display: inline-block;
+  padding: 0.12em 0.5em;
+  border-radius: 1em;
+  background: rgba(243, 241, 255, 0.16);
+  box-shadow: inset 0 0 0 1px rgba(243, 241, 255, 0.45);
+  font-size: 0.86em;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+kbd > .glyph.touch {
+  padding: 0;
+  background: none;
+  box-shadow: none;
+}
+
+/* ---- HUD: the bottom corners belong to the thumbs, so everything moves up. ---- */
+.touch .hud-skills {
+  display: none;
+}
+.touch .hud-player {
+  left: calc(var(--sal) + 18px);
+  top: calc(var(--sat) + 14px);
+  bottom: auto;
+  align-items: flex-start;
+  gap: 10px;
+}
+.touch .hp-portrait {
+  width: 52px;
+  height: 52px;
+}
+.touch .hp-main {
+  width: 250px;
+}
+.touch .hp-name {
+  font-size: 18px;
+  margin-bottom: 3px;
+}
+.touch .hp-name span {
+  display: none;
+}
+.touch .bar.meter .label,
+.touch .bar.res .label {
+  font-size: 10px;
+}
+.touch .bar.meter,
+.touch .bar.res {
+  height: 14px;
+}
+.touch .hud-board {
+  top: calc(var(--sat) + 10px);
+  min-width: 200px;
+}
+.touch .hud-feed {
+  right: calc(var(--sar) + 140px);
+  top: calc(var(--sat) + 14px);
+}
+.touch .hud-combo {
+  right: auto;
+  left: calc(var(--sal) + 40px);
+  top: 30%;
+  text-align: left;
+}
+.touch .hud-boss {
+  top: calc(var(--sat) + 104px);
+  width: 44cqw;
+}
+.touch .hud-callout {
+  top: 27%;
+}
+.touch .hud-center {
+  top: 74%;
+}
+.touch .hud-tut {
+  left: 50%;
+  top: auto;
+  bottom: calc(var(--sab) + 12px);
+  width: 380px;
+  margin-left: -230px;
+  font-size: 15px;
+}
+.touch .hud-training {
+  left: calc(var(--sal) + 18px);
+  top: calc(var(--sat) + 104px);
+  width: 250px;
+  padding: 8px 12px;
+  font-size: 12px;
+}
+.touch .hud-training .t-title,
+.touch .hud-training .keys,
+.touch .hud-training .fd {
+  display: none;
+}
+.touch .hud-fps {
+  left: 50%;
+  top: auto;
+  bottom: 4px;
+}
+
+/* ---- Menus: use the whole screen, with text and buttons big enough for a thumb. ---- */
+.touch .tab-hint,
+.touch .hub-hints {
+  display: none;
+}
+.touch .hub-logo {
+  left: calc(var(--sal) + 3.4cqw);
+  top: 4cqh;
+}
+.touch .hub-version {
+  left: calc(var(--sal) + 3.4cqw);
+  bottom: 1cqh;
+}
+.touch .tile-daily {
+  right: 34%;
+  top: 12cqh;
+  gap: 5px;
+}
+.touch .td-row {
+  padding: 4px 8px 5px;
+}
+.touch .td-row span {
+  font-size: 13px;
+}
+.touch .td-row em {
+  font-size: 12px;
+}
+.touch .td-row i {
+  height: 3px;
+}
+.touch .screen-foot .btn {
+  min-height: 52px;
+}
+.touch .screen {
+  padding-left: max(24px, var(--sal));
+  padding-right: max(24px, var(--sar));
+}
+.touch .screen.hub {
+  padding: 0;
+}
+.touch .screen-pause .title-buttons {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  width: 640px;
+  gap: 16px 20px;
+}
+.touch .screen-pause .title-buttons .btn {
+  min-height: 62px;
+}
+.touch .screen-pause .title-buttons .btn:last-child {
+  display: none;
+}
+.touch .touch-grid {
+  pointer-events: auto;
+  touch-action: pan-y;
+  overflow-y: auto;
+  min-height: 0;
+}
+.touch .seg-box .btn {
+  min-height: 40px;
+}
+.touch input[type='range'] {
+  height: 40px;
+}
+.touch .hub-tabs {
+  left: calc(var(--sal) + 3.4cqw);
+  top: 11cqh;
+  height: 9cqh;
+}
+.touch .hub-tab {
+  font-size: 4cqh;
+  padding: 0 0.8cqw;
+}
+.touch .hub-grid {
+  left: calc(var(--sal) + 3.4cqw);
+  top: 22cqh;
+  width: calc(93.2cqw - var(--sal) - var(--sar));
+  height: calc(72cqh - var(--sab));
+}
+.touch .tile-title {
+  font-size: 4.4cqh;
+}
+.touch .tile-desc,
+.touch .tile.t4 .tile-desc,
+.touch .tile.t5 .tile-desc {
+  font-size: 2.9cqh;
+}
+.touch .cm-rows,
+.touch .cm-mutators {
+  overflow-y: auto;
+  min-height: 0;
+}
+.touch .cm-row {
+  grid-template-columns: 110px 1fr;
+  flex: none;
+}
+.touch .cm-hint {
+  display: none;
+}
+.touch .cm-val {
+  min-height: 38px;
+}
+.touch .screen {
+  padding-top: calc(var(--sat) + 14px);
+  padding-bottom: calc(var(--sab) + 12px);
+}
+.touch .screen-title {
+  font-size: 34px;
+  margin-bottom: 10px;
+}
+.touch .screen-foot {
+  padding-top: 8px;
+}
+.touch .hub-version {
+  left: auto;
+  right: calc(var(--sar) + 3.4cqw);
+  top: 5cqh;
+  bottom: auto;
+  font-size: 12px;
+}
+/* Today's challenges, one line each. */
+.touch .tile-daily {
+  top: 10.4cqh;
+  gap: 3px;
+}
+.touch .td-row {
+  padding: 2px 8px;
+  align-items: center;
+}
+.touch .td-row i {
+  display: none;
+}
+.touch .char-layout {
+  grid-template-columns: 270px minmax(0, 1fr) 360px;
+}
+.touch .char-name b,
+.touch .combo-mid .char-name b {
+  font-size: 26px;
+}
+.touch .char-grid,
+.touch .char-detail,
+.touch .settings-body,
+.touch .combo-body {
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+}
+/* Live blur behind panels is slow on phones; a flat dark layer reads the same. */
+.touch * {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+.touch .menus.hub-on {
+  background: linear-gradient(rgba(9, 7, 20, 0.72), rgba(9, 7, 20, 0.5) 40%, rgba(9, 7, 20, 0.62));
+}

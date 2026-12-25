@@ -2,6 +2,12 @@
 
 Newest first. Each release is published as a Mac app on the repository's GitHub Releases page.
 
+## 4.3.0
+
+- Phone and tablet version (`npm run build:mobile`): on-screen stick and buttons with live cooldowns, a HUD and menus
+  laid out for a small landscape screen, a camera that follows the nearest enemy, automatic graphics quality, and
+  pausing when you switch apps. It installs to the Home Screen and starts offline. The Mac app is unchanged.
+
 ## 4.2.0
 
 - The Fighter Creator is gone: the creator screen, custom fighters, the Forge ability library and its icons,

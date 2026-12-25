@@ -2,7 +2,9 @@
 // menus and the HUD can show the matching button glyphs, and polls gamepads
 // for activity.
 
-export type Device = 'kbm' | 'pad';
+import { touch } from './touch';
+
+export type Device = 'kbm' | 'pad' | 'touch';
 
 export function connectedPads(): Gamepad[] {
   const list = typeof navigator !== 'undefined' && navigator.getGamepads ? navigator.getGamepads() : [];
@@ -49,9 +51,12 @@ class DeviceTracker {
   constructor() {
     if (typeof window === 'undefined') return;
     window.addEventListener('keydown', () => this.set('kbm'), true);
-    window.addEventListener('mousedown', () => this.set('kbm'), true);
+    // After every tap phones also send made-up mouse events; those are not a mouse.
+    window.addEventListener('mousedown', () => {
+      if (!touch.enabled) this.set('kbm');
+    }, true);
     window.addEventListener('mousemove', (e) => {
-      if (Math.abs(e.movementX) + Math.abs(e.movementY) > 4) this.set('kbm');
+      if (!touch.enabled && Math.abs(e.movementX) + Math.abs(e.movementY) > 4) this.set('kbm');
     }, true);
   }
 
@@ -139,12 +144,32 @@ export function padGlyph(b: PadButton, family: PadFamily = device.family): strin
   return `<span class="glyph ps text${b === 'lstick' || b === 'rstick' ? ' stick' : ''}">${t}</span>`;
 }
 
+const TOUCH_TEXT: Partial<Record<PadButton, string>> = {
+  cross: 'JUMP',
+  circle: 'DASH',
+  square: 'ATTACK',
+  triangle: 'HEAVY',
+  l1: 'BLOCK',
+  r1: 'GRAB',
+  r2: 'AWAKEN',
+  r3: 'LOCK',
+  up: 'EMOTE',
+  down: 'DOWN',
+  options: 'PAUSE',
+  lstick: 'STICK',
+};
+
+/** HTML naming an on-screen touch button. */
+export function touchGlyph(b: PadButton | string): string {
+  return `<span class="glyph touch">${TOUCH_TEXT[b as PadButton] ?? b.toUpperCase()}</span>`;
+}
+
 /** HTML for a keyboard key glyph. */
 export function keyGlyph(k: string): string {
   return `<span class="glyph key">${k}</span>`;
 }
 
-/** Glyph for the device in use: a pad button when on a gamepad, else the key. */
+/** Glyph for the device in use: a pad button, an on-screen button or the key. */
 export function glyph(key: string, pad: PadButton): string {
-  return device.current === 'pad' ? padGlyph(pad) : keyGlyph(key);
+  return device.current === 'pad' ? padGlyph(pad) : device.current === 'touch' ? touchGlyph(pad) : keyGlyph(key);
 }
