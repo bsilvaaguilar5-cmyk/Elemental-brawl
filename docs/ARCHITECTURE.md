@@ -67,6 +67,12 @@ docs/                      ROSTER.md (every move), ARCHITECTURE.md (this page), 
 | An achievement | `game/progress.ts`, and update the count in the README |
 | A debug view | `src/debug/` behind a URL flag checked in `main.ts` |
 
+## Shader rule
+
+Clamp the base of every `pow()` in a fragment shader: `pow(max(1.0 - x, 0.0), n)`. With antialiasing, values
+interpolated across a triangle can land slightly outside their range at its edge, and `pow()` of a negative number
+is an invalid pixel that bloom spreads over the screen. `finite3()` in `render/post.ts` is the safety net.
+
 ## Testing hooks
 
 - `npx tsc --noEmit -p .` typechecks; `npm run build` bundles.

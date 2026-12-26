@@ -2,6 +2,12 @@
 
 Newest first. Each release is published as a Mac app on the repository's GitHub Releases page.
 
+## 4.3.1
+
+- Fixed the black square that could cover the screen on Medium, High and Ultra graphics, on phones and on the Mac.
+  Glow trails could produce an invalid pixel at their edges, and bloom spread it over the picture. The effect
+  shaders are corrected, and bloom now ignores invalid pixels from any source.
+
 ## 4.3.0
 
 - Phone and tablet version (`npm run build:mobile`): on-screen stick and buttons with live cooldowns, a HUD and menus
