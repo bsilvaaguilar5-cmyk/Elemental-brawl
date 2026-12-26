@@ -76,13 +76,14 @@ void main() {
   float edge = 0.5 - hexDist(gv);
   float line = 1.0 - smoothstep(0.0, 0.05, edge);
   float h = hash12(id);
-  float pulse = pow(0.5 + 0.5 * sin(uTime * (0.5 + h * 1.3) + h * 40.0), 8.0);
+  float pulse = pow(max(0.5 + 0.5 * sin(uTime * (0.5 + h * 1.3) + h * 40.0), 0.0), 8.0);
 
   vec3 V = normalize(cameraPosition - vWorld);
-  float fres = pow(1.0 - abs(dot(normalize(vNormalW), V)), 3.0);
+  float fres = pow(max(1.0 - abs(dot(normalize(vNormalW), V)), 0.0), 3.0);
   float base = exp(-max(vWorld.y, 0.0) * 0.6);
   float scanY = mod(uTime * 2.6, 34.0) - 3.0;
-  float scan = exp(-pow((vWorld.y - scanY) * 0.6, 2.0));
+  float scanD = (vWorld.y - scanY) * 0.6;
+  float scan = exp(-scanD * scanD);
 
   float near = 0.0;
   for (int i = 0; i < ${MAX_NEAR}; i++) {
@@ -95,7 +96,8 @@ void main() {
     float age = uTime - uRipples[i].w;
     if (uRipples[i].w < 0.0 || age < 0.0 || age > 1.8) continue;
     float d = distance(vWorld, uRipples[i].xyz);
-    float ring = exp(-pow((d - age * 12.0) * 1.2, 2.0)) * exp(-age * 2.2);
+    float ringD = (d - age * 12.0) * 1.2;
+    float ring = exp(-ringD * ringD) * exp(-age * 2.2);
     float core = exp(-d * 0.9) * exp(-age * 6.0);
     rip += uRippleColors[i].rgb * uRippleColors[i].w * (ring * (0.35 + line * 1.8) + core * 2.2);
   }

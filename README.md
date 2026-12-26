@@ -355,7 +355,22 @@ outlines and a rim light that takes on the fighter's element colour while Awaken
 shadows ground them on the arena and on the menu pedestals. The frame renders in HDR with bloom, a colour
 grade (richer colour, cool shadows, warm highlights) and a soft vignette (the grade and vignette ride on the
 bloom pipeline, so switching bloom off turns them off too). Settings → Quality offers Low,
-Medium, High and **Ultra** (full Retina resolution and 4096 px shadow maps for strong GPUs).
+Medium, High and **Ultra**.
+
+Ultra is the showcase setting for strong GPUs. It rebuilds every arena's surroundings:
+
+- **Terrain:** mountains, karst peaks, volcanoes and mesas displaced from generated height maps, with carved
+  waterfalls and mist in the valleys.
+- **Surfaces:** procedural stone, rock, wood, ice, metal and snow textures with surface normals. Water ripples and
+  lava flows through animated normals.
+- **Foliage:** alpha-cut leaves, needles and grass drawn as thousands of instances that sway in the wind and glow
+  when the sun is behind them.
+- **Light:** soft shadows that widen with distance from the caster, sunlight that bleeds through skin and leaves,
+  mirror reflections on wet, icy and polished floors, volumetric fog with sun shafts, and emissive cracks and lava
+  that bloom.
+
+If the computer can't hold a smooth frame rate on Ultra, the game lowers the render resolution by itself; switching
+Quality to another level and back returns to full resolution. High, Medium and Low keep the lighter classic scenery.
 
 ## Tuning and adding characters
 

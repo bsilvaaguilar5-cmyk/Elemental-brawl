@@ -78,7 +78,7 @@ function energyMat(color: number, strength = 1): THREE.ShaderMaterial {
       varying vec3 vN; varying vec3 vV; varying vec3 vP;
       ${NOISE_GLSL}
       void main() {
-        float fres = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 2.2);
+        float fres = pow(max(1.0 - abs(dot(normalize(vN), normalize(vV))), 0.0), 2.2);
         float n = n3(vP * 3.2 + vec3(0.0, uTime * 2.4, uTime * 1.3));
         float bands = smoothstep(0.55, 0.9, n) * 0.9;
         float a = fres * 1.35 + bands * 0.55 + 0.06;
@@ -111,7 +111,7 @@ function orbitMat(color: number, speed: number, tilt: number): THREE.ShaderMater
       uniform vec3 uColor; varying float vA;
       void main() {
         // A bright comet head running around a faint ring.
-        float head = pow(0.5 + 0.5 * cos(vA), 6.0);
+        float head = pow(max(0.5 + 0.5 * cos(vA), 0.0), 6.0);
         gl_FragColor = vec4(uColor * (0.25 + head * 1.6), 1.0);
       }`,
     blending: THREE.AdditiveBlending,
@@ -137,7 +137,7 @@ function tailMat(color: number): THREE.ShaderMaterial {
       uniform vec3 uColor; uniform float uTime;
       varying vec2 vUv; varying vec3 vN; varying vec3 vV;
       void main() {
-        float along = 1.0 - vUv.y;           // cone UVs: 0 at the base (head), 1 at the tip
+        float along = max(1.0 - vUv.y, 0.0); // cone UVs: 0 at the base (head), 1 at the tip
         float facing = abs(dot(normalize(vN), normalize(vV)));
         float flick = 0.8 + 0.2 * sin(vUv.x * 25.0 + uTime * 30.0 - along * 12.0);
         float a = pow(along, 1.6) * pow(facing, 0.7) * flick;
@@ -197,7 +197,7 @@ function waterMat(): THREE.ShaderMaterial {
       uniform float uTime;
       varying vec3 vN; varying vec3 vV; varying vec3 vP;
       void main() {
-        float fres = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 2.0);
+        float fres = pow(max(1.0 - abs(dot(normalize(vN), normalize(vV))), 0.0), 2.0);
         vec3 q = vP * 5.0;
         float c = sin(q.x + sin(q.y * 1.3 + uTime * 2.0) * 1.5 + uTime) * sin(q.y + sin(q.z * 1.1 - uTime * 1.6) * 1.5) * sin(q.z + uTime * 1.2);
         float caustic = smoothstep(0.35, 0.8, abs(c));
