@@ -56,6 +56,7 @@ export function buildArena(scene: THREE.Scene, physics: Physics, stage: StageDef
     floor.setColorAt(i, t.c);
   });
   floor.receiveShadow = true;
+  floor.name = 'arena-floor'; // names let the Ultra renderer find these
   group.add(floor);
 
   // Grout base below the tiles
@@ -64,6 +65,7 @@ export function buildArena(scene: THREE.Scene, physics: Physics, stage: StageDef
   const base = new THREE.Mesh(new THREE.CylinderGeometry(ARENA_RADIUS + 0.15, ARENA_RADIUS + 0.15, 1.2, 64), groutMat);
   base.position.y = -0.62;
   base.receiveShadow = true;
+  base.name = 'arena-base';
   group.add(base);
 
   // ---- Center emblem: six element wedges --------------------------------
@@ -79,6 +81,7 @@ export function buildArena(scene: THREE.Scene, physics: Physics, stage: StageDef
   emblem.push(cyl(0.55, 0.55, 0.44, 6, F.emblemRing, { y: -0.18 }));
   const emblemMesh = new THREE.Mesh(merge(emblem, false), SHARED.toonVC);
   emblemMesh.receiveShadow = true;
+  emblemMesh.name = 'arena-emblem';
   group.add(emblemMesh);
 
   // ---- Stage floor details ---------------------------------------------------
@@ -108,6 +111,7 @@ export function buildArena(scene: THREE.Scene, physics: Physics, stage: StageDef
   if (decor.length) {
     const d = new THREE.Mesh(merge(decor, false), SHARED.toonVC);
     d.receiveShadow = true;
+    d.name = 'arena-decor';
     group.add(d);
   }
 
@@ -154,6 +158,7 @@ export function buildArena(scene: THREE.Scene, physics: Physics, stage: StageDef
   const underMesh = new THREE.Mesh(merge(underParts, true), SHARED.toonVC);
   const underOutline = new THREE.Mesh(underMesh.geometry, SHARED.outline);
   underMesh.add(underOutline);
+  underMesh.name = 'arena-under';
   group.add(underMesh);
   if (tower) {
     // The tower keeps going down into the storm, windows lit.

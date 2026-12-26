@@ -11,6 +11,8 @@ export type PropKind = 'crate' | 'barrel' | 'pillar' | 'wall' | 'stall' | 'plant
 interface PropModel {
   parts: THREE.BufferGeometry[];
   glow?: THREE.BufferGeometry[];
+  /** Leaves, as their own mesh: Ultra swaps them for alpha-cut foliage. */
+  crown?: THREE.BufferGeometry[];
   half: THREE.Vector3; // collider half extents
   center: THREE.Vector3; // collider center (local)
   colors: number[];
@@ -83,6 +85,9 @@ const THEMES: Record<StageId, PropTheme> = {
     broken: [1, 3, 4, 6],
   },
 };
+
+/** Wood tones used by a stage's props (Ultra gives these faces wood grain). */
+export const stageWoods = (stage: StageId): number[] => [THEMES[stage].wood, THEMES[stage].woodD, 0x9a5f30, 0x6b4a30];
 
 let T: PropTheme = THEMES.plaza;
 const CLOTHS = [
@@ -185,21 +190,23 @@ function planterModel(): PropModel {
   const parts = [box(1.5, 0.65, 1.5, T.stoneD, { y: 0.325 }), box(1.62, 0.12, 1.62, T.stone, { y: 0.7 }), box(1.3, 0.1, 1.3, 0x5a3a2a, { y: 0.66 })];
   parts.push(cyl(0.16, 0.24, 2.0, 6, 0x6b4a30, { y: 1.6 }));
   const leaf = T.leaves[Math.floor(Math.random() * T.leaves.length)];
+  const crown: THREE.BufferGeometry[] = [];
   if (T.pine) {
     // Snow-dusted pine: stacked cones with white caps.
     for (let i = 0; i < 3; i++) {
       const r = 1.15 - i * 0.3;
-      parts.push(cone(r, 1.1, 8, leaf[i % 2], { y: 1.7 + i * 0.75 }));
-      parts.push(cone(r * 0.62, 0.42, 8, 0xf4fbff, { y: 2.05 + i * 0.75 }));
+      crown.push(cone(r, 1.1, 8, leaf[i % 2], { y: 1.7 + i * 0.75 }));
+      crown.push(cone(r * 0.62, 0.42, 8, 0xf4fbff, { y: 2.05 + i * 0.75 }));
     }
   } else {
-    parts.push(ico(1.0, leaf[0], { y: 2.9, sx: 1.1, sz: 1.1 }));
-    parts.push(ico(0.7, leaf[1], { x: 0.5, y: 2.4, z: 0.3 }));
-    parts.push(ico(0.6, leaf[0], { x: -0.5, y: 3.4, z: -0.2 }));
+    crown.push(ico(1.0, leaf[0], { y: 2.9, sx: 1.1, sz: 1.1 }));
+    crown.push(ico(0.7, leaf[1], { x: 0.5, y: 2.4, z: 0.3 }));
+    crown.push(ico(0.6, leaf[0], { x: -0.5, y: 3.4, z: -0.2 }));
   }
-  if (T.flowers) for (let i = 0; i < 6; i++) parts.push(ico(0.14, i % 2 ? 0xff8ac8 : 0xffe27a, { x: Math.cos(i * 1.1) * 0.95, y: 2.6 + (i % 3) * 0.35, z: Math.sin(i * 1.1) * 0.95 }));
+  if (T.flowers) for (let i = 0; i < 6; i++) crown.push(ico(0.14, i % 2 ? 0xff8ac8 : 0xffe27a, { x: Math.cos(i * 1.1) * 0.95, y: 2.6 + (i % 3) * 0.35, z: Math.sin(i * 1.1) * 0.95 }));
   return {
     parts,
+    crown,
     half: new THREE.Vector3(0.8, 0.4, 0.8),
     center: new THREE.Vector3(0, 0.4, 0),
     colors: [T.stone, T.stoneD, leaf[0], leaf[1]],
@@ -341,13 +348,17 @@ export class PropManager {
 
   private spawn(kind: PropKind, model: PropModel, pos: THREE.Vector3, rotY: number): void {
     const group = new THREE.Group();
-    const geo = merge(model.parts.map((p) => p.clone()), true);
-    const mesh = new THREE.Mesh(geo, SHARED.toonVC);
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
-    const outline = new THREE.Mesh(geo, SHARED.outline);
-    mesh.add(outline);
-    group.add(mesh);
+    const solid = (parts: THREE.BufferGeometry[]) => {
+      const geo = merge(parts.map((p) => p.clone()), true);
+      const mesh = new THREE.Mesh(geo, SHARED.toonVC);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      mesh.add(new THREE.Mesh(geo, SHARED.outline));
+      group.add(mesh);
+      return mesh;
+    };
+    solid(model.parts);
+    if (model.crown?.length) solid(model.crown).name = 'crown';
     if (model.glow?.length) {
       const g = new THREE.Mesh(merge(model.glow.map((p) => p.clone()), false), this.glowMat);
       group.add(g);

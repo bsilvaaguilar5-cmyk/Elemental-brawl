@@ -61,14 +61,16 @@ export interface QualityProfile {
   /** MSAA samples for the HDR render target used by bloom. */
   msaa: number;
   bloomStrength: number;
+  /** The Ultra environment and scene pass (src/render/ultra/). */
+  ultra: boolean;
 }
 
 export const QUALITY: Record<Quality, QualityProfile> = {
-  low: { shadows: false, shadowMapSize: 512, pixelRatioCap: 1, maxParticles: 900, particleScale: 0.45, chunksPerProp: 5, clouds: 90, msaa: 0, bloomStrength: 0.5 },
-  medium: { shadows: true, shadowMapSize: 1024, pixelRatioCap: 1.25, maxParticles: 1800, particleScale: 0.75, chunksPerProp: 8, clouds: 160, msaa: 2, bloomStrength: 0.58 },
-  high: { shadows: true, shadowMapSize: 2048, pixelRatioCap: 1.5, maxParticles: 3200, particleScale: 1, chunksPerProp: 12, clouds: 240, msaa: 4, bloomStrength: 0.65 },
-  /** Full Retina resolution and crisp 4K shadows for strong GPUs. */
-  ultra: { shadows: true, shadowMapSize: 4096, pixelRatioCap: 2, maxParticles: 4200, particleScale: 1.15, chunksPerProp: 14, clouds: 300, msaa: 4, bloomStrength: 0.7 },
+  low: { shadows: false, shadowMapSize: 512, pixelRatioCap: 1, maxParticles: 900, particleScale: 0.45, chunksPerProp: 5, clouds: 90, msaa: 0, bloomStrength: 0.5, ultra: false },
+  medium: { shadows: true, shadowMapSize: 1024, pixelRatioCap: 1.25, maxParticles: 1800, particleScale: 0.75, chunksPerProp: 8, clouds: 160, msaa: 2, bloomStrength: 0.58, ultra: false },
+  high: { shadows: true, shadowMapSize: 2048, pixelRatioCap: 1.5, maxParticles: 3200, particleScale: 1, chunksPerProp: 12, clouds: 240, msaa: 4, bloomStrength: 0.65, ultra: false },
+  /** Everything: full Retina resolution, displaced terrain, foliage, mirrors, soft shadows and volumetric fog. For strong GPUs. */
+  ultra: { shadows: true, shadowMapSize: 4096, pixelRatioCap: 2, maxParticles: 4200, particleScale: 1.15, chunksPerProp: 14, clouds: 300, msaa: 4, bloomStrength: 0.7, ultra: true },
 };
 
 type Listener = (s: Settings) => void;

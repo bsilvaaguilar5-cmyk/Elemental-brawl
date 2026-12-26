@@ -11,6 +11,8 @@ import { Match, type MatchConfig, type MatchResult, type VersusRules } from '../
 import type { ItemFreq } from '../game/items';
 import type { MutatorId } from '../game/mutators';
 import { PostFX } from '../render/post';
+import { ResolutionGovernor } from '../render/ultra/governor';
+import { installSoftShadows } from '../render/ultra/softShadows';
 import type { CharId } from '../combat/types';
 import type { Difficulty } from '../config/characters';
 import type { StageId } from '../world/stages';
@@ -53,7 +55,9 @@ export class App {
   readonly autotest: AutoTest | null;
   frames = 0;
   private post: PostFX | null = null;
-  private postSamples = -1;
+  private postKind = '';
+  private readonly governor = new ResolutionGovernor();
+  private lastQuality = '';
   /** Number of side-by-side views being drawn (2 in couch split-screen). */
   private viewCount = 1;
 
@@ -64,7 +68,7 @@ export class App {
     root.appendChild(this.canvas);
     this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, powerPreference: 'high-performance' });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    installSoftShadows();
     this.ui = document.createElement('div');
     this.ui.id = 'ui';
     root.appendChild(this.ui);
@@ -126,10 +130,12 @@ export class App {
     const loop = () => {
       requestAnimationFrame(loop);
       const now = performance.now();
-      let dt = Math.min(0.1, (now - this.last) / 1000);
+      const ms = now - this.last;
+      let dt = Math.min(0.1, ms / 1000);
       this.last = now;
       if (this.autotest) dt *= this.autotest.speed;
       this.frame(dt);
+      if (settings.profile.ultra && !this.autotest && this.match && this.governor.frame(ms)) this.applyPixelRatio();
     };
     requestAnimationFrame(loop);
   }
@@ -215,6 +221,7 @@ export class App {
   }
 
   startMatch(cfg: MatchConfig): void {
+    this.governor.settle();
     if (cfg.mode !== 'arcade') this.arcade = null;
     this.lastCfg = cfg;
     this.disposeMatch();
@@ -341,24 +348,41 @@ export class App {
     this.overlay.classList.toggle('hidden', !show);
   }
 
+  private applyPixelRatio(): void {
+    const q = settings.profile;
+    const scale = q.ultra ? this.governor.scale : 1;
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, q.pixelRatioCap) * scale);
+    this.resize();
+  }
+
   applySettings(): void {
     const q = settings.profile;
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, q.pixelRatioCap));
+    if (this.lastQuality !== settings.get('quality')) {
+      this.lastQuality = settings.get('quality');
+      this.governor.reset();
+    }
+    this.applyPixelRatio();
     // Bloom post-process (rebuilt when the MSAA level changes).
-    if (settings.get('bloom')) {
-      if (!this.post || this.postSamples !== q.msaa) {
+    // Ultra's fog and mirrors need the pipeline even with bloom off.
+    if (settings.get('bloom') || q.ultra) {
+      const kind = `${q.msaa}${q.ultra}`;
+      if (!this.post || this.postKind !== kind) {
         this.post?.dispose();
-        this.post = new PostFX(this.renderer, q.msaa);
-        this.postSamples = q.msaa;
+        this.post = new PostFX(this.renderer, q.msaa, q.ultra);
+        this.postKind = kind;
       }
+      this.post.bloom.enabled = settings.get('bloom');
       this.post.setStrength(q.bloomStrength);
     } else if (this.post) {
       this.post.dispose();
       this.post = null;
-      this.postSamples = -1;
+      this.postKind = '';
     }
-    const shadowsChanged = this.renderer.shadowMap.enabled !== q.shadows;
+    // Raw depth feeds Ultra's contact-hardening shadows (render/ultra/softShadows.ts).
+    const shadowType = q.ultra ? THREE.BasicShadowMap : THREE.PCFShadowMap;
+    const shadowsChanged = this.renderer.shadowMap.enabled !== q.shadows || this.renderer.shadowMap.type !== shadowType;
     this.renderer.shadowMap.enabled = q.shadows;
+    this.renderer.shadowMap.type = shadowType;
     if (this.match) {
       this.match.applyQuality();
       this.match.vfx.setScale(q.particleScale);

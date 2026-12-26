@@ -1,3 +1,4 @@
+import { SKIN_GLSL, SKIN_LIGHT, SKIN_UNIFORMS_GLSL } from './ultra/skin';
 import * as THREE from 'three';
 import { box, softBox, merge, outlineMaterial, toonMaterial, glowMaterial, addOutlineNormals, WOBBLE_GLSL, RIM_GLSL, RIM_UNIFORMS_GLSL, type Xform } from './toon';
 import { shade } from '../core/math';
@@ -159,11 +160,12 @@ export class Rig {
       sh.uniforms.uWobbleT = this.wobbleTU;
       sh.uniforms.uRimColor = this.rimColor;
       sh.uniforms.uRim = this.rimStrength;
+      sh.uniforms.uSkin = SKIN_LIGHT;
       sh.vertexShader = `attribute vec3 outlineNormal;\n${WOBBLE_GLSL}\n${sh.vertexShader}`.replace(
         '#include <begin_vertex>',
         '#include <begin_vertex>\n  transformed += wobbleOffset(position, outlineNormal);',
       );
-      sh.fragmentShader = `${RIM_UNIFORMS_GLSL}\n${sh.fragmentShader}`.replace('#include <opaque_fragment>', `${RIM_GLSL}\n#include <opaque_fragment>`);
+      sh.fragmentShader = `${RIM_UNIFORMS_GLSL}\n${SKIN_UNIFORMS_GLSL}\n${sh.fragmentShader}`.replace('#include <opaque_fragment>', `${RIM_GLSL}\n${SKIN_GLSL}\n#include <opaque_fragment>`);
     };
     this.toonMat.customProgramCacheKey = () => 'toon-wobble-rim';
     const b = this.build;

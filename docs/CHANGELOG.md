@@ -2,6 +2,15 @@
 
 Newest first. Each release is published as a Mac app on the repository's GitHub Releases page.
 
+## 4.4.0
+
+- Ultra graphics rebuilt: displaced mountains, volcanoes and mesas, procedural textures with surface normals,
+  instanced alpha-cut foliage and grass, soft shadows, subsurface light on fighters and leaves, planar reflections,
+  rippling water and flowing lava, volumetric fog, and emissive details with bloom tuned for each arena.
+- Big explosions keep their colour on Ultra instead of burning out to white.
+- Ultra lowers its render resolution by itself when the frame rate drops.
+- Fixed the black square that could cover the screen on Medium, High and Ultra.
+
 ## 4.2.0
 
 - The Fighter Creator is gone: the creator screen, custom fighters, the Forge ability library and its icons,
