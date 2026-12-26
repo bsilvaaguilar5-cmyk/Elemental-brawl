@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { toonMaterial, merge, cone, ico, cyl, dodeca, box, SHARED, glowMaterial } from './toon';
 import type { StageDef } from '../world/stages';
 import { rand, TAU } from '../core/math';
+import { NOISE_GLSL } from './ultra/noise.glsl';
+import type { VolcanoSpot } from './ultra/terrain';
 
 
 const SKY_VERT = /* glsl */ `
@@ -21,6 +23,11 @@ const SKY_FRAG = /* glsl */ `
   uniform vec3 horizon;
   uniform vec3 below;
   uniform vec3 sunColor;
+  uniform float uDetail; // 1 on Ultra: drifting clouds, stars and a smooth gradient
+  uniform float uNight;
+  uniform float uCover;
+  uniform float uTime;
+  ${NOISE_GLSL}
   void main() {
     vec3 d = normalize(vDir);
     float y = d.y;
@@ -35,8 +42,27 @@ const SKY_FRAG = /* glsl */ `
     }
     float s = max(dot(d, sunDir), 0.0);
     col += sunColor * (pow(s, 600.0) * 1.6 + pow(s, 40.0) * 0.4 + pow(s, 6.0) * 0.16);
-    // subtle banding for a stylized look
-    col = floor(col * 28.0) / 28.0;
+    if (uDetail > 0.5) {
+      if (y > 0.02) {
+        if (uNight > 0.0) {
+          vec3 q = d * 190.0;
+          vec3 id = floor(q);
+          float star = step(0.9965, ebHash3(id)) * smoothstep(0.42, 0.05, length(fract(q) - 0.5));
+          col += vec3(0.8, 0.9, 1.0) * star * uNight * smoothstep(0.08, 0.4, y) * (0.6 + 0.4 * sin(uTime * 2.0 + ebHash3(id + 3.0) * 40.0)) * 1.6;
+        }
+        // Two sheets of high cloud on a flat ceiling, lit from the sun's side.
+        vec2 c = d.xz / (y + 0.16);
+        float n = ebFbm(c * 1.25 + vec2(uTime * 0.006, 0.0) + ebFbm(c * 0.7) * 1.1);
+        float n2 = ebFbm((c - sunDir.xz * 0.10) * 1.25 + vec2(uTime * 0.006, 0.0) + ebFbm(c * 0.7) * 1.1);
+        float cover = smoothstep(uCover, uCover + 0.26, n) * smoothstep(0.02, 0.16, y);
+        float lit = clamp(0.5 + (n - n2) * 4.0, 0.0, 1.0);
+        vec3 cloud = mix(mix(top, mid, 0.6) * 0.8, mix(horizon, sunColor, 0.45), lit * (0.45 + 0.55 * pow(s, 2.0)) + pow(s, 8.0) * 0.4);
+        col = mix(col, cloud, cover * 0.72);
+      }
+    } else {
+      // subtle banding for a stylized look
+      col = floor(col * 28.0) / 28.0;
+    }
     gl_FragColor = vec4(col, 1.0);
   }
 `;
@@ -45,12 +71,42 @@ export interface SkyHandle {
   update(dt: number): void;
   /** Storm Spire: brightness of the current lightning flash (0..1). */
   flash: number;
+  /** Live sky colours, plus the switch for the detailed Ultra sky. */
+  uniforms: SkyUniforms;
+  /** Simple scenery that Ultra swaps for its own terrain, clouds and seas. */
+  standIns: THREE.Object3D[];
+  /** Where the volcanoes stand (Ember Caldera). */
+  volcanoes: VolcanoSpot[];
+  /** Waterfalls (Verdant Ruins): foot position and the way they face. */
+  falls: { x: number; z: number; yaw: number }[];
 }
+
+type ColorUniform = { value: THREE.Color };
+export interface SkyUniforms {
+  [name: string]: THREE.IUniform;
+  top: ColorUniform;
+  mid: ColorUniform;
+  uDetail: { value: number };
+}
+
+/** Star brightness and cloud cover (higher = clearer) of the detailed sky. */
+const SKY_DETAIL: Record<StageDef['id'], [number, number]> = {
+  plaza: [0.25, 0.44],
+  caldera: [0.3, 0.42],
+  frostfall: [1, 0.52],
+  stormspire: [0, 0.3],
+  verdant: [0, 0.46],
+  throne: [1, 0.5],
+};
 
 /** Sky dome, the sea below the arena and distant scenery for a stage. */
 export function buildSky(scene: THREE.Scene, cloudCount: number, stage: StageDef): SkyHandle {
   const S = stage.sky;
-  const uniforms = {
+  const uniforms: SkyUniforms = {
+    uDetail: { value: 0 },
+    uNight: { value: SKY_DETAIL[stage.id][0] },
+    uCover: { value: SKY_DETAIL[stage.id][1] },
+    uTime: { value: 0 },
     sunDir: { value: S.sunDir.clone() },
     top: { value: new THREE.Color(S.top) },
     mid: { value: new THREE.Color(S.mid) },
@@ -67,24 +123,24 @@ export function buildSky(scene: THREE.Scene, cloudCount: number, stage: StageDef
   scene.add(sky);
 
   const updaters: ((dt: number, t: number) => void)[] = [];
-  const handle: SkyHandle = { flash: 0, update: () => undefined };
-  if (stage.sea === 'lava') updaters.push(lavaSea(scene));
-  else updaters.push(puffSea(scene, cloudCount, stage));
+  const handle: SkyHandle = { flash: 0, update: () => undefined, uniforms, standIns: [], volcanoes: [], falls: [] };
+  if (stage.sea === 'lava') updaters.push(lavaSea(scene, handle));
+  else updaters.push(puffSea(scene, cloudCount, stage, handle));
   switch (stage.id) {
     case 'plaza':
       updaters.push(floatingIslands(scene));
       break;
     case 'caldera':
-      updaters.push(volcanoes(scene));
+      updaters.push(volcanoes(scene, handle));
       break;
     case 'frostfall':
-      updaters.push(icePeaks(scene), aurora(scene));
+      updaters.push(icePeaks(scene, handle), aurora(scene));
       break;
     case 'stormspire':
       updaters.push(stormSpires(scene, handle, uniforms));
       break;
     case 'verdant':
-      updaters.push(jungle(scene));
+      updaters.push(jungle(scene, handle));
       break;
     case 'throne':
       updaters.push(eclipse(scene, stage), shards(scene));
@@ -93,13 +149,14 @@ export function buildSky(scene: THREE.Scene, cloudCount: number, stage: StageDef
   let t = 0;
   handle.update = (dt: number) => {
     t += dt;
+    uniforms.uTime.value = t;
     for (const u of updaters) u(dt, t);
   };
   return handle;
 }
 
 /** Instanced low-poly puffs: the cloud sea (or ice field, storm clouds, canopy). */
-function puffSea(scene: THREE.Scene, cloudCount: number, stage: StageDef): (dt: number) => void {
+function puffSea(scene: THREE.Scene, cloudCount: number, stage: StageDef, handle: SkyHandle): (dt: number) => void {
   const canopy = stage.sea === 'canopy';
   const ice = stage.sea === 'icefield';
   const geo = canopy ? new THREE.IcosahedronGeometry(1, 1) : new THREE.IcosahedronGeometry(1, 0);
@@ -140,6 +197,8 @@ function puffSea(scene: THREE.Scene, cloudCount: number, stage: StageDef): (dt: 
   clouds.frustumCulled = false;
   const group = new THREE.Group();
   group.add(clouds);
+  // Ultra keeps the ice floes (its water runs between them).
+  if (!ice) handle.standIns.push(group);
   scene.add(group);
   const spin = ice || canopy ? 0 : stage.sea === 'storm' ? 0.012 : 0.004;
   return (dt) => {
@@ -169,7 +228,7 @@ const LAVA_FRAG = /* glsl */ `
 `;
 
 /** Ember Caldera: a flowing lava sea far below. */
-function lavaSea(scene: THREE.Scene): (dt: number) => void {
+function lavaSea(scene: THREE.Scene, handle: SkyHandle): (dt: number) => void {
   const mat = new THREE.ShaderMaterial({
     vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
     fragmentShader: LAVA_FRAG,
@@ -180,6 +239,7 @@ function lavaSea(scene: THREE.Scene): (dt: number) => void {
   sea.rotation.x = -Math.PI / 2;
   sea.position.y = -34;
   scene.add(sea);
+  handle.standIns.push(sea);
   return (dt) => {
     mat.uniforms.uTime.value += dt;
   };
@@ -196,13 +256,18 @@ function floatingIslands(scene: THREE.Scene): (dt: number, t: number) => void {
     parts.push(cone(R * 0.95, R * 2.2, 8, 0x7a6658, { y: -R * 1.1 - 0.4, rx: Math.PI }));
     for (let j = 0; j < 3; j++) parts.push(dodeca(R * rand(0.25, 0.45), 0x8a7464, { x: rand(-R, R) * 0.5, y: -R * rand(0.6, 1.2), z: rand(-R, R) * 0.5 }));
     const trees = Math.floor(rand(1, 4));
+    const leaves: THREE.BufferGeometry[] = [];
+    const spots: [number, number, number, number][] = [];
     for (let j = 0; j < trees; j++) {
       const tx = rand(-R, R) * 0.5;
       const tz = rand(-R, R) * 0.5;
       parts.push(cyl(0.18, 0.25, 1.6, 5, 0x6b4a30, { x: tx, y: 1.2, z: tz }));
-      parts.push(ico(rand(0.9, 1.4), j % 2 ? 0xe0883a : 0x8cc04a, { x: tx, y: 2.6, z: tz }));
+      const size = rand(0.9, 1.4);
+      leaves.push(ico(size, j % 2 ? 0xe0883a : 0x8cc04a, { x: tx, y: 2.6, z: tz }));
+      spots.push([tx, 2.7, tz, size * 1.25]);
     }
     const mesh = outlined(merge(parts, true));
+    mesh.add(leafy(merge(leaves, true), spots));
     const a = rand(0, TAU);
     const r = rand(70, 140);
     const base = rand(-8, 14);
@@ -217,6 +282,14 @@ function floatingIslands(scene: THREE.Scene): (dt: number, t: number) => void {
   };
 }
 
+/** Low-poly tree crowns, tagged so Ultra can swap in alpha-cut foliage at each spot (x, y, z, radius). */
+function leafy(geo: THREE.BufferGeometry, spots: [number, number, number, number][]): THREE.Mesh {
+  const mesh = outlined(geo);
+  mesh.name = 'crown';
+  mesh.userData.spots = spots;
+  return mesh;
+}
+
 function outlined(geo: THREE.BufferGeometry): THREE.Mesh {
   const mesh = new THREE.Mesh(geo, SHARED.toonVC);
   mesh.add(new THREE.Mesh(geo, SHARED.outline));
@@ -224,7 +297,7 @@ function outlined(geo: THREE.BufferGeometry): THREE.Mesh {
 }
 
 /** Ember Caldera: smoking volcano cones with glowing craters ring the horizon. */
-function volcanoes(scene: THREE.Scene): (dt: number) => void {
+function volcanoes(scene: THREE.Scene, handle: SkyHandle): (dt: number) => void {
   const rock: THREE.BufferGeometry[] = [];
   const hot: THREE.BufferGeometry[] = [];
   const smoke: { mesh: THREE.Mesh; base: THREE.Vector3; phase: number }[] = [];
@@ -236,6 +309,7 @@ function volcanoes(scene: THREE.Scene): (dt: number) => void {
     const R = h * rand(0.7, 1.0);
     const x = Math.cos(a) * r;
     const z = Math.sin(a) * r;
+    handle.volcanoes.push({ x, z, h, r: R });
     rock.push(cone(R, h, 9, k % 2 ? 0x2a2026 : 0x3a2a2e, { x, y: -30 + h / 2, z }));
     rock.push(cone(R * 0.6, h * 0.5, 7, 0x1e161a, { x: x + rand(-8, 8), y: -30 + h * 0.25, z: z + rand(-8, 8) }));
     hot.push(cyl(R * 0.16, R * 0.2, 1.5, 9, 0xff7a2a, { x, y: -30 + h - 1.5, z }));
@@ -249,13 +323,16 @@ function volcanoes(scene: THREE.Scene): (dt: number) => void {
       const base = new THREE.Vector3(x, -30 + h + 4 + j * 9, z);
       m.position.copy(base);
       scene.add(m);
+      handle.standIns.push(m);
       smoke.push({ mesh: m, base, phase: rand(0, TAU) });
     }
   }
-  scene.add(outlined(merge(rock, true)));
+  const cones = outlined(merge(rock, true));
   const glow = glowMaterial(true);
   glow.color.setScalar(1.8);
-  scene.add(new THREE.Mesh(merge(hot, true), glow));
+  const lava = new THREE.Mesh(merge(hot, true), glow);
+  scene.add(cones, lava);
+  handle.standIns.push(cones, lava);
   // Basalt shards floating near the arena.
   const shards: THREE.BufferGeometry[] = [];
   for (let k = 0; k < 14; k++) {
@@ -275,8 +352,9 @@ function volcanoes(scene: THREE.Scene): (dt: number) => void {
 }
 
 /** Frostfall Lake: jagged ice peaks around the lake. */
-function icePeaks(scene: THREE.Scene): (dt: number) => void {
+function icePeaks(scene: THREE.Scene, handle: SkyHandle): (dt: number) => void {
   const parts: THREE.BufferGeometry[] = [];
+  const bergs: THREE.BufferGeometry[] = [];
   for (let k = 0; k < 16; k++) {
     const a = (k / 16) * TAU + rand(-0.15, 0.15);
     const r = rand(120, 230);
@@ -295,10 +373,12 @@ function icePeaks(scene: THREE.Scene): (dt: number) => void {
     const x = Math.cos(a) * r;
     const z = Math.sin(a) * r;
     const y = rand(-30, -18);
-    parts.push(cyl(s * 1.6, s * 1.2, s * 0.8, 6, 0xe8f6ff, { x, y, z }));
-    parts.push(cone(s * 1.2, s * 3, 6, 0xbfe0f8, { x, y: y - s * 1.8, z, rx: Math.PI }));
+    bergs.push(cyl(s * 1.6, s * 1.2, s * 0.8, 6, 0xe8f6ff, { x, y, z }));
+    bergs.push(cone(s * 1.2, s * 3, 6, 0xbfe0f8, { x, y: y - s * 1.8, z, rx: Math.PI }));
   }
-  scene.add(outlined(merge(parts, true)));
+  const peaks = outlined(merge(parts, true));
+  scene.add(peaks, outlined(merge(bergs, true)));
+  handle.standIns.push(peaks);
   return () => undefined;
 }
 
@@ -411,7 +491,7 @@ function stormSpires(scene: THREE.Scene, handle: SkyHandle, sky: { top: { value:
 }
 
 /** Verdant Ruins: giant trees, waterfalls and floating ruins around the temple. */
-function jungle(scene: THREE.Scene): (dt: number, t: number) => void {
+function jungle(scene: THREE.Scene, handle: SkyHandle): (dt: number, t: number) => void {
   const parts: THREE.BufferGeometry[] = [];
   for (let k = 0; k < 12; k++) {
     const a = (k / 12) * TAU + rand(-0.2, 0.2);
@@ -430,8 +510,8 @@ function jungle(scene: THREE.Scene): (dt: number, t: number) => void {
     g.push(cyl(R, R * 0.9, 0.9, 8, 0x8a9a7a, { y: 0 }));
     g.push(cone(R, R * 2, 8, 0x6a5a48, { y: -R - 0.4, rx: Math.PI }));
     for (let j = 0; j < 3; j++) g.push(cyl(0.35, 0.4, rand(1.5, 4), 8, 0xc8c0a8, { x: rand(-R, R) * 0.5, y: 1.5, z: rand(-R, R) * 0.5 }));
-    g.push(ico(R * 0.4, 0x5a9a3a, { x: R * 0.3, y: 0.9, z: -R * 0.2 }));
     const mesh = outlined(merge(g, true));
+    mesh.add(leafy(merge([ico(R * 0.4, 0x5a9a3a, { x: R * 0.3, y: 0.9, z: -R * 0.2 })], true), [[R * 0.3, 1.2, -R * 0.2, R * 0.5], [-R * 0.35, 0.9, R * 0.3, R * 0.34]]));
     const a = rand(0, TAU);
     const r = rand(55, 110);
     const base = rand(-6, 12);
@@ -439,7 +519,9 @@ function jungle(scene: THREE.Scene): (dt: number, t: number) => void {
     scene.add(mesh);
     isles.push({ mesh, base, phase: rand(0, TAU) });
   }
-  scene.add(outlined(merge(parts, true)));
+  const giants = outlined(merge(parts, true));
+  scene.add(giants);
+  handle.standIns.push(giants);
   // Waterfalls pouring off two cliffs.
   const fallMat = new THREE.ShaderMaterial({
     vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
@@ -457,6 +539,8 @@ function jungle(scene: THREE.Scene): (dt: number, t: number) => void {
     fall.position.set(Math.cos(a) * (r - 11), -15, Math.sin(a) * (r - 11));
     fall.rotation.y = -a - Math.PI / 2;
     scene.add(fall);
+    handle.standIns.push(cliff, fall);
+    handle.falls.push({ x: Math.cos(a) * (r - 11), z: Math.sin(a) * (r - 11), yaw: -a - Math.PI / 2 });
   }
   return (dt, t) => {
     fallMat.uniforms.uTime.value += dt;

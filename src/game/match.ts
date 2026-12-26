@@ -1,10 +1,11 @@
 import * as THREE from 'three';
 import { Physics, SOLID_QUERY } from '../world/physics';
-import { buildArena, spawnPoints } from '../world/arena';
-import { PropManager } from '../world/props';
+import { ARENA_RADIUS, buildArena, spawnPoints } from '../world/arena';
+import { PropManager, stageWoods } from '../world/props';
 import { Dome, domeNormal } from '../world/dome';
 import { buildSky, type SkyHandle } from '../render/sky';
 import { getStage, randomStage, type StageDef, type StageId } from '../world/stages';
+import { UltraEnvironment } from '../render/ultra';
 import { Weather } from '../world/weather';
 import { StageHazards } from '../world/hazards';
 import { Announcer } from './announcer';
@@ -169,6 +170,8 @@ export class Match {
   private sun: THREE.DirectionalLight;
   private hemi: THREE.HemisphereLight;
   private sky: SkyHandle;
+  /** Extra scenery, surfaces and fog while the quality is Ultra. */
+  private ultra: UltraEnvironment | null = null;
   readonly stage: StageDef;
   readonly weather: Weather;
   readonly hazards: StageHazards;
@@ -212,6 +215,7 @@ export class Match {
     this.debug.enabled = settings.get('showHitboxes');
     this.props = new PropManager(this.scene, this.physics, this.vfx, q.chunksPerProp, stage.id);
     this.weather = new Weather(this.scene, stage.weather, q.particleScale);
+    this.applyUltra();
     app.audio.setMusicTheme(stage.id);
     this.props.onBreak = (_p, at) => {
       this.audio.play('crash', { pos: at });
@@ -252,8 +256,21 @@ export class Match {
     this.sun.position.set(x + (d.x / h) * 50, 40, z + (d.z / h) * 50);
   }
 
+  /** Builds or removes the Ultra environment to match the quality setting. */
+  private applyUltra(): void {
+    const on = settings.profile.ultra;
+    if (on === !!this.ultra) return;
+    if (on) {
+      this.ultra = new UltraEnvironment(this.app.renderer, { scene: this.scene, sky: this.sky, sun: this.sun, dome: this.dome.mesh, stage: this.stage, arenaRadius: ARENA_RADIUS, woods: stageWoods(this.stage.id) });
+    } else {
+      this.ultra?.dispose();
+      this.ultra = null;
+    }
+  }
+
   applyQuality(): void {
     const q = settings.profile;
+    if (this.props) this.applyUltra();
     this.sun.castShadow = q.shadows;
     if (q.shadows) {
       const cam = this.sun.shadow.camera;
@@ -267,6 +284,8 @@ export class Match {
       this.sun.shadow.mapSize.set(q.shadowMapSize, q.shadowMapSize);
       this.sun.shadow.bias = -0.0006;
       this.sun.shadow.normalBias = 0.03;
+      // Ultra reads this as the size of the sun (wider = softer), others as a blur radius.
+      this.sun.shadow.radius = q.ultra ? 0.16 : 1;
       if (this.sun.shadow.map) {
         this.sun.shadow.map.dispose();
         this.sun.shadow.map = null as unknown as THREE.WebGLRenderTarget;
@@ -767,6 +786,7 @@ export class Match {
     this.vfx.update(dt);
     this.dome.update(dt, this.fighters);
     this.sky.update(rawDt);
+    this.ultra?.update(rawDt);
     this.hemi.intensity = this.stage.light.hemi + this.sky.flash * 1.6;
     if (this.locals.length > 1) {
       this.renderSplit(rawDt);
@@ -882,6 +902,8 @@ export class Match {
   }
 
   dispose(): void {
+    this.ultra?.dispose();
+    this.ultra = null;
     this.photo?.dispose();
     this.debug.dispose();
     this.photo = null;
