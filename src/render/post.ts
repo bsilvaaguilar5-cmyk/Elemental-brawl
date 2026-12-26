@@ -9,6 +9,34 @@ import type { Ripple } from './vfx';
 const MAX_RIPPLES = 4;
 
 /**
+ * Drops invalid (NaN / infinite) pixels. Bloom blurs the whole frame, so a single
+ * invalid pixel from any shader would otherwise grow into a black square that covers
+ * the screen. Reads the bits because GPUs may optimise isnan() away.
+ */
+export const FINITE_GLSL = /* glsl */ `
+  vec3 finite3(vec3 c) {
+    uvec3 e = floatBitsToUint(c) & uvec3(0x7f800000u);
+    return any(equal(e, uvec3(0x7f800000u))) ? vec3(0.0) : c;
+  }
+`;
+
+/** Bloom's bright-area pass (same maths as Three's own), reading only valid pixels. */
+const HIGH_PASS_FRAG = /* glsl */ `
+  uniform sampler2D tDiffuse;
+  uniform vec3 defaultColor;
+  uniform float defaultOpacity;
+  uniform float luminosityThreshold;
+  uniform float smoothWidth;
+  varying vec2 vUv;
+  ${FINITE_GLSL}
+  void main() {
+    vec4 texel = vec4(finite3(texture2D(tDiffuse, vUv).rgb), 1.0);
+    float alpha = smoothstep(luminosityThreshold, luminosityThreshold + smoothWidth, luminance(texel.rgb));
+    gl_FragColor = mix(vec4(defaultColor, defaultOpacity), texel, alpha);
+  }
+`;
+
+/**
  * Screen-space distortion: each ripple is an expanding ring that pushes the
  * image outward (refraction-like), with a hint of chromatic split at its edge.
  */
@@ -89,9 +117,10 @@ const GradeShader = {
     uniform vec3 uGain;
     uniform float uVignette;
     varying vec2 vUv;
+    ${FINITE_GLSL}
     void main() {
       vec4 c = texture2D(tDiffuse, vUv);
-      vec3 col = c.rgb;
+      vec3 col = finite3(c.rgb);
       float l = dot(col, vec3(0.2126, 0.7152, 0.0722));
       col = mix(vec3(l), col, uSat);
       // Contrast around linear mid-grey, applied gently in log-ish space.
@@ -131,6 +160,7 @@ export class PostFX {
     this.composer = new EffectComposer(renderer, target);
     this.renderPass = new RenderPass(new THREE.Scene(), new THREE.PerspectiveCamera());
     this.bloom = new UnrealBloomPass(new THREE.Vector2(size.x, size.y), 0.6, 0.42, 1.0);
+    this.bloom.materialHighPassFilter.fragmentShader = HIGH_PASS_FRAG;
     this.distortion = new ShaderPass(DistortionShader);
     this.distortion.enabled = false;
     this.composer.addPass(this.renderPass);

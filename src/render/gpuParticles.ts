@@ -227,7 +227,7 @@ const HALO_FRAG = /* glsl */ `
       a = f * f;
       core = pow(f, 7.0);
     }
-    float life = pow(1.0 - vK, 0.75) * smoothstep(0.0, 0.06, vK);
+    float life = pow(max(1.0 - vK, 0.0), 0.75) * smoothstep(0.0, 0.06, vK);
     // A little flicker so embers never look printed on.
     life *= 0.85 + 0.15 * sin(vK * 40.0 + vSeed * 13.0);
     vec3 col = (vCol * (a * 1.4 + core * 1.7) + vec3(core * 0.85)) * life * uGlow * vNear;
