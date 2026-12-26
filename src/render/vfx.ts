@@ -138,9 +138,11 @@ const TRAIL_FRAG = /* glsl */ `
   varying vec3 vCol;
   varying float vSide;
   void main() {
-    float x = abs(vSide);
-    float soft = pow(1.0 - x, 1.3);
-    float core = pow(1.0 - x, 8.0);
+    // With antialiasing vSide can land just past +-1 at the ribbon's edge, and pow() of a
+    // negative number is NaN: one such pixel, spread by bloom, blacks out the screen.
+    float x = max(1.0 - abs(vSide), 0.0);
+    float soft = pow(x, 1.3);
+    float core = pow(x, 8.0);
     float lum = clamp(dot(vCol, vec3(0.4)), 0.0, 1.0);
     gl_FragColor = vec4((vCol * soft * 1.25 + vec3(core * lum * 0.9)) * uGlow, 1.0);
   }
@@ -167,7 +169,7 @@ const SPHERE_FRAG = /* glsl */ `
   varying vec3 vV;
   varying vec3 vP;
   void main() {
-    float fres = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 1.8);
+    float fres = pow(max(1.0 - abs(dot(normalize(vN), normalize(vV))), 0.0), 1.8);
     float bands = 0.5 + 0.5 * sin(vP.y * 9.0 + sin(vP.x * 7.0 + uT * 9.0) * 1.5 - uT * 14.0);
     float a = (fres * 1.25 + bands * 0.18 + 0.08) * uOpacity;
     gl_FragColor = vec4(uColor * a * 0.8 + vec3(fres * fres * 0.28 * uOpacity), 1.0);
@@ -342,7 +344,7 @@ const SHIELD_FRAG = /* glsl */ `
     float lattice = smoothstep(0.38, 0.48, hexDist(gv));
     float ring = 1.0 - smoothstep(0.0, 0.14, abs(vAng - uK * 1.2));
     float core = (1.0 - smoothstep(0.0, 0.45, vAng)) * (1.0 - uK);
-    float fres = pow(1.0 - abs(dot(normalize(vN), normalize(vView))), 2.0);
+    float fres = pow(max(1.0 - abs(dot(normalize(vN), normalize(vView))), 0.0), 2.0);
     float edgeFade = 1.0 - smoothstep(0.85, 1.05, vAng);
     float a = (lattice * 0.45 + ring * 1.1 + core * 1.6 + fres * 0.5) * (1.0 - uK) * edgeFade;
     gl_FragColor = vec4(uColor * a, 1.0);
@@ -381,7 +383,7 @@ const VORTEX_FRAG = /* glsl */ `
     float bands = sin(ang * 3.0 + vUv.y * 9.0 - uTime * uSpin * 7.0);
     float streak = smoothstep(0.35, 1.0, bands);
     float fine = smoothstep(0.7, 1.0, sin(ang * 9.0 - vUv.y * 20.0 - uTime * uSpin * 11.0));
-    float fres = pow(1.0 - abs(dot(normalize(vN), normalize(vView))), 1.5);
+    float fres = pow(max(1.0 - abs(dot(normalize(vN), normalize(vView))), 0.0), 1.5);
     float vert = smoothstep(0.0, 0.12, vUv.y) * (1.0 - smoothstep(0.75, 1.0, vUv.y));
     float a = (streak * 0.75 + fine * 0.45 + fres * 0.35) * vert * uFade;
     vec3 col = mix(uColor2, uColor, streak);
